@@ -1,0 +1,9 @@
+node_modules
+dist
+*.log
+__pycache__
+.playwright-mcp
+blender/preview
+*.blend1
+.work
+*.stackdump

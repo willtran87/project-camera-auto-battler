@@ -1,0 +1,29 @@
+{
+  "name": "autofocus",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Autofocus: an auto battler about cameras. Vite + TypeScript + Three.js, models built in Blender.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "balance": "vite-node scripts/balance.ts",
+    "models": "node scripts/blender.mjs",
+    "pack": "vite-node scripts/pack-models.mjs"
+  },
+  "dependencies": {
+    "@fontsource/barlow-semi-condensed": "^5.3.1",
+    "dseg": "^0.46.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vite-node": "^6.0.0",
+    "vitest": "^5.1.2"
+  }
+}

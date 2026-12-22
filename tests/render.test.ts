@@ -1,0 +1,250 @@
+import * as THREE from 'three';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UNITS, WILD } from '../src/data/units';
+import { Assets, PROPS } from '../src/render/assets';
+import type { Sources } from '../src/render/assets';
+import { ModelBatch } from '../src/render/batch';
+import { FxLayer } from '../src/render/fx';
+import type { Model, ModelPart } from '../src/render/modelCodec';
+import { breathe, pause } from '../src/render/pace';
+import { FRAGMENT_SWAPS, PALETTE, Paint, VERTEX_SWAPS, swap } from '../src/render/paint';
+import { rehearsed } from '../src/render/rehearse';
+import { write } from '../src/ui/overlay';
+import { reportRows } from '../src/ui/report';
+
+const part = (node: string, leather = false): ModelPart => ({
+  node, leather, verts: 3, indices: 3, runs: [[1, 3]], sphere: [0, 0, 0, 1],
+  position: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), normal: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
+  paint: new Uint8Array([1, 1, 1]), index: new Uint32Array([0, 1, 2]), uv: () => new Float32Array(6),
+});
+const model = (): Model => ({ nodes: { Body: [0, 0.4, 0], LegL: [-0.2, 0.3, 0], LegR: [0.2, 0.3, 0] }, parts: [part('Body'), part('Body', true), part('LegL'), part('LegR')] });
+const batches = (b: ModelBatch) => b.group.children as THREE.BatchedMesh[];
+
+describe('paint', () => {
+  it('finds every line it replaces in the standard shader', () => {
+    // Fails if a Three.js update rewrites the shader; without this, cameras would silently turn white.
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
+    for (const [a] of VERTEX_SWAPS) expect(vertexShader.split(a).length, a).toBe(2);
+    for (const [a] of FRAGMENT_SWAPS) expect(fragmentShader.split(a).length, a).toBe(2);
+    expect(swap(fragmentShader, FRAGMENT_SWAPS)).toContain('vec4( vBase, opacity )');
+  });
+
+  it('keeps every material at full precision', () => {
+    const p = new Paint();
+    const v = p.table.image.data as Float32Array;
+    PALETTE.forEach((m, i) => {
+      expect([...v.subarray(i * 4, i * 4 + 3)]).toEqual(m.color.map(Math.fround));
+      const glow = (PALETTE.length + i) * 4;
+      expect([...v.subarray(glow, glow + 3)]).toEqual(m.emissive.map(Math.fround));
+      const surface = (PALETTE.length * 2 + i) * 4;
+      expect([...v.subarray(surface, surface + 2)]).toEqual([m.roughness, m.metalness].map(Math.fround));
+    });
+  });
+
+  it('uploads the table again only when the paper really changes', () => {
+    const p = new Paint();
+    p.setPaper(new THREE.Color('#57a9a3'));
+    const { version } = p.table;
+    p.setPaper(new THREE.Color('#57a9a3'));
+    expect(p.table.version).toBe(version);
+    p.setPaper(new THREE.Color('#e27a63'));
+    expect(p.table.version).toBe(version + 1);
+  });
+});
+
+describe('model batch', () => {
+  const make = (instances = 100) => {
+    const b = new ModelBatch(new Paint(), { paint: { verts: 30, indices: 30 }, leather: { verts: 10, indices: 10 } }, true, instances);
+    b.define('cam', model());
+    return b;
+  };
+
+  it('draws any number of cameras with two meshes', () => {
+    const b = make();
+    for (let i = 0; i < 26; i++) b.spawn('cam');
+    expect(b.group.children).toHaveLength(2);
+    expect(b.instances).toBe(26 * 4);
+    for (const m of batches(b)) expect(m.geometry.index).not.toBeNull();
+  });
+
+  it('gives the graphics card texture coordinates only for leather', () => {
+    const [paint, leather] = batches(make());
+    expect(paint.geometry.attributes.uv).toBeUndefined();
+    expect(leather.geometry.attributes.uv).toBeDefined();
+  });
+
+  it('hides a camera until it has a place, then follows its nodes', () => {
+    const b = make();
+    const f = b.spawn('cam');
+    const [paint] = batches(b);
+    expect([0, 1, 2].map((i) => paint.getVisibleAt(i))).toEqual([false, false, false]);
+    const top = new THREE.Object3D();
+    top.position.set(3, 0, -2);
+    top.add(f.root);
+    f.nodes.LegL.rotation.x = 0.5;
+    f.sync(true, top);
+    expect(paint.getVisibleAt(1)).toBe(true);
+    const at = paint.getMatrixAt(1, new THREE.Matrix4());
+    f.nodes.LegL.matrixWorld.elements.forEach((v, i) => expect(at.elements[i]).toBeCloseTo(v, 6));
+    expect(at.elements[12]).toBeCloseTo(2.8);
+  });
+
+  it('reuses the places of cameras that left, and grows when full', () => {
+    const b = make(6);
+    for (let round = 0; round < 50; round++) {
+      const team = [b.spawn('cam'), b.spawn('cam')];
+      team.forEach((f) => f.dispose());
+    }
+    expect(b.instances).toBe(0);
+    expect(batches(b)[0].maxInstanceCount).toBe(6);
+    for (let i = 0; i < 5; i++) b.spawn('cam');
+    expect(b.instances).toBe(20);
+    expect(batches(b)[0].maxInstanceCount).toBeGreaterThanOrEqual(15);
+  });
+
+  it('says so when a model is missing', () => {
+    expect(() => make().spawn('nope')).toThrow(/not been loaded/);
+  });
+});
+
+describe('effects', () => {
+  beforeEach(() => {
+    const context = new Proxy({}, { get: (_, k) => (/Gradient/.test(String(k)) ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** What decides which shader Three builds for these simple materials. */
+  const kind = (o: THREE.Object3D) => {
+    const { material: m, geometry: g } = o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    return [m.type, m.map ? 'map' : '', m.side, m.transparent, m.toneMapped, m.side === THREE.DoubleSide && m.transparent && !m.forceSinglePass ? 'two passes' : '', g.attributes.normal ? 'normals' : ''].join();
+  };
+  const kinds = (g: THREE.Object3D) => {
+    const s = new Set<string>();
+    g.traverse((o) => (o as THREE.Mesh).material && s.add(kind(o)));
+    return s;
+  };
+  const playAll = (fx: FxLayer) => {
+    const a = new THREE.Vector3(-2, 1, 0);
+    const b = new THREE.Vector3(3, 1, 1);
+    fx.pop(a, 1);
+    fx.blast(a, 1.5, '#fff');
+    fx.shot(a, b, 1, '#f00', true);
+    for (const brand of [null, 'cannon', 'nikkon', 'sonny', 'fudgifilm', 'leeka', 'hassleblad', 'polaroyd', 'gobro', 'redd', 'pentacks', 'olympuss', 'kodakk', 'djeye', 'loggitek'] as const) fx.attack(brand, a, b, 1, '#f00');
+    fx.smoke(a);
+    fx.spotlight(a, 1, 1);
+    fx.confetti(a, 6, ['#f00', '#0f0']);
+    fx.landing(a, 1, new THREE.Texture());
+    fx.print(a, b, 1, new THREE.Texture());
+    fx.memento(a);
+    fx.bolt(a, b, 1, '#00f');
+    fx.beam(a, b, 1, '#f80');
+    fx.wave(a, new THREE.Vector3(1, 0, 0), 1, '#f44');
+    fx.zone([a, b], 1, '#203');
+  };
+
+  it('uses no shader that was not compiled ahead of time', () => {
+    const fx = new FxLayer();
+    playAll(fx);
+    const ready = kinds(fx.samples);
+    for (const k of kinds(fx.group)) expect([...ready]).toContain(k);
+  });
+
+  it('cleans up after itself but keeps the shared shaders alive', () => {
+    const fx = new FxLayer();
+    let lost = 0;
+    for (const g of [fx.samples, fx.shadowSamples]) g.traverse((o) => (o as THREE.Mesh).material && ((o as THREE.Mesh).material as THREE.Material).addEventListener('dispose', () => lost++));
+    playAll(fx);
+    const used = new Set<THREE.Material>();
+    const freed = new Set<THREE.Material>();
+    fx.group.traverse((o) => (o as THREE.Mesh).material && used.add((o as THREE.Mesh).material as THREE.Material));
+    const shared = [...used].filter((m) => { let s = false; fx.samples.traverse((o) => { if ((o as THREE.Mesh).material === m) s = true; }); return s; });
+    used.forEach((m) => m.addEventListener('dispose', () => freed.add(m)));
+    for (let i = 0; i < 100; i++) fx.update(0.05);
+    expect(fx.group.children).toHaveLength(0);
+    expect(shared).toHaveLength(2);
+    expect([...used].filter((m) => !freed.has(m))).toEqual(shared);
+    expect(lost).toBe(0);
+  });
+});
+
+describe('rehearsal', () => {
+  it('compiles once per material in the background, then draws', async () => {
+    const calls: string[] = [];
+    const renderer = { autoClear: true, render: () => calls.push('draw'), compileAsync: async () => void calls.push('compile') } as unknown as THREE.WebGLRenderer;
+    const { tool, ready } = rehearsed(renderer, (r) => (o: THREE.Object3D) => { r.autoClear = false; r.render(o, new THREE.Camera()); });
+    const mesh = new THREE.Mesh();
+    tool(mesh);
+    tool(mesh);
+    mesh.material = new THREE.MeshBasicMaterial();
+    tool(mesh);
+    expect(calls).toEqual(['compile', 'compile']);
+    expect(renderer.autoClear).toBe(false);
+    await ready();
+    tool(mesh);
+    expect(calls.at(-1)).toBe('draw');
+  });
+});
+
+describe('loading', () => {
+  const blank = (() => {
+    const text = new TextEncoder().encode(JSON.stringify({ nodes: {}, parts: [], positionValues: 0, normalValues: 0 }));
+    const b = new Uint8Array(4 + text.length);
+    new DataView(b.buffer).setUint32(0, text.length, true);
+    b.set(text, 4);
+    return b;
+  })();
+  const rig = (fail = '') => {
+    const asked: string[] = [];
+    const defined: string[] = [];
+    const from: Sources = {
+      model: async (id, priority) => { asked.push(`${id} ${priority}`); if (id === fail) throw new Error('offline'); return blank; },
+      grain: async () => ({}) as ImageBitmap,
+      portrait: async () => ({}) as ImageBitmap,
+    };
+    const grain = vi.fn();
+    return { asked, defined, grain, assets: new Assets((id) => defined.push(id), grain, from) };
+  };
+  const shown = UNITS.slice(3, 12).map((u) => u.id);
+
+  it('fetches only what the title shows, then everything else exactly once', async () => {
+    const { asked, defined, grain, assets } = rig();
+    const progress: number[] = [];
+    await assets.first(shown, (s) => progress.push(s));
+    expect(defined).toEqual(['arena', ...shown]);
+    expect(asked.every((a) => a.endsWith('high'))).toBe(true);
+    expect(grain).toHaveBeenCalledOnce();
+    expect(progress.at(-1)).toBe(1);
+    await assets.rest(shown);
+    // Sets wait until a round is played there.
+    expect([...defined].sort()).toEqual(['arena', ...PROPS, ...[...UNITS, ...WILD].map((u) => u.id)].sort());
+    expect(assets.share).toBe(1);
+  });
+
+  it('reports a failed download', async () => {
+    await expect(rig(shown[2]).assets.first(shown, () => {})).rejects.toThrow('offline');
+  });
+
+  it('pauses only when a slice of work is used up', async () => {
+    await pause();
+    await breathe(Infinity);
+    expect(await breathe(performance.now())).toBe(false);
+    expect(await breathe(performance.now() + 50)).toBe(true);
+  });
+});
+
+describe('interface writes', () => {
+  it('skips a style that already has the value', () => {
+    const set = vi.fn();
+    const done = {};
+    for (const v of ['50%', '50%', '40%', '40%']) write(done, 'hp', v, set);
+    expect(set.mock.calls).toEqual([['50%'], ['40%']]);
+  });
+
+  it('ranks each team by damage', () => {
+    const fighters = [[0, 10], [1, 200], [0, 90], [1, 0]].map(([team, dealt], uid) => ({ uid, team, dealt }));
+    const [own, foes] = reportRows({ fighters } as unknown as Parameters<typeof reportRows>[0]);
+    expect(own.map((r) => [r.f.uid, r.share, r.total])).toEqual([[2, '45%', '90'], [0, '5%', '10']]);
+    expect(foes.map((r) => r.share)).toEqual(['100%', '0%']);
+  });
+});

@@ -1,0 +1,338 @@
+import * as THREE from 'three';
+import { unitDef } from '../data/units';
+import { heightOf } from './assets';
+import type { Figure, ModelBatch } from './batch';
+import { Gear, finishOf } from './gear';
+import type { Looks } from './gear';
+
+const STAR_SCALE = [0.96, 1.07, 1.2];
+
+/** Small things cameras do when nobody asks them to. */
+type Quirk = 'look' | 'hop' | 'shake' | 'nod' | 'stretch' | 'spin' | 'tap' | 'tilt';
+const QUIRKS: Record<string, Quirk[]> = {
+  slr: ['nod', 'look', 'stretch'], mirrorless: ['look', 'tilt'], compact: ['hop', 'stretch', 'tilt'], rangefinder: ['tilt', 'look'], medium: ['nod', 'stretch'],
+  instant: ['shake', 'hop'], action: ['spin', 'hop', 'shake'], cinema: ['look', 'nod'], drone: ['spin', 'tilt'], toy: ['hop', 'shake', 'tap'], webcam: ['look', 'tilt', 'nod'],
+};
+const QUIRK_TIME: Record<Quirk, number> = { look: 1.8, hop: 0.7, shake: 0.6, nod: 0.9, stretch: 1.1, spin: 0.7, tap: 1.4, tilt: 1.5 };
+const ease = (t: number) => 1 - (1 - t) ** 3;
+
+interface Travel {
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+  t: number;
+  dur: number;
+  arc: number;
+  walk: boolean;
+}
+
+/** One camera on the table: its model plus all of its procedural animation. */
+export class UnitView {
+  readonly root = new THREE.Object3D();
+  readonly muzzle = new THREE.Vector3(0, 0.6, 0.6);
+  readonly height: number;
+  private readonly pose: THREE.Object3D;
+  private readonly figure: Figure;
+  private readonly body: THREE.Object3D;
+  private readonly legs: THREE.Object3D[];
+  private readonly bodyY: number;
+  private readonly phase = Math.random() * 10;
+  private travel: Travel | null = null;
+  private yaw = 0;
+  private yawGoal = 0;
+  private scale = 1;
+  private scaleGoal = 1;
+  private stride = 0;
+  private lunge = { t: 1, dur: 0.3, back: false, power: 0 };
+  private pulse = 0;
+  private squash = 0;
+  private stunLeft = 0;
+  private floating = false;
+  private lift = 0;
+  private cheering = false;
+  private dying = -1;
+  dead = false;
+  held = false;
+  /** Share of health lost, for limping. */
+  hurt = 0;
+  /** Drones hang in the air. */
+  private readonly flies: boolean;
+  private readonly props: THREE.Object3D[] = [];
+  private readonly big: number;
+  private readonly gear: Gear;
+  private readonly tricks: Quirk[];
+  private quirk: Quirk | null = null;
+  private quirkT = 0;
+  private nextQuirk = 2 + Math.random() * 7;
+  private glance = 0;
+  private glanceGoal = 0;
+
+  constructor(readonly id: string, batch: ModelBatch, star: number, private readonly looks?: Looks) {
+    this.figure = batch.spawn(id);
+    this.pose = this.figure.root;
+    const { Body, LegL, LegR, Muzzle } = this.figure.nodes;
+    this.body = Body;
+    this.legs = [LegL, LegR];
+    this.bodyY = Body.position.y;
+    if (Muzzle) this.muzzle.copy(Muzzle.position);
+    this.height = heightOf(id);
+    const { classes, big = 1 } = unitDef(id);
+    this.big = big;
+    this.flies = classes.includes('drone');
+    this.tricks = classes.length ? classes.flatMap((c) => QUIRKS[c]) : ['shake', 'hop'];
+    for (let i = 1; i <= 4; i++) if (this.figure.nodes[`Prop${i}`]) this.props.push(this.figure.nodes[`Prop${i}`]);
+    this.root.add(this.pose);
+    this.gear = new Gear(id, batch, Body);
+    this.gear.wear([], looks);
+    if (looks) this.figure.tint(new THREE.Color(finishOf(looks)));
+    this.setStar(star, true);
+  }
+
+  /** Take the camera off the table and free its place in the batch. */
+  dispose() {
+    this.gear.dispose();
+    this.figure.dispose();
+  }
+
+  /** Put on its kit. */
+  wear(items: readonly string[]) {
+    this.gear.wear(items, this.looks);
+  }
+
+  get size() {
+    return this.scaleGoal;
+  }
+
+  setStar(star: number, instant = false) {
+    this.scaleGoal = STAR_SCALE[star - 1] * this.big;
+    if (instant) this.scale = this.scaleGoal;
+    else this.pulse = 1;
+  }
+
+  // ---------------------------------------------------------- placement
+
+  put(p: THREE.Vector3) {
+    this.travel = null;
+    this.root.position.copy(p);
+  }
+
+  /** Hop to a new resting place. */
+  hopTo(p: THREE.Vector3) {
+    if (this.root.position.distanceTo(p) < 0.02) return;
+    this.go(p, 0.26, 0.5, false);
+  }
+
+  walkTo(p: THREE.Vector3, dur: number) {
+    this.go(p, dur, 0, true);
+  }
+
+  leapTo(p: THREE.Vector3, dur: number) {
+    this.go(p, dur, 2.6, false);
+  }
+
+  private go(to: THREE.Vector3, dur: number, arc: number, walk: boolean) {
+    this.travel = { from: this.root.position.clone(), to: to.clone(), t: 0, dur, arc, walk };
+  }
+
+  /** Turn towards a direction on the table, cheated a little towards the viewer so the lens stays visible. */
+  faceTowards(dx: number, dz: number) {
+    this.yawGoal = Math.atan2(dx, dz) * 0.8;
+  }
+
+  face(yaw: number, instant = false) {
+    this.yawGoal = yaw;
+    if (instant) this.yaw = yaw;
+  }
+
+  /** Turn the lens towards a point on the table, or back to where it was. */
+  watch(at: THREE.Vector3 | null) {
+    if (!at) return void (this.glanceGoal = 0);
+    const dx = at.x - this.root.position.x;
+    const dz = at.z - this.root.position.z;
+    if (Math.hypot(dx, dz) < 0.5) return void (this.glanceGoal = 0);
+    let turn = Math.atan2(dx, dz) - this.yaw;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    this.glanceGoal = Math.max(-0.75, Math.min(0.75, turn));
+  }
+
+  /** Do one of its tricks now. */
+  perform(q: Quirk = this.tricks[Math.floor(Math.random() * this.tricks.length)]) {
+    this.quirk = q;
+    this.quirkT = 0;
+  }
+
+  /** Leave it to its own devices, or make it stand still. */
+  idle(on: boolean) {
+    this.nextQuirk = on ? 2 + Math.random() * 7 : Infinity;
+  }
+
+  // ---------------------------------------------------------- actions
+
+  strike(windup: number) {
+    this.lunge = { t: 0, dur: Math.max(0.2, windup * 2.2), back: false, power: 0.32 };
+  }
+
+  recoil() {
+    this.lunge = { t: 0, dur: 0.24, back: true, power: 0.14 };
+  }
+
+  cast() {
+    this.pulse = 1;
+  }
+
+  hit(strength: number) {
+    this.squash = Math.min(1, this.squash + strength);
+  }
+
+  stun(seconds: number, floating: boolean) {
+    this.stunLeft = Math.max(this.stunLeft, seconds);
+    this.floating = floating;
+  }
+
+  get stunned() {
+    return this.stunLeft > 0;
+  }
+
+  cheer(on = true) {
+    this.cheering = on;
+  }
+
+  die() {
+    if (this.dying < 0) this.dying = 0;
+  }
+
+  /** Where a crack in the front of the lens goes. */
+  lensMatrix(out: THREE.Matrix4, size: number) {
+    const { x, y, z } = this.muzzle;
+    return out.makeScale(size, size, 1).setPosition(x, y, z + 0.02).premultiply(this.pose.matrixWorld);
+  }
+
+  muzzleWorld(out = new THREE.Vector3()) {
+    return this.pose.localToWorld(out.copy(this.muzzle));
+  }
+
+  centre(out = new THREE.Vector3()) {
+    return out.copy(this.root.position).setY(this.root.position.y + this.lift + 0.65 * this.scale);
+  }
+
+  // ---------------------------------------------------------- frame
+
+  update(dt: number, time: number) {
+    let walking = false;
+    if (this.travel) {
+      const tr = this.travel;
+      tr.t = Math.min(1, tr.t + dt / tr.dur);
+      const k = tr.walk ? tr.t : ease(tr.t);
+      this.root.position.lerpVectors(tr.from, tr.to, k);
+      this.root.position.y += Math.sin(Math.PI * tr.t) * tr.arc;
+      walking = tr.walk;
+      if (tr.t >= 1) {
+        if (tr.arc > 1) this.squash = 1;
+        this.travel = null;
+      }
+    }
+    if (walking) this.stride += dt * 15;
+
+    let turn = this.yawGoal - this.yaw;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    this.yaw += turn * Math.min(1, dt * 12);
+    this.scale += (this.scaleGoal - this.scale) * Math.min(1, dt * 10);
+    this.pulse = Math.max(0, this.pulse - dt * 2.6);
+    this.squash = Math.max(0, this.squash - dt * 5);
+    this.stunLeft = Math.max(0, this.stunLeft - dt);
+    const floatGoal = this.stunLeft > 0 && this.floating ? 1.1 : this.flies && this.dying < 0 ? 0.3 : 0;
+    this.glance += (this.glanceGoal - this.glance) * Math.min(1, dt * 7);
+    for (const p of this.props) p.rotation.y += dt * (this.stunned ? 4 : 34);
+    this.lift += (floatGoal - this.lift) * Math.min(1, dt * (floatGoal ? 4 : 14));
+
+    const t = time + this.phase;
+    const p = this.pose;
+    p.rotation.set(0, this.yaw + this.glance, 0);
+    p.position.set(0, this.lift + (this.flies ? Math.sin(t * 2.1) * 0.05 : 0), 0);
+    let roll = 0;
+    let bob = this.stunned ? 0 : Math.sin(t * 2.4) * 0.012;
+    let nod = 0;
+    let tall = 0;
+
+    if (walking) {
+      const s = Math.sin(this.stride);
+      this.legs[0].rotation.x = s * 0.75;
+      this.legs[1].rotation.x = -s * 0.75;
+      roll = Math.cos(this.stride) * 0.09;
+      bob = Math.abs(s) * 0.07;
+      // Badly damaged: one leg drags and the body dips over it.
+      if (this.hurt > 0.65) {
+        this.legs[1].rotation.x *= 0.25;
+        roll += Math.max(0, s) * 0.2;
+        bob *= 0.4;
+      }
+    } else {
+      for (const l of this.legs) l.rotation.x *= Math.max(0, 1 - dt * 14);
+    }
+    if (this.hurt > 0.65 && !walking) roll += 0.07 + Math.sin(t * 5) * 0.012;
+    if (this.quirk) {
+      this.quirkT += dt / QUIRK_TIME[this.quirk];
+      const k = Math.min(1, this.quirkT);
+      const bell = Math.sin(Math.PI * k);
+      switch (this.quirk) {
+        case 'look': p.rotation.y += Math.sin(k * Math.PI * 2) * 0.55; break;
+        case 'hop': p.position.y += Math.abs(Math.sin(k * Math.PI * 2)) * 0.22; tall = -Math.abs(Math.cos(k * Math.PI * 2)) * 0.05 * bell; break;
+        case 'shake': roll += Math.sin(k * 34) * 0.09 * bell; break;
+        case 'nod': nod = Math.sin(k * Math.PI * 4) * 0.13 * bell; break;
+        case 'stretch': tall = bell * 0.13; break;
+        case 'spin': p.rotation.y += ease(k) * Math.PI * 2; p.position.y += bell * 0.18; break;
+        case 'tap': this.legs[1].rotation.x = -Math.max(0, Math.sin(k * 26)) * 0.45 * bell; break;
+        case 'tilt': roll += bell * 0.24; break;
+      }
+      if (k >= 1) this.quirk = null;
+    } else if ((this.nextQuirk -= dt) < 0) {
+      this.nextQuirk = 5 + Math.random() * 9;
+      if (!walking && !this.held && !this.stunned && !this.cheering) this.perform();
+    }
+    if (this.held) {
+      roll = Math.sin(t * 9) * 0.07;
+      this.legs[0].rotation.x = Math.sin(t * 13) * 0.5;
+      this.legs[1].rotation.x = -Math.sin(t * 13) * 0.5;
+    }
+    if (this.cheering) {
+      p.position.y += Math.abs(Math.sin(t * 6)) * 0.35;
+      roll += Math.sin(t * 6) * 0.08;
+    }
+    if (this.stunned) {
+      if (this.floating) {
+        p.rotation.x = Math.sin(t * 1.7) * 0.35;
+        roll += Math.sin(t * 1.3) * 0.4;
+      } else {
+        roll += Math.sin(t * 16) * 0.05;
+        p.rotation.x = 0.16;
+      }
+    }
+
+    const l = this.lunge;
+    if (l.t < 1) {
+      l.t = Math.min(1, l.t + dt / l.dur);
+      const reach = Math.sin(Math.PI * l.t) * l.power * (l.back ? -1 : 1);
+      p.position.x += Math.sin(this.yaw) * reach;
+      p.position.z += Math.cos(this.yaw) * reach;
+      this.body.rotation.x = reach * (l.back ? 0.5 : 0.7);
+    } else {
+      this.body.rotation.x = nod;
+    }
+    this.body.position.y = this.bodyY + bob;
+    this.body.rotation.z = roll;
+
+    const puff = Math.sin(this.pulse * Math.PI) * 0.22;
+    const sq = Math.sin(this.squash * Math.PI) * 0.1;
+    const s = this.scale * (1 + puff);
+    p.scale.set(s * (1 + sq - tall * 0.4), s * (1 - sq + tall), s * (1 + sq - tall * 0.4));
+
+    if (this.dying >= 0) {
+      this.dying += dt * 2.6;
+      const k = Math.min(1, this.dying);
+      p.rotation.x = -k * 1.3;
+      p.scale.multiplyScalar(Math.max(0.001, 1 - k * k));
+      if (k >= 1) this.dead = true;
+    }
+    this.figure.sync(!this.dead, this.root);
+    this.gear.sync(!this.dead);
+  }
+}
