@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cell, drag, load, me, open, screen, shop, unit, until, useBrowser } from './play';
+import { cell, drag, frames, load, me, open, screen, settled, shop, unit, until, useBrowser } from './play';
 import type { Spot } from './play';
 
 useBrowser();
@@ -9,7 +9,7 @@ describe('mouse and keyboard', () => {
     const p = await open(t);
     await p.click('[data-act="new"]');
     await shop(p);
-    await p.waitForTimeout(500);
+    await settled(p);
     await p.locator('.slide[data-buy]').first().click();
     await p.keyboard.press('2');
     const [first] = await me(p, (m) => m.units.map((u: { uid: number }) => u.uid));
@@ -19,7 +19,7 @@ describe('mouse and keyboard', () => {
     expect(await me(p, (m) => m.units[0].cell)).toBe(19);
     await p.waitForTimeout(400);
 
-    const pro = await p.evaluate(() => { const i = window.tool.items.PRO_ITEMS[0]; Object.assign(window.autofocus.me, { kit: [...i.from!], gold: 30 }); window.autofocus.changed(); return i.id as string; });
+    const pro = await p.evaluate(() => { const i = window.tool.items.PRO_ITEMS[0]; Object.assign(window.autofocus.me, { kit: [...i.from!], gold: 30 }); window.autofocus.shop.changed(); return i.id as string; });
     const kit = async () => { const b = (await p.locator('[data-kit="0"]').boundingBox())!; return { x: b.x + 20, y: b.y + 20 }; };
     await drag(p, await kit(), await unit(p, first));
     expect(await me(p, (m) => m.units[0].items.length)).toBe(1);
@@ -42,20 +42,20 @@ describe('mouse and keyboard', () => {
   it.concurrent('starts with Space whatever has focus, pauses, resumes, and picks up where it left off', async (t) => {
     const p = await open(t);
     await p.evaluate(() => window.tool.to(5, { seed: 44 }));
-    await until(p, () => window.autofocus.canAct);
+    await until(p, () => window.autofocus.shop.canAct);
     const gold = await me(p, (m) => m.gold);
     await p.focus('[data-act="reroll"]');
     await p.keyboard.press(' ');
     await screen(p, 'battle');
     expect(await me(p, (m) => m.gold)).toBe(gold);
-    await until(p, () => !window.autofocus.busy && window.autofocus.battle.steps > 0);
+    await until(p, () => !window.autofocus.busy && window.autofocus.arena.battle.steps > 0);
     await p.keyboard.press('Escape');
-    const steps = await p.evaluate(() => window.autofocus.battle.steps);
+    const steps = await p.evaluate(() => window.autofocus.arena.battle.steps);
     await p.waitForTimeout(300);
-    expect(await p.evaluate(() => window.autofocus.battle.steps)).toBe(steps);
+    expect(await p.evaluate(() => window.autofocus.arena.battle.steps)).toBe(steps);
     await p.keyboard.press('Escape');
     await p.waitForTimeout(300);
-    expect(await p.evaluate(() => window.autofocus.battle.steps)).toBeGreaterThan(steps);
+    expect(await p.evaluate(() => window.autofocus.arena.battle.steps)).toBeGreaterThan(steps);
     await p.click('[data-act="skip"]');
     await p.waitForTimeout(300);
     for (let i = 0; i < 20 && await p.evaluate(() => document.getElementById('hud')!.dataset.screen) === 'battle'; i++) {
@@ -88,21 +88,22 @@ describe('controller', () => {
       return r < 9;
     }, [x, y], { polling: 'raf', timeout: 15_000 });
     const hold = (n: number, on: boolean) => p.evaluate(([i, v]) => { (window as any).fake.buttons[i as number].pressed = v; }, [n, on] as const);
-    const press = async (n: number) => { await hold(n, true); await p.waitForTimeout(70); await hold(n, false); await p.waitForTimeout(70); };
+    const press = async (n: number) => { await hold(n, true); await frames(p); await hold(n, false); await frames(p); };
     const over = async (s: string) => { const b = (await p.locator(s).first().boundingBox())!; await go(b.x + b.width / 2, b.y + b.height / 2); };
     await over('[data-act="new"]');
     await press(0);
-    await screen(p, 'shop');
-    await p.waitForTimeout(1200);
+    await shop(p);
+    await settled(p);
     await over('.slide[data-buy]');
     await press(0);
+    await until(p, () => window.autofocus.me.units.length > 0);
     const [uid] = await me(p, (m) => m.units.map((u: { uid: number }) => u.uid));
     expect(uid).toBeDefined();
     await p.waitForTimeout(400);
     const from = await unit(p, uid);
     await go(from.x, from.y);
     await hold(0, true);
-    await p.waitForTimeout(70);
+    await frames(p);
     const to = await cell(p, 11);
     await go(to.x, to.y);
     await hold(0, false);
@@ -116,8 +117,8 @@ describe('touch', () => {
   it.concurrent('shows details on a long press, buys on a tap and drags', async (t) => {
     const p = await open(t, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
     await p.tap('[data-act="new"]');
-    await screen(p, 'shop');
-    await p.waitForTimeout(1200);
+    await shop(p);
+    await settled(p);
     const cdp = await p.context().newCDPSession(p);
     const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: Spot[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
     const b = (await p.locator('.slide[data-buy]').first().boundingBox())!;

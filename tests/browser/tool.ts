@@ -44,9 +44,14 @@ const tool = {
   cell: (c: number): { x: number; y: number } => window.autofocus.stage.toScreen(boardPos(c)),
   unit: (uid: number): { x: number; y: number } => window.autofocus.stage.toScreen(window.autofocus.views.get(uid).centre()),
 
-  /** Let the game run on without waiting for the clock. */
+  /** Let the game run on without waiting for the clock. Only the last moment is drawn. */
   run(seconds: number) {
-    for (let t = 0; t < seconds; t += 0.05) window.autofocus.frame(0.05);
+    const { renderer } = window.autofocus.stage;
+    const draw = renderer.render;
+    renderer.render = () => {};
+    for (let t = 0.05; t < seconds; t += 0.05) window.autofocus.frame(0.05);
+    renderer.render = draw;
+    window.autofocus.frame(0.05);
   },
 };
 

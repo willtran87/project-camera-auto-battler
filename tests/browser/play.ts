@@ -59,8 +59,11 @@ export const screen = (page: Page, name: string) => page.waitForFunction((s) => 
 /** Wait until the player can do things in the shop. */
 export async function shop(page: Page) {
   await screen(page, 'shop');
-  await until(page, () => window.autofocus.canAct);
+  await until(page, () => window.autofocus.shop.canAct);
 }
+
+/** Wait until nothing in the interface is moving any more. */
+export const settled = (page: Page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity), null, { timeout: 10_000 });
 
 /** Something about the player. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -77,6 +80,12 @@ export async function drag(page: Page, a: Spot, b: Spot) {
   await page.mouse.move(b.x, b.y, { steps: 3 });
   await page.mouse.up();
 }
+
+/** Let the game draw a few times, however long that takes. */
+export const frames = (page: Page, n = 3) => page.evaluate((k) => new Promise<void>((done) => {
+  const next = () => (k-- > 0 ? requestAnimationFrame(next) : done());
+  next();
+}), n);
 
 /** Wait for the interface to catch up with the rules. */
 export const until = (page: Page, f: () => unknown) => page.waitForFunction(f, null, { timeout: 10_000 });

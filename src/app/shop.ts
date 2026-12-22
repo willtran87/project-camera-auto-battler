@@ -1,0 +1,271 @@
+import type * as THREE from 'three';
+import { sound } from '../audio';
+import { ASSIGNMENT_BY_ID } from '../data/choices';
+import { TRAITS } from '../data/traits';
+import type { TraitId } from '../data/types';
+import { unitDef } from '../data/units';
+import { pickMarket } from '../game/ai';
+import { featuresFor } from '../game/schedule';
+import { boardUnits, buy, buyXp, playerTraits, remember, reroll, sell, sellValue, takeAssignment, takeKit, takePerk, undo } from '../game/state';
+import type { OwnedUnit, Undo } from '../game/state';
+import { music } from '../music';
+import { lightOf } from '../render/battleView';
+import { sceneFor } from '../render/mood';
+import { benchPos, boardPos, paperFor } from '../render/stage';
+import { UnitView } from '../render/unitView';
+import { unitCard } from '../ui/cards';
+import { isBrand } from '../ui/icons';
+import type { KeptRow } from '../ui/report';
+import * as sheets from '../ui/sheets';
+import type { App } from './app';
+import { CONFETTI, DANGER } from './util';
+
+/** Everything a player can do between battles. */
+export class Shop {
+  undoable: Undo | null = null;
+  selected: number | null = null;
+  /** Camera whose slide is being looked at, so its copies on the table light up. */
+  twin: string | null = null;
+  traitLevels = new Map<TraitId, number>();
+  kept: { rows: KeptRow[]; open: boolean } | null = null;
+
+  constructor(private readonly app: App) {}
+
+  /** Set the place, light, paper and marks for the round. */
+  dress() {
+    const g = this.app.game!;
+    const { set, mood } = sceneFor(g.round, g.assignment);
+    this.app.stage.goTo(set, (id) => this.app.assets.place(id));
+    this.app.stage.setMood(mood);
+    this.app.stage.setPaper(paperFor(g.round, this.app.profile.looks.paper));
+    this.app.stage.setFeatures(featuresFor(g.seed, g.round));
+  }
+
+  /** `paid` drops the last round's earnings into the purse. */
+  toShop(paid = true) {
+    const g = this.app.game!;
+    this.undoable = null;
+    this.dress();
+    this.app.hud.setScreen('shop');
+    this.traitLevels = new Map(playerTraits(this.app.me).map((t) => [t.id, t.level]));
+    this.refresh(true);
+    this.app.stage.setGrid(true, false);
+    this.app.stage.frame(this.app.hud.insets(), 'shop');
+    music.play('shop', this.app.me.hp <= DANGER);
+    this.app.hud.dealSlides();
+    this.welcomeRare([]);
+    if (paid && g.pay) {
+      const { base, interest, streak, extra, win, before } = g.pay;
+      this.app.hud.payday([['Pay', base], ['Win', win], ['Interest', interest], ['Streak', streak], ['Perks', extra]], before, (n) => sound.clink(n));
+    }
+    this.app.save();
+    this.nextChoice();
+  }
+
+  /** Show the next thing there is to choose, or clear the way for shopping. */
+  nextChoice() {
+    const g = this.app.game!;
+    const p = this.app.me;
+    if (p.kitOffers.length) this.app.hud.sheet('choice', sheets.kitChoice(p.kitOffers[0], new Set([...p.kit, ...p.units.flatMap((u) => u.items)])), true);
+    else if (p.perkOffers.length) this.app.hud.sheet('choice', sheets.perkChoice(p.perkOffers[0]), true);
+    else if (g.assignmentOffer) this.app.hud.sheet('choice', sheets.jobChoice(g.assignmentOffer, this.app.hud.assignmentEnds(g)), true);
+    else if (g.market) this.app.hud.sheet('choice market', sheets.marketPage(g), true);
+    else this.app.hud.closeSheet();
+  }
+
+  /** Bring the table and interface in line with the game state. */
+  refresh(instant = false) {
+    const g = this.app.game!;
+    const p = this.app.me;
+    const live = new Set(p.units.map((u) => u.uid));
+    for (const [uid, v] of this.app.views) {
+      if (live.has(uid)) continue;
+      v.dispose();
+      this.app.views.delete(uid);
+    }
+    this.app.overlay.keep(live);
+    for (const u of p.units) {
+      const at = u.cell !== null ? boardPos(u.cell) : benchPos(u.bench!);
+      let v = this.app.views.get(u.uid);
+      if (!v) {
+        v = new UnitView(u.id, this.app.stage.cameras, u.star, this.app.profile.looks);
+        this.app.views.set(u.uid, v);
+        v.put(at);
+        if (!instant) v.cast();
+      } else if (this.app.hands.drag?.kind !== 'unit' || this.app.hands.drag.uid !== u.uid) v.hopTo(at);
+      v.setStar(u.star);
+      v.wear(u.items);
+      v.face(u.cell !== null ? 0.6 : 0.3, instant);
+    }
+    this.app.hud.render(g, p, undefined, this.kept);
+  }
+
+  changed(sold = false) {
+    if (!sold) {
+      this.undoable = null;
+      this.app.hud.hideToast();
+    }
+    this.app.hud.stopCounting();
+    this.switchTraits();
+    this.refresh();
+    this.app.save();
+  }
+
+  /** Celebrate traits that have just gone up a level. */
+  switchTraits() {
+    const now = playerTraits(this.app.me);
+    const up = now.filter((t) => t.level > (this.traitLevels.get(t.id) ?? 0));
+    this.traitLevels = new Map(now.map((t) => [t.id, t.level]));
+    this.app.hud.switchedOn(up.map((t) => t.id));
+    up.forEach((t, i) => setTimeout(() => {
+      if (this.app.game?.phase !== 'shop' || this.app.arena.battle) return;
+      const rare = TRAITS[t.id].levels[t.level - 1].rare;
+      if (rare) sound.fanfare();
+      else sound.trait(t.level);
+      const color = isBrand(t.id) ? lightOf(t.id) : '#ffffff';
+      for (const u of boardUnits(this.app.me)) {
+        const d = unitDef(u.id);
+        const v = this.app.views.get(u.uid);
+        if (!v || (d.brand !== t.id && !(d.classes as string[]).includes(t.id))) continue;
+        v.perform('hop');
+        this.app.stage.fx.ring(v.root.position, 1.15, color, 0.55);
+        if (rare) this.app.stage.fx.confetti(v.centre(), 6, [color, '#ffffff']);
+      }
+    }, i * 260));
+  }
+
+  /** Cameras look at the pointer, and carry their stars and kit. */
+  update(at: THREE.Vector3 | null) {
+    const { views, stage, overlay, time, me } = this.app;
+    for (const u of me.units) {
+      const v = views.get(u.uid);
+      if (!v) continue;
+      v.watch(at && at.distanceTo(v.root.position) < 3.6 ? at : null);
+      if (this.twin === u.id) stage.fx.halos.lay(v.root.position, 0.72 + Math.sin(time * 7) * 0.05, u.star === 1 ? '#ffffff' : '#ffd451', 0.06);
+      overlay.sync(u.uid, v, u);
+    }
+  }
+
+  get canAct() {
+    return this.app.game?.phase === 'shop' && !this.app.busy && (this.app.hud.sheetKind === null);
+  }
+
+  buy(slot: number) {
+    if (!this.canAct || !this.app.me.shop[slot]) return;
+    const { result, upgraded } = buy(this.app.game!, this.app.me, slot);
+    if (result === 'gold') this.refuse('Not enough gold for that camera.');
+    else if (result === 'bench') this.refuse('Your case is full. Sell a camera or put one on the table.');
+    if (result !== 'ok') return;
+    sound.coin();
+    this.twin = null;
+    this.app.hud.hideCard();
+    this.changed();
+    if (upgraded) this.celebrate(upgraded);
+  }
+
+  celebrate(u: OwnedUnit) {
+    const v = this.app.views.get(u.uid);
+    if (!v) return;
+    v.cast();
+    this.app.stage.fx.pop(v.centre(), 3, '#ffffff', 0.4);
+    this.app.stage.fx.ring(v.root.position, 1.7, '#ffffff', 0.6);
+    if (u.star < 3) return sound.upgrade();
+    // Three stars doesn't happen often. Stop and look at it.
+    sound.fanfare();
+    this.app.hud.flash();
+    this.app.hud.strip('Three stars', unitDef(u.id).name);
+    this.app.stage.focus(v.root.position, 0.62);
+    this.app.stage.dim(0.6);
+    this.app.stage.fx.spotlight(v.root.position, 1.7, 2);
+    this.app.stage.fx.confetti(v.centre(), unitDef(u.id).cost >= 4 ? 36 : 22, CONFETTI);
+    v.perform('spin');
+    setTimeout(() => {
+      this.app.stage.focus();
+      this.app.stage.dim(0);
+    }, 1700);
+  }
+
+  refuse(text: string) {
+    sound.nope();
+    this.app.hud.toast(text);
+  }
+
+  /** Five-gold cameras announce themselves, unless they were on the table already. */
+  welcomeRare(before: (string | null)[]) {
+    if (this.app.me.shop.some((id) => id && unitDef(id).cost === 5 && !before.includes(id))) setTimeout(() => sound.shimmer(), 240);
+  }
+
+  reroll() {
+    if (!this.canAct) return;
+    if (!reroll(this.app.game!, this.app.me)) return this.refuse('Not enough gold for new slides.');
+    sound.slide();
+    this.changed();
+    this.app.hud.dealSlides();
+    this.welcomeRare([]);
+  }
+
+  xp() {
+    if (!this.canAct) return;
+    const before = this.app.me.level;
+    if (!buyXp(this.app.me)) return this.refuse(this.app.me.level >= 9 ? 'You are at the top level.' : 'Not enough gold for experience.');
+    if (this.app.me.level > before) sound.upgrade();
+    else sound.coin();
+    this.changed();
+  }
+
+  sell(uid: number) {
+    if (!this.canAct) return;
+    const u = this.app.me.units.find((x) => x.uid === uid);
+    if (!u) return;
+    this.undoable = remember(this.app.game!, this.app.me);
+    const got = sell(this.app.game!, this.app.me, uid);
+    sound.coin();
+    this.select(null);
+    this.changed(true);
+    this.app.hud.toast(`Sold ${unitDef(u.id).name} for ${got} gold.`, 'plain', { label: 'Undo', act: 'undo' });
+  }
+
+  undo() {
+    if (!this.canAct || !this.undoable) return;
+    undo(this.app.game!, this.app.me, this.undoable);
+    sound.place();
+    this.changed();
+  }
+
+  select(uid: number | null) {
+    this.selected = uid;
+    if (uid === null) return this.app.hud.hideCard();
+    const u = this.app.me.units.find((x) => x.uid === uid);
+    const v = this.app.views.get(uid);
+    if (!u || !v) return;
+    const s = this.app.stage.toScreen(v.centre());
+    const button = this.app.game!.phase === 'shop' ? `<button class="sell" data-sell="${uid}">Sell for ${sellValue(u)} gold <kbd>E</kbd></button>` : '';
+    this.app.hud.showCard(unitCard(u, button), new DOMRect(s.x - 40, s.y - 40, 80, 80));
+  }
+
+  choose(d: DOMStringMap) {
+    const g = this.app.game!;
+    const p = this.app.me;
+    if (d.take) {
+      takeKit(p, +d.take);
+      sound.clip();
+    } else if (d.perk) {
+      takePerk(g, p, +d.perk);
+      sound.upgrade();
+    } else if (d.job) {
+      const id = takeAssignment(g, +d.job);
+      sound.shutter(true);
+      this.app.hud.flash();
+      this.dress();
+      if (id) this.app.hud.strip(ASSIGNMENT_BY_ID[id].name, ASSIGNMENT_BY_ID[id].text);
+    } else if (d.pick) {
+      const u = pickMarket(g, p, +d.pick);
+      sound.coin();
+      this.changed();
+      if (u && u.star > 1) this.celebrate(u);
+      return this.nextChoice();
+    }
+    this.changed();
+    this.nextChoice();
+  }
+}

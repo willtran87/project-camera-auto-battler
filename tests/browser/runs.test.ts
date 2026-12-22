@@ -5,7 +5,7 @@ useBrowser();
 
 describe('whole runs, played through the interface', () => {
   it.concurrent.for(['auto', 'program', 'manual'])('gets to the end on %s without getting stuck', { timeout: 120_000 }, async (mode, t) => {
-    const p = await open(t, { fast: 8, prefs: { mode, speed: 4, coached: mode !== 'auto', muted: false } });
+    const p = await open(t, { viewport: { width: 1000, height: 600 }, fast: 60, prefs: { mode, speed: 4, coached: mode !== 'auto', muted: false } });
     await p.click('[data-act="new"]');
     await screen(p, 'shop');
     const seen = new Set<string>();
@@ -26,14 +26,14 @@ describe('whole runs, played through the interface', () => {
         if (n) await c.nth((round * 7) % n).click({ timeout: 2000 }).catch(() => {});
       } else if (s.screen === 'shop' && !s.busy) {
         await p.keyboard.press(String(1 + (round % 5)));
-        await p.evaluate(() => { const a = window.autofocus; if (a.canAct) { window.tool.choose(a.game); a.changed(); } });
+        await p.evaluate(() => { const a = window.autofocus; if (a.shop.canAct) { window.tool.choose(a.game); a.shop.changed(); } });
         await p.keyboard.press(' ');
-        await p.waitForTimeout(60);
+        await p.waitForTimeout(25);
       } else if (s.screen === 'battle') {
-        await p.evaluate(() => window.tool.run(1.5));
+        await p.evaluate(() => window.tool.run(8));
         if (round % 4 === 0) await p.keyboard.press(' ');
       }
-      await p.waitForTimeout(15);
+      await p.waitForTimeout(5);
     }
     expect(round).toBeGreaterThan(6);
     expect(seen.size).toBeGreaterThan(0);
