@@ -749,6 +749,11 @@ progress::-moz-progress-bar { background: #fff; }
 .set [aria-checked='true'] i::after { translate: 1.5rem; }
 .volume { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0.5rem 1.2rem; padding: 0.7rem 0.2rem; }
 input[type='range'] { accent-color: #ffb01f; width: 100%; height: 1.5rem; cursor: pointer; }
+.tunes { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.6rem 0.2rem; }
+.tunes span { flex: 1; }
+.tunes div { display: flex; gap: 0.4rem; }
+.tunes button { padding: 0.25rem 0.7rem; font-weight: 600; background: #3b454d; border-radius: 0.3rem; }
+.tunes [aria-pressed='true'] { color: #20262b; background: #ffb01f; }
 .text-size { display: flex; align-items: center; gap: 0.4rem; padding: 0.6rem 0.2rem; }
 .text-size span { flex: 1; }
 .text-size [role='radio'] { padding: 0.25rem 0.9rem; font-weight: 600; background: #3b454d; border-radius: 0.3rem; }

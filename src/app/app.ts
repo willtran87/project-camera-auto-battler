@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { sound } from '../audio';
 import type { AchievementDef } from '../data/achievements';
+import type { SetId } from '../data/choices';
 import { ITEM_BY_ID } from '../data/items';
 import { lookPhrase } from '../data/looks';
 import { UNITS, UNIT_BY_ID } from '../data/units';
 import { startEndless } from '../game/round';
 import { alivePlayers, newGame, surplus, upgradeSave } from '../game/state';
 import type { Game, Player, RunOptions } from '../game/state';
+import { listenTo } from '../ambience';
 import { music } from '../music';
 import { Assets } from '../render/assets';
 import { pause } from '../render/pace';
@@ -127,7 +129,7 @@ export class App {
     root.style.setProperty('--text', String(s.text));
     root.classList.toggle('safe-colours', s.safeColours);
     root.toggleAttribute('data-large', s.text > 1);
-    sound.setVolumes(s.effects, s.music);
+    sound.setVolumes(s.effects, s.music, s.around);
     sound.muted = s.muted;
     if (this.stage) this.stage.shakes = s.shake;
     saveSettings(s);
@@ -169,6 +171,8 @@ export class App {
     this.hud.setScreen('title');
     this.showTitle();
     music.play('title');
+    music.place('studio');
+    listenTo('studio');
     this.stage.setGrid(false, false);
     this.stage.goTo('studio', this.assets);
     this.stage.setMood('day');
@@ -181,6 +185,7 @@ export class App {
   }
 
   showTitle() {
+    if (this.hearing) this.hear(null);
     this.hud.sheet('title', sheets.titlePage(this.settings, this.saved(), this.profile, this.profile.daily[today()] ?? null, this.asking));
   }
 
@@ -281,6 +286,7 @@ export class App {
     this.hud.hideStrip();
     this.hud.sheet('results', sheets.resultsPage({ g, me: this.me, prints: this.roll, kept: this.keptIds(), canWatch }));
     music.play('over');
+    if (this.me.place === 1) music.end('run');
     this.stage.setFeatures([]);
     this.stage.setGrid(false, false);
     this.title.curtainCall();
@@ -393,6 +399,23 @@ export class App {
       case 'copy-daily': return void this.copy(dailyText(g!), 'Copied. Paste it wherever you like.');
       case 'copy-team': return void this.copy(encodeRun(this.hud.root.querySelector<HTMLInputElement>('#name')?.value ?? '', g!.tape), 'Copied. Send the code to a friend.');
     }
+  }
+
+  /** The place whose tune is being tried out, and when the band joins in. */
+  private hearing: SetId | null = null;
+  private joins = 0;
+
+  /** Try out the tune of a place: first as it sounds between battles, then as it does during one. */
+  hear(place: SetId | null) {
+    clearTimeout(this.joins);
+    this.hearing = place === this.hearing ? null : place;
+    for (const b of this.hud.root.querySelectorAll<HTMLElement>('[data-tune]')) b.setAttribute('aria-pressed', String(b.dataset.tune === this.hearing));
+    music.place(this.hearing ?? 'studio');
+    listenTo(this.hearing ?? 'studio');
+    music.play(this.hearing ? 'shop' : 'title');
+    if (!this.hearing) return;
+    if (sound.muted) this.hud.toast('Sound is off. Turn it on above to hear this.', 'plain');
+    this.joins = window.setTimeout(() => music.play('battle'), 14000);
   }
 
   setting(d: DOMStringMap) {

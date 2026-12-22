@@ -15,6 +15,9 @@ const last: Record<string, number> = {};
 let musicOut: GainNode;
 let musicVolume = 0.6;
 const starters: ((c: AudioContext, out: GainNode) => void)[] = [];
+/** What can be heard around the table has a volume of its own. */
+let aroundOut: GainNode;
+let aroundVolume = 0.5;
 
 function ready(): AudioContext | null {
   if (muted) return null;
@@ -41,6 +44,9 @@ function ready(): AudioContext | null {
     musicOut = ctx.createGain();
     musicOut.gain.value = musicVolume * MUSIC;
     musicOut.connect(squash);
+    aroundOut = ctx.createGain();
+    aroundOut.gain.value = aroundVolume;
+    aroundOut.connect(squash);
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -98,6 +104,51 @@ export function tone(at: number, from: number, to: number, dur: number, gain: nu
   o.stop(at + dur + 0.02);
 }
 
+/** One layer of steady noise: how high it reaches, how low, how loud, and how it swells, in times a second. */
+export interface Layer {
+  low: number;
+  high?: number;
+  gain: number;
+  sway?: number;
+  deep?: number;
+  late?: number;
+}
+
+/** Noise that goes on until told to stop. */
+export function bed(to: AudioNode, layers: Layer[]): () => void {
+  const c = ctx!;
+  const on: AudioScheduledSourceNode[] = [];
+  for (const { low, high, gain, sway, deep = 0.5, late = 0 } of layers) {
+    const s = c.createBufferSource();
+    s.buffer = noise;
+    s.loop = true;
+    const top = c.createBiquadFilter();
+    top.type = 'lowpass';
+    top.frequency.value = low;
+    const g = c.createGain();
+    g.gain.value = gain;
+    let end: AudioNode = s.connect(top);
+    if (high) {
+      const bottom = c.createBiquadFilter();
+      bottom.type = 'highpass';
+      bottom.frequency.value = high;
+      end = end.connect(bottom);
+    }
+    end.connect(g).connect(to);
+    s.start(0, Math.random());
+    on.push(s);
+    if (!sway) continue;
+    const o = c.createOscillator();
+    const depth = c.createGain();
+    o.frequency.value = sway;
+    depth.gain.value = gain * deep;
+    o.connect(depth).connect(g.gain);
+    o.start(c.currentTime + late);
+    on.push(o);
+  }
+  return () => on.forEach((s) => s.stop());
+}
+
 /** Mirror up, curtain, mirror down, at a given pitch and speed. */
 const snap = (t: number, high: number, gap: number, v: number) => {
   click(t, vary(high), 0.03, v);
@@ -142,12 +193,14 @@ export const sound = {
     if (on) void ctx?.suspend();
     else ready();
   },
-  setVolumes(effectsTo: number, musicTo: number) {
+  setVolumes(effectsTo: number, musicTo: number, aroundTo: number) {
     volume = effectsTo;
     musicVolume = musicTo;
+    aroundVolume = aroundTo;
     if (!ctx) return;
     effects.gain.setTargetAtTime(volume * EFFECTS, ctx.currentTime, 0.04);
     musicOut.gain.setTargetAtTime(musicVolume * MUSIC, ctx.currentTime, 0.1);
+    aroundOut.gain.setTargetAtTime(aroundVolume, ctx.currentTime, 0.1);
   },
   /** Browsers only allow sound after a click or key press. Call this from one. */
   wake() {
@@ -161,6 +214,28 @@ export const sound = {
   },
   onStart(f: (c: AudioContext, out: GainNode) => void) {
     starters.push(f);
+  },
+  /** Anything made of tones and clicks, given the time to start at. */
+  score(make: (t: number) => void) {
+    if (!ctx || ctx.state === 'running') play(make);
+  },
+  /** Bring in the sound of a place, slowly. Returns how to fade it out again, or null if there is no sound yet. */
+  surround(make: (to: AudioNode) => () => void): (() => void) | null {
+    if (!ctx) return null;
+    const c = ctx;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, c.currentTime);
+    g.gain.linearRampToValueAtTime(1, c.currentTime + 1.6);
+    g.connect(aroundOut);
+    const quiet = make(g);
+    return () => {
+      g.gain.cancelScheduledValues(c.currentTime);
+      g.gain.setTargetAtTime(0, c.currentTime, 0.25);
+      setTimeout(() => {
+        quiet();
+        g.disconnect();
+      }, 1400);
+    };
   },
   /** Play what follows from a place across the screen, 0 at the left edge to 1 at the right. */
   from(x: number, make: () => void) {
@@ -256,12 +331,6 @@ export const sound = {
   /** Blades closing over the lens. */
   iris() {
     play((t) => { for (let i = 0; i < 7; i++) click(t + i * 0.016, 2200 + i * 260, 0.02, 0.13); });
-  },
-  won() {
-    chord([523, 659, 784, 1047], 0.1, 0.36, 0.17);
-  },
-  lost() {
-    chord([392, 330, 262], 0.13, 0.34, 0.16);
   },
   achieve() {
     chord([784, 988, 1175, 1568], 0.08, 0.5, 0.11);

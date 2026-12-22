@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { sound } from '../audio';
+import { music } from '../music';
+import { say } from '../voices';
 import type { BrandId, TraitId } from '../data/types';
 import { TRAITS } from '../data/traits';
 import { Combat, DT } from '../sim/combat';
@@ -143,6 +145,7 @@ export class BattleView {
     this.after(0, () => {
       stage.dim(0.75);
       stage.focus(home, 0.35);
+      music.end('boss');
     });
     const land = f.def.id === 'obscura' ? 1.35 : 1.75;
     if (f.def.id === 'obscura') {
@@ -165,6 +168,7 @@ export class BattleView {
       stage.jolt(1);
       sound.smash();
       sound.charge();
+      say(v.id, 'shout');
       stage.fx.blast(home, 3, '#ffcf7a');
       stage.fx.spotlight(home, 2.6, 1.3);
       v.cast();
@@ -387,7 +391,7 @@ export class BattleView {
         const v = view(e.uid);
         const f = who(e.uid);
         v.cast();
-        this.hear(v.root.position, () => sound.flash());
+        this.hear(v.root.position, () => { sound.flash(); say(v.id, 'shout', 700); });
         fx.pop(v.muzzleWorld(), 1.5, '#ffffff', 0.24);
         LOOKS[f.def.id]?.cast?.(this.moment(e.uid, e.target));
         if (f.def.cost === 5) this.signature(f, v);
@@ -413,13 +417,14 @@ export class BattleView {
         fx.memento(v.root.position, this.assets.portraits.get(v.id));
         this.stage.debris.burst(at, v.size > 1.5 ? 16 : 5 + who(e.uid).star, v.root.position.y, INSIDES[v.kind]);
         this.goDown(v);
-        this.hear(at, () => sound.smash());
+        this.hear(at, () => { sound.smash(); say(v.id, 'down', 250); });
         this.stage.jolt(0.22);
         this.punch(0.09);
         break;
       }
       case 'overtime':
         sound.overtime();
+        music.dip(0.2, 1.1);
         this.hooks.overtime();
         this.stage.jolt(0.5);
         break;
@@ -460,6 +465,7 @@ export class BattleView {
   private signature(f: Fighter, v: UnitView) {
     this.hooks.signature(f);
     sound.charge();
+    music.dip(0.25, 0.9);
     this.stage.fx.spotlight(v.root.position, 1.5 * v.size, 1.1);
     this.stage.dim(0.55);
     this.slowDown(0.4, Math.min(0.75, 0.75 / this.speed + 0.1));
@@ -476,9 +482,10 @@ export class BattleView {
     const around = [...left.map((f) => this.views.get(f.uid)!.centre()), ...fallen];
     this.hold = 0;
     this.slowDown(FINALE_RATE, FINALE);
+    music.dip(0.12, FINALE + 0.4);
     if (around.length) this.stage.focus(around.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(around.length).setY(0.3), 0.35);
     this.hooks.finale(winner, around);
-    for (const f of left) this.after(FINALE * FINALE_RATE, () => this.views.get(f.uid)!.cheer());
+    for (const f of left) this.after(FINALE * FINALE_RATE, () => { this.views.get(f.uid)!.cheer(); say(f.def.id, 'cheer', 220); });
     this.after(FINALE * FINALE_RATE + 0.55 * Math.max(1, this.speed), () => (this.finished = true));
   }
 

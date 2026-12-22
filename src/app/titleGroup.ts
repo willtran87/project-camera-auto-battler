@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sound } from '../audio';
+import { say } from '../voices';
 import { UNITS, unitDef } from '../data/units';
 import { UnitView } from '../render/unitView';
 import type { App } from './app';
@@ -59,6 +60,7 @@ export class TitleGroup {
     v.cast();
     v.perform('hop');
     sound.shot(unitDef(v.id).brand);
+    say(v.id, 'hello');
     this.app.stage.fx.pop(v.muzzleWorld(), 1.5, '#ffffff', 0.24);
     this.app.overlay.float(v.centre().add(new THREE.Vector3(0, 0.9, 0)), unitDef(v.id).name, 'name');
   }

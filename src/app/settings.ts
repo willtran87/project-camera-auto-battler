@@ -8,6 +8,8 @@ export interface Settings {
   /** Volumes from 0 to 1. */
   music: number;
   effects: number;
+  /** What can be heard around the table. */
+  around: number;
   muted: boolean;
   shake: boolean;
   /** Colours that stay apart with any kind of colour blindness. */
@@ -18,7 +20,7 @@ export interface Settings {
 }
 
 const KEY = 'autofocus.prefs';
-const fresh: Settings = { mode: 'program', push: 0, speed: 1, music: 0.6, effects: 0.8, muted: false, shake: true, safeColours: false, text: 1, coached: false };
+const fresh: Settings = { mode: 'program', push: 0, speed: 1, music: 0.6, effects: 0.8, around: 0.5, muted: false, shake: true, safeColours: false, text: 1, coached: false };
 
 const share = (v: unknown, or: number) => (typeof v === 'number' && v >= 0 && v <= 1 ? v : or);
 const flag = (v: unknown, or: boolean) => (typeof v === 'boolean' ? v : or);
@@ -36,6 +38,7 @@ export function parseSettings(text: string | null): Settings {
     speed: one(p.speed, [1, 2, 4], fresh.speed),
     music: share(p.music, fresh.music),
     effects: share(p.effects, fresh.effects),
+    around: share(p.around, fresh.around),
     muted: flag(p.muted, fresh.muted),
     shake: flag(p.shake, fresh.shake),
     safeColours: flag(p.safeColours, fresh.safeColours),

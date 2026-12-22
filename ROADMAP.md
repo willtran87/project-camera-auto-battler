@@ -108,11 +108,11 @@ Asked for on 2026-12-22, all 50. Same rule: tick one only when it is built, test
 
 ## Sound
 - [ ] 26. The user's verdict on the music (needs the user)
-- [ ] 27. A tune per set
-- [ ] 28. Short musical endings for wins, losses and the boss
-- [ ] 29. Background sound per set
-- [ ] 30. Voices for the cameras
-- [ ] 31. Music dips under big moments
+- [x] 27. A tune per set
+- [x] 28. Short musical endings for wins, losses and the boss
+- [x] 29. Background sound per set
+- [x] 30. Voices for the cameras
+- [x] 31. Music dips under big moments
 
 ## Planning and strategy
 - [x] 32. Suggested teams, with a pinned goal shown in the shop

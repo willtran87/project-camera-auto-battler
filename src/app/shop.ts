@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { listenTo } from '../ambience';
 import { sound } from '../audio';
 import { ASSIGNMENT_BY_ID } from '../data/choices';
 import { TRAITS, traitsOf } from '../data/traits';
@@ -22,6 +23,7 @@ import { isBrand } from '../ui/icons';
 import type { KeptRow } from '../ui/report';
 import * as sheets from '../ui/sheets';
 import { kbd } from '../ui/text';
+import { say } from '../voices';
 import type { App } from './app';
 import { CONFETTI, DANGER } from './util';
 
@@ -31,6 +33,8 @@ export class Shop {
   selected: number | null = null;
   /** Camera whose slide is being looked at, so its copies on the table light up. */
   twin: string | null = null;
+  /** When it opened. Someone hurrying past a result shouldn't start the next battle by accident. */
+  opened = 0;
   traitLevels = new Map<TraitId, number>();
   kept: { rows: KeptRow[]; open: boolean; why: string } | null = null;
 
@@ -58,6 +62,8 @@ export class Shop {
     const { set, mood } = sceneFor(g.round, g.assignment);
     this.app.stage.goTo(set, this.app.assets);
     this.app.stage.setMood(mood);
+    music.place(set);
+    listenTo(set);
     this.app.stage.setPaper(paperFor(g.round, this.app.profile.looks.paper));
     this.app.stage.setFeatures(featuresFor(g.seed, g.round));
   }
@@ -66,6 +72,7 @@ export class Shop {
   toShop(paid = true) {
     const g = this.app.game!;
     this.undoable = null;
+    this.opened = performance.now();
     this.dress();
     this.app.hud.setScreen('shop');
     this.traitLevels = new Map(playerTraits(this.app.me).map((t) => [t.id, t.level]));
@@ -181,11 +188,13 @@ export class Shop {
     if (result === 'gold') this.refuse('Not enough gold for that camera.');
     else if (result === 'bench') this.refuse('Your case is full. Sell a camera or put one on the table.');
     if (result !== 'ok') return;
+    const id = this.app.me.shop[slot];
     sound.coin();
     this.twin = null;
     this.app.hud.hideCard();
     this.changed();
     if (upgraded) this.celebrate(upgraded);
+    else if (id) say(id, 'hello');
   }
 
   celebrate(u: OwnedUnit) {
@@ -194,9 +203,11 @@ export class Shop {
     v.cast();
     this.app.stage.fx.pop(v.centre(), 3, '#ffffff', 0.4);
     this.app.stage.fx.ring(v.root.position, 1.7, '#ffffff', 0.6);
+    say(u.id, 'up');
     if (u.star < 3) return sound.upgrade();
     // Three stars doesn't happen often. Stop and look at it.
     sound.fanfare();
+    music.dip(0.12, 2.2);
     this.app.hud.flash();
     this.app.hud.strip('Three stars', unitDef(u.id).name);
     this.app.stage.focus(v.root.position, 0.62);
@@ -253,6 +264,7 @@ export class Shop {
     this.undoable = remember(this.app.game!, this.app.me);
     const got = sell(this.app.game!, this.app.me, uid);
     sound.coin();
+    say(u.id, 'bye');
     this.select(null);
     this.changed(true);
     this.app.hud.toast(`Sold ${unitDef(u.id).name} for ${got} gold.`, 'plain', { label: 'Undo', act: 'undo' });

@@ -58,7 +58,8 @@ describe('mouse and keyboard', () => {
     await p.click('[data-act="skip"]');
     await p.waitForTimeout(300);
     for (let i = 0; i < 20 && await p.evaluate(() => document.getElementById('hud')!.dataset.screen) === 'battle'; i++) {
-      await p.keyboard.press(' ');
+      // Not Space, which would start the next battle if the shop appeared just now.
+      await p.keyboard.press('Enter');
       await p.waitForTimeout(200);
     }
     await screen(p, 'shop');

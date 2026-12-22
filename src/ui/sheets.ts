@@ -9,6 +9,7 @@ import { ASSIGNMENT_BY_ID, PAIRS, PERK_BY_ID, PUSH, perkBase } from '../data/cho
 import { ITEM_BY_ID } from '../data/items';
 import { LOOKS, LOOK_KINDS, PAPER_SETS } from '../data/looks';
 import type { LookDef } from '../data/looks';
+import type { SetId } from '../data/choices';
 import { RIVALS } from '../data/rivals';
 import { TEAMS } from '../data/teams';
 import { TRAITS, traitsOf } from '../data/traits';
@@ -132,6 +133,7 @@ export function marketPage(g: Game): string {
 
 // ------------------------------------------------------------------ menu
 
+const SET_NAMES: Record<SetId, string> = { studio: 'Studio', street: 'Street', beach: 'Beach', moon: 'Moon' };
 const slider = (id: string, label: string, v: number) => `<label for="${id}">${label}</label><input type="range" id="${id}" data-volume="${id}" min="0" max="1" step="0.05" value="${v}" />`;
 const toggle = (id: string, label: string, on: boolean) => `<button role="switch" aria-checked="${on}" data-toggle="${id}"><span>${label}</span><i aria-hidden="true"></i></button>`;
 
@@ -141,7 +143,8 @@ export const menuPage = (s: Settings, inRun: boolean, spectating: boolean, askin
     ${spectating ? '' : '<button data-act="restart">Restart run</button>'}<button data-act="leave">${spectating ? 'Leave' : 'Save and leave'}</button></div>` : ''}
   <div class="set">
     ${toggle('sound', 'Sound', !s.muted)}
-    <div class="volume">${slider('music', 'Music', s.music)}${slider('effects', 'Effects', s.effects)}</div>
+    <div class="volume">${slider('music', 'Music', s.music)}${slider('effects', 'Effects', s.effects)}${slider('around', 'Surroundings', s.around)}</div>
+    ${inRun ? '' : `<div class="tunes"><span id="tunes">Hear the tune for</span><div role="group" aria-labelledby="tunes">${(Object.keys(SET_NAMES) as SetId[]).map((k) => `<button data-tune="${k}" aria-pressed="false">${SET_NAMES[k]}</button>`).join('')}</div></div>`}
     ${toggle('shake', 'Screen shake', s.shake)}
     ${toggle('safeColours', 'Colour-blind friendly colours', s.safeColours)}
     <div class="text-size" role="radiogroup" aria-label="Text size"><span>Text size</span>${([[1, 'Normal'], [1.15, 'Large'], [1.3, 'Largest']] as const).map(([v, t]) =>

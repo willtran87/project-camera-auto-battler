@@ -10,7 +10,8 @@ import { LOOKS } from '../src/data/looks';
 import { UNITS } from '../src/data/units';
 import { beginBattles, resolveRound } from '../src/game/round';
 import { autoFill, buy, newGame } from '../src/game/state';
-import { SONG, mix, phrase } from '../src/music';
+import { mix } from '../src/music';
+import { SCORES, phrase } from '../src/scores';
 import { ModelBatch } from '../src/render/batch';
 import { Debris } from '../src/render/debris';
 import { Gear, finishOf } from '../src/render/gear';
@@ -39,13 +40,17 @@ const drawn = (b: ModelBatch) => (b.group.children[0] as THREE.BatchedMesh).inst
 
 describe('music', () => {
   it('sings notes from the chord, the same ones every time round', () => {
-    for (let bar = 0; bar < SONG.length; bar++) {
-      const line = phrase(bar);
-      expect(line).toEqual(phrase(bar));
-      const names = SONG[bar].map((n) => n % 12);
-      for (const n of line) if (n !== null) expect(names).toContain(n % 12);
-      expect(line.some((n) => n !== null), `bar ${bar}`).toBe(true);
+    for (const [place, score] of Object.entries(SCORES)) {
+      expect(score.song).toHaveLength(16);
+      for (let bar = 0; bar < score.song.length; bar++) {
+        const line = phrase(bar, score);
+        expect(line).toEqual(phrase(bar, score));
+        const names = score.song[bar].map((n) => n % 12);
+        for (const n of line) if (n !== null) expect(names).toContain(n % 12);
+        expect(line.some((n) => n !== null), `${place}, bar ${bar}`).toBe(true);
+      }
     }
+    expect(new Set(Object.values(SCORES).map((s) => JSON.stringify([s.bpm, s.song]))).size).toBe(4);
   });
 
   it('adds drums to a battle and drops the melody when you are close to losing', () => {

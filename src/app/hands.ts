@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { sound } from '../audio';
+import { say } from '../voices';
+import type { SetId } from '../data/choices';
 import { ALL_ITEMS, ITEM_BY_ID } from '../data/items';
 import { LOOK_BY_ID } from '../data/looks';
 import type { TraitId } from '../data/types';
@@ -88,6 +90,7 @@ export class Hands {
         this.app.act('close-page');
         this.app.shop.changed();
       }
+      else if (d.tune) this.app.hear(d.tune as SetId);
       else if (d.toggle || d.text) this.app.setting(d);
       else if (d.watch) {
         if (!this.app.busy && +d.watch !== this.app.arena.watching) this.app.arena.show(+d.watch);
@@ -136,7 +139,7 @@ export class Hands {
       root.querySelector<HTMLTextAreaElement>('#code')!.value = code;
     });
     root.addEventListener('input', (e) => {
-      const v = (e.target as HTMLInputElement).dataset.volume as 'music' | 'effects' | undefined;
+      const v = (e.target as HTMLInputElement).dataset.volume as 'music' | 'effects' | 'around' | undefined;
       if (!v) return;
       this.app.settings[v] = +(e.target as HTMLInputElement).value;
       this.app.applySettings();
@@ -259,7 +262,9 @@ export class Hands {
     if (this.app.hud.sheetKind === 'choice' && /^[1-9]$/.test(k)) return void this.app.hud.part('sheet').querySelectorAll<HTMLElement>('.offers button, .stall button')[+k - 1]?.click();
     if (!table) return;
     if (k === ' ' && this.app.arena.replaying) this.app.act('pause');
-    else if (k === ' ') void this.app.arena.fight();
+    else if (k === ' ') {
+      if (performance.now() - this.app.shop.opened > 700) void this.app.arena.fight();
+    }
     else if (k === 'd') this.app.shop.reroll();
     else if (k === 'f') this.app.shop.xp();
     else if (k === 'z') this.app.shop.undo();
@@ -343,6 +348,7 @@ export class Hands {
     if (result === 'full') return this.app.shop.refuse(`You can field ${size} cameras. Buy experience to add more.`);
     if (result === 'invalid') return this.app.shop.refuse('Place cameras on your half, the left side of the paper.');
     sound.place();
+    say(this.app.me.units.find((u) => u.uid === d.uid)!.id, 'hello');
     this.app.shop.changed();
   }
 

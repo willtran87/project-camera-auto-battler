@@ -203,10 +203,10 @@ export class Arena {
     const print = this.developed ?? undefined;
     this.developed = null;
     if (mine.won) {
-      sound.won();
+      music.end(pair.wild === 'sinnar' || pair.wild === 'obscura' ? 'down' : 'won');
       this.app.hud.banner('Nailed it', pair.wild ? WILD_WON[pair.wild] : `You beat ${escape(foe)}.`, 'won', print);
     } else {
-      sound.lost();
+      music.end(mine.won === null ? 'draw' : 'lost');
       const what = mine.won === null ? `You and ${escape(foe)} knocked each other out` : pair.wild === 'treasure' ? 'They got away' : `${escape(foe)} won`;
       this.app.hud.banner(mine.won === null ? 'Double exposure' : 'Out of focus', `${what}. ${mine.hpLost ? `You lose ${mine.hpLost} health.` : ''}`, mine.won === null ? 'draw' : 'lost', undefined, why);
     }
