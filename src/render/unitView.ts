@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { unitDef } from '../data/units';
-import { heightOf } from './assets';
+import { bodyOf, heightOf, lensOf } from './assets';
 import type { Figure, ModelBatch } from './batch';
 import { Gear, finishOf } from './gear';
 import type { Looks } from './gear';
+import { ATTACKS, FALL, FALLS, FOLLOW, still } from './moves';
+import type { Kind } from './moves';
 
 const STAR_SCALE = [0.96, 1.07, 1.2];
 
@@ -43,7 +45,8 @@ export class UnitView {
   private scale = 1;
   private scaleGoal = 1;
   private stride = 0;
-  private lunge = { t: 1, dur: 0.3, back: false, power: 0 };
+  /** The attack under way: from 0 to 1 while taking aim, then to 2 while following through. */
+  private act = { t: 2, windup: 0.2, far: false };
   private pulse = 0;
   private squash = 0;
   private stunLeft = 0;
@@ -60,6 +63,10 @@ export class UnitView {
   private readonly props: THREE.Object3D[] = [];
   private readonly big: number;
   private readonly gear: Gear;
+  /** Gold parts, for cameras of two stars and up. */
+  private gold: Figure[] = [];
+  /** What kind of camera it is, which decides how it attacks and how it goes down. */
+  readonly kind: Kind;
   private readonly tricks: Quirk[];
   private quirk: Quirk | null = null;
   private quirkT = 0;
@@ -67,9 +74,11 @@ export class UnitView {
   private glance = 0;
   private glanceGoal = 0;
 
-  constructor(readonly id: string, batch: ModelBatch, star: number, private readonly looks?: Looks) {
+  constructor(readonly id: string, private readonly batch: ModelBatch, star: number, private readonly looks?: Looks) {
     this.figure = batch.spawn(id);
     this.pose = this.figure.root;
+    // Turn first, then tip over in whatever direction that is.
+    this.pose.rotation.order = 'YXZ';
     const { Body, LegL, LegR, Muzzle } = this.figure.nodes;
     this.body = Body;
     this.legs = [LegL, LegR];
@@ -78,6 +87,7 @@ export class UnitView {
     this.height = heightOf(id);
     const { classes, big = 1 } = unitDef(id);
     this.big = big;
+    this.kind = classes[0] ?? 'other';
     this.flies = classes.includes('drone');
     this.tricks = classes.length ? classes.flatMap((c) => QUIRKS[c]) : ['shake', 'hop'];
     for (let i = 1; i <= 4; i++) if (this.figure.nodes[`Prop${i}`]) this.props.push(this.figure.nodes[`Prop${i}`]);
@@ -91,7 +101,40 @@ export class UnitView {
   /** Take the camera off the table and free its place in the batch. */
   dispose() {
     this.gear.dispose();
+    for (const g of this.gold) g.dispose();
     this.figure.dispose();
+  }
+
+  /** Gold boots and a gold lens ring at two stars, wings made of film as well at three. */
+  private gild(star: number) {
+    for (const g of this.gold) {
+      g.root.removeFromParent();
+      g.dispose();
+    }
+    this.gold = [];
+    const put = (model: string, on: THREE.Object3D, place: (o: THREE.Object3D) => void = () => {}) => {
+      if (!this.batch.has(model)) return;
+      const f = this.batch.spawn(model);
+      place(f.root);
+      on.add(f.root);
+      this.gold.push(f);
+    };
+    if (star < 2) return;
+    for (const l of this.legs) put('star_boot', l);
+    const [x, y, z, r] = lensOf(this.id);
+    put('star_ring', this.body, (o) => {
+      o.position.set(x, y, z - r * 0.06);
+      o.scale.setScalar(r);
+    });
+    if (star < 3) return;
+    const [left, right, , top, back] = bodyOf(this.id).box;
+    for (const s of [1, -1]) {
+      put('star_wing', this.body, (o) => {
+        o.position.set((s > 0 ? Math.min(right, 0.62) : Math.max(left, -0.62)) * 0.62, top * 0.55, Math.max(back, -0.5) - 0.02);
+        // The same wing for both sides, seen from behind on the other.
+        o.rotation.y = s > 0 ? 0 : Math.PI;
+      });
+    }
   }
 
   /** Put on its kit. */
@@ -105,6 +148,7 @@ export class UnitView {
 
   setStar(star: number, instant = false) {
     this.scaleGoal = STAR_SCALE[star - 1] * this.big;
+    this.gild(star);
     if (instant) this.scale = this.scaleGoal;
     else this.pulse = 1;
   }
@@ -174,12 +218,14 @@ export class UnitView {
 
   // ---------------------------------------------------------- actions
 
-  strike(windup: number) {
-    this.lunge = { t: 0, dur: Math.max(0.2, windup * 2.2), back: false, power: 0.32 };
+  /** Take aim, and `windup` seconds from now attack, from a distance or up close. */
+  attack(windup: number, far: boolean) {
+    this.act = { t: 0, windup: Math.max(0.05, windup), far };
   }
 
+  /** Fire without taking aim. */
   recoil() {
-    this.lunge = { t: 0, dur: 0.24, back: true, power: 0.14 };
+    this.act = { t: 1, windup: 1, far: true };
   }
 
   cast() {
@@ -259,7 +305,8 @@ export class UnitView {
     const floatGoal = this.stunLeft > 0 && this.floating ? 1.1 : this.flies && this.dying < 0 ? 0.3 : 0;
     this.glance += (this.glanceGoal - this.glance) * Math.min(1, dt * 7);
     for (const p of this.props) p.rotation.y += dt * (this.stunned ? 4 : 34);
-    this.lift += (floatGoal - this.lift) * Math.min(1, dt * (floatGoal ? 4 : 14));
+    // A drone comes down in its own way.
+    if (this.dying < 0 || !this.flies) this.lift += (floatGoal - this.lift) * Math.min(1, dt * (floatGoal ? 4 : 14));
 
     const t = time + this.phase;
     const p = this.pose;
@@ -324,32 +371,49 @@ export class UnitView {
       }
     }
 
-    const l = this.lunge;
-    if (l.t < 1) {
-      l.t = Math.min(1, l.t + dt / l.dur);
-      const reach = Math.sin(Math.PI * l.t) * l.power * (l.back ? -1 : 1);
-      p.position.x += Math.sin(this.yaw) * reach;
-      p.position.z += Math.cos(this.yaw) * reach;
-      this.body.rotation.x = reach * (l.back ? 0.5 : 0.7);
-    } else {
-      this.body.rotation.x = nod;
+    const out = still();
+    if (this.dying >= 0) {
+      this.dying = Math.min(1, this.dying + dt / FALL[this.kind]);
+      FALLS[this.kind](out, this.dying, this.lift / this.scale);
+    } else if (this.act.t < 2) {
+      const a = this.act;
+      const before = a.t;
+      a.t = Math.min(2, a.t + dt / (a.t < 1 ? a.windup : FOLLOW[this.kind]));
+      // However long the frame, never skip past the moment it goes off.
+      if (before < 1 && a.t > 1) a.t = 1;
+      const style = ATTACKS[this.kind];
+      if (a.t < 1) style.wind(out, a.t);
+      else style.go(out, a.t - 1, a.far);
+      // Up close it steps in; from afar it is pushed back.
+      const push = a.t < 1 ? a.t ** 3 : (2 - a.t) ** 2;
+      out.forward += a.far ? (a.t < 1 ? 0 : -0.12 * push) : 0.34 * push;
+      if (a.t >= 2) Object.assign(out, still());
     }
+    this.body.rotation.x = nod;
     this.body.position.y = this.bodyY + bob;
     this.body.rotation.z = roll;
 
     const puff = Math.sin(this.pulse * Math.PI) * 0.22;
     const sq = Math.sin(this.squash * Math.PI) * 0.1;
     const s = this.scale * (1 + puff);
+    tall += out.tall;
     p.scale.set(s * (1 + sq - tall * 0.4), s * (1 - sq + tall), s * (1 + sq - tall * 0.4));
+    if (this.dying > 0.8) p.scale.multiplyScalar(Math.max(0.001, 1 - ((this.dying - 0.8) / 0.2) ** 2));
+    if (this.dying >= 1) this.dead = true;
 
-    if (this.dying >= 0) {
-      this.dying += dt * 2.6;
-      const k = Math.min(1, this.dying);
-      p.rotation.x = -k * 1.3;
-      p.scale.multiplyScalar(Math.max(0.001, 1 - k * k));
-      if (k >= 1) this.dead = true;
-    }
+    p.rotation.x += out.pitch;
+    p.rotation.y += out.yaw;
+    p.rotation.z += out.roll;
+    // Turning about its middle instead of its feet.
+    const middle = out.pivot * 0.55 * p.scale.y;
+    const ahead = out.forward - Math.sin(out.pitch) * middle;
+    const [sin, cos] = [Math.sin(this.yaw), Math.cos(this.yaw)];
+    p.position.x += sin * ahead + cos * out.side;
+    p.position.z += cos * ahead - sin * out.side;
+    p.position.y += out.up * this.scale + (1 - Math.cos(out.pitch)) * middle;
+
     this.figure.sync(!this.dead, this.root);
     this.gear.sync(!this.dead);
+    for (const g of this.gold) g.follow(!this.dead);
   }
 }

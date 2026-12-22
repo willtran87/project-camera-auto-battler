@@ -11,6 +11,7 @@ import { music } from '../music';
 import { Assets } from '../render/assets';
 import { pause } from '../render/pace';
 import { Stage, benchPos, boardPos, paperFor } from '../render/stage';
+import type { Shot } from '../render/stage';
 import { UnitView } from '../render/unitView';
 import { Coach } from '../ui/coach';
 import { Hud } from '../ui/hud';
@@ -30,6 +31,7 @@ import { dailyText, encodeRun } from './share';
 import { Shop } from './shop';
 import { TitleGroup } from './titleGroup';
 import { shuffle } from './util';
+import { Winners } from './winners';
 
 const SAVE = 'autofocus.run';
 
@@ -48,6 +50,7 @@ export class App {
   roll: Print[] = [];
   /** The parts that do the work. */
   readonly title = new TitleGroup(this);
+  readonly winners = new Winners(this);
   readonly shop = new Shop(this);
   readonly arena = new Arena(this);
   readonly hands = new Hands(this);
@@ -89,6 +92,7 @@ export class App {
     this.toTitle();
     setTimeout(() => delete this.hud.root.dataset.fresh, 1600);
     this.stage.frame(this.hud.insets(), 'title', true);
+    this.stage.pullFocus();
     let last = performance.now();
     this.stage.renderer.setAnimationLoop((now) => {
       const dt = Math.min(0.05, (now - last) / 1000);
@@ -166,7 +170,7 @@ export class App {
     this.showTitle();
     music.play('title');
     this.stage.setGrid(false, false);
-    this.stage.goTo('studio', (id) => this.assets.place(id));
+    this.stage.goTo('studio', this.assets);
     this.stage.setMood('day');
     this.stage.setPaper(paperFor(1, this.profile.looks.paper));
     this.stage.frame(this.hud.insets(), 'title');
@@ -187,6 +191,8 @@ export class App {
   clearTable() {
     for (const v of this.title.lineup) v.dispose();
     this.title.lineup = [];
+    this.winners.clear();
+    this.stage.dim(0);
     for (const v of this.views.values()) v.dispose();
     this.views.clear();
     this.overlay.keep(new Set());
@@ -277,8 +283,8 @@ export class App {
     music.play('over');
     this.stage.setFeatures([]);
     this.stage.setGrid(false, false);
-    this.stage.frame(this.hud.insets(), 'over');
     this.title.curtainCall();
+    this.stage.frame(this.hud.insets(), this.shot);
   }
 
   keptIds() {
@@ -404,8 +410,14 @@ export class App {
   }
 
   reframe() {
-    const s = this.hud.screen;
-    this.stage.frame(this.hud.insets(), s === 'loading' ? 'title' : s);
+    this.stage.frame(this.hud.insets(), this.shot);
+  }
+
+  /** What the picture should show. */
+  get shot(): Shot {
+    const { screen } = this.hud;
+    if (screen === 'loading') return 'title';
+    return screen === 'over' && this.winners.on ? 'won' : screen;
   }
 
   frame(dt: number) {
@@ -426,6 +438,7 @@ export class App {
       for (const v of this.views.values()) v.update(dt, this.time);
     }
     for (const v of title.lineup) v.update(dt, this.time);
+    this.winners.update(dt, title.lineup);
     this.stage.fx.update(dt * rate);
     this.stage.debris.update(dt * rate);
     this.stage.shows.update(dt * rate);

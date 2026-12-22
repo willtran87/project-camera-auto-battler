@@ -61,14 +61,15 @@ describe('packed models', () => {
   }, 30_000);
 
   it('merges to one indexed part per node and shader, within the room set aside', async () => {
-    const used = { paint: { verts: 0, indices: 0 }, leather: { verts: 0, indices: 0 } };
+    const empty = () => ({ paint: { verts: 0, indices: 0 }, leather: { verts: 0, indices: 0 } });
+    const [used, around] = [empty(), empty()];
     for (const id of sources.keys()) {
       const { parts } = await open(id);
       expect(new Set(parts.map((p) => `${p.node} ${p.leather}`)).size).toBe(parts.length);
       for (const p of parts) {
         // Sets get room of their own when they are first shown.
-        if (!id.startsWith('set_')) {
-          const u = used[p.leather ? 'leather' : 'paint'];
+        if (!/^(set|title)_/.test(id)) {
+          const u = (id.startsWith('move_') ? around : used)[p.leather ? 'leather' : 'paint'];
           u.verts += p.verts;
           u.indices += p.indices;
         }
@@ -77,6 +78,7 @@ describe('packed models', () => {
       }
     }
     expect(used).toEqual(manifest.room);
+    expect(around).toEqual(manifest.around);
   });
 
   it('has no missing normals', async () => {

@@ -13,7 +13,10 @@ import { Debris } from './debris';
 import { Shows } from './shows';
 import { XRay, blocked } from './xray';
 import type { Seen } from './xray';
+import { Contact } from './contact';
 import { FxLayer } from './fx';
+import { Life } from './life';
+import { SoftFocus } from './softFocus';
 import { MOODS } from './mood';
 import type { Mood } from './mood';
 import type { Model } from './modelCodec';
@@ -40,8 +43,10 @@ export const boardPos = (cell: number) => {
 
 /** Parts of the set that cast no shadow. The bench and the props around it do. */
 const SHADOWLESS = ['Table', 'Sweep', 'Lights'];
-/** Batch entries to start with: thirty cameras of three moving parts each, their kit, and a few dozen props. The batch grows if that runs out. */
-const ENTRIES = 220;
+/** How bright a place's picture is as a reflection, next to the studio's lamps. */
+const SKY = 1.6;
+/** Batch entries to start with: thirty cameras of three moving parts each, their kit and gold parts, passers-by, and a few dozen props. The batch grows if that runs out. */
+const ENTRIES = 360;
 
 /** Nothing moves these, so their matrices are worked out once. */
 function freeze<T extends THREE.Object3D>(o: T): T {
@@ -50,8 +55,10 @@ function freeze<T extends THREE.Object3D>(o: T): T {
   return o;
 }
 
-/** Which picture the camera is framing: the title line-up, table with bench, board alone, or the team at the end of a run. */
-export type Shot = 'title' | 'shop' | 'battle' | 'over';
+/** Which picture the camera is framing: the title line-up, table with bench, board alone, or the team at the end of a run, on the podium if it won. */
+export type Shot = 'title' | 'shop' | 'battle' | 'over' | 'won';
+/** Soft focus begins this far back on the table, behind the last camera in the picture. */
+const FOCUS: Partial<Record<Shot, number>> = { title: -1.1, over: -1.3, won: -2.1 };
 
 /** Pixels of the window covered by interface, so the table can be centred in what is left. */
 export interface Insets {
@@ -72,6 +79,12 @@ export class Stage {
   readonly debris: Debris;
   readonly shows: Shows;
   private readonly xray: XRay;
+  /** What moves about around the table. */
+  readonly side: ModelBatch;
+  readonly life: Life;
+  private readonly contact = new Contact();
+  private readonly soft = new SoftFocus();
+  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** Cameras that should be visible even behind others. */
   private seen: readonly Seen[] = [];
   /** Whether the picture may shake. */
@@ -80,6 +93,12 @@ export class Stage {
   private set: Figure | undefined;
   /** Each place's own batches: what casts no shadow, and what does. */
   private readonly places = new Map<string, ModelBatch[]>();
+  /** Odds and ends that stand behind the title. */
+  private backdrop: ModelBatch | undefined;
+  /** Everything round each place, for lenses to reflect. The studio's own lamps do for the studio. */
+  private readonly around = new Map<string, THREE.Texture>();
+  private readonly mirrors = new Map<string, THREE.WebGLRenderTarget>();
+  private mirror: ((around: THREE.Texture | null) => THREE.WebGLRenderTarget) | undefined;
   private place: SetId = 'studio';
   private readonly key: THREE.DirectionalLight;
   private readonly fill: THREE.DirectionalLight;
@@ -110,6 +129,7 @@ export class Stage {
   private readonly eyeGoal = new THREE.Vector3(0, 15, 17);
   private readonly lookGoal = new THREE.Vector3();
   private shake = 0;
+  private softFrom = 0;
   private readonly tone = new THREE.Color();
   private readonly room = new THREE.Color(MOODS.day.back);
   private readonly aimed = new THREE.Vector3();
@@ -147,7 +167,9 @@ export class Stage {
     this.debris = new Debris(this.cameras);
     this.shows = new Shows(this.cameras);
     this.xray = new XRay(this.cameras, this.paint);
-    this.scene.add(this.cameras.group, freeze(this.grid), this.fx.group, this.fx.marks);
+    this.side = new ModelBatch(this.paint, data.around, true, 40);
+    this.life = new Life(this.side, this.fx);
+    this.scene.add(this.cameras.group, this.side.group, freeze(this.grid), this.contact.mesh, this.fx.group, this.fx.marks);
 
     // Hex marks, printed on the paper in a darker tone of itself.
     const hex = (r0: number) =>
@@ -193,20 +215,50 @@ export class Stage {
     await pause();
     const room = new RoomEnvironment();
     const light = rehearsed(this.renderer, (r) => new THREE.PMREMGenerator(r));
-    const make = () => light.tool.fromScene(room, 0.03);
-    // The rehearsal's result is blank, but it has the right shape for the scene's shaders to compile against.
-    const blank = make();
-    this.scene.environment = blank.texture;
+    const { scene: outside, sky } = this.outside();
+    const mirror = (around: THREE.Texture | null) => {
+      sky.map = around;
+      return around ? light.tool.fromScene(outside, 0.012) : light.tool.fromScene(room, 0.03);
+    };
+    // The rehearsal's results are blank, but they have the right shape for the scene's shaders to compile against.
+    const blanks = [mirror(new THREE.DataTexture(new Uint8Array(4), 1, 1)), mirror(null)];
+    this.scene.environment = blanks[1].texture;
     await pause();
-    const compiling = [this.renderer.compileAsync(this.scene, this.camera), this.prepareOffscreen(this.shadowSample.group, this.scene), this.renderer.compileAsync(this.xray.sample.group, this.camera)];
+    const compiling = [this.renderer.compileAsync(this.scene, this.camera), this.prepareOffscreen(this.shadowSample.group, this.scene), this.renderer.compileAsync(this.xray.sample.group, this.camera), this.renderer.compileAsync(this.soft.samples, this.camera)];
     await light.ready();
-    this.scene.environment = make().texture;
-    blank.dispose();
-    light.tool.dispose();
-    room.dispose();
+    this.mirror = mirror;
+    this.reflect('studio');
+    for (const b of blanks) b.dispose();
     await Promise.all(compiling);
     this.compiled = true;
     this.upload();
+  }
+
+  /** A ball with a picture of a place on the inside, and two lamps so that lenses keep their sparkle. */
+  private outside() {
+    const scene = new THREE.Scene();
+    const sky = new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(SKY) });
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(40, 48, 24).scale(1, 1, -1), sky);
+    scene.add(ball);
+    for (const [x, y, z, w, h, power] of [[-16, 14.4, 8.2, 2.7, 2.4, 50], [-0.5, 10, 14.5, 4.4, 5.4, 43]]) {
+      const lamp = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(power), side: THREE.DoubleSide }));
+      lamp.position.set(x, y, z);
+      lamp.lookAt(0, 0, 0);
+      scene.add(lamp);
+    }
+    return { scene, sky };
+  }
+
+  /** Have lenses and metal reflect the place the table stands in. */
+  private reflect(place: string) {
+    if (!this.mirror) return;
+    let made = this.mirrors.get(place);
+    if (!made) {
+      const around = this.around.get(place);
+      if (place !== 'studio' && !around) return;
+      this.mirrors.set(place, (made = this.mirror(around ?? null)));
+    }
+    this.scene.environment = made.texture;
   }
 
   /**
@@ -244,6 +296,13 @@ export class Stage {
   }
 
   define(id: string, model: Model) {
+    if (id.startsWith('move_')) return this.side.define(id, model);
+    if (id === 'title_back') {
+      this.backdrop = this.scenery(id, model, () => true, true);
+      this.backdrop.group.position.z = -4.3;
+      this.backdrop.group.updateMatrixWorld();
+      return this.showSet();
+    }
     if (id !== 'arena') return this.cameras.define(id, model);
     this.places.set('studio', [this.scenery(id, model, (n) => SHADOWLESS.includes(n), false)]);
     this.cameras.define(id, { nodes: model.nodes, parts: model.parts.filter((p) => !SHADOWLESS.includes(p.node)) });
@@ -267,11 +326,16 @@ export class Stage {
   }
 
   /** Move the shoot somewhere else. Stays where it is until that place has been downloaded. */
-  goTo(place: SetId, load: (id: string) => Promise<Model>) {
+  goTo(place: SetId, assets: { place(id: string): Promise<Model>; around(id: string): Promise<ImageBitmap> }) {
     this.place = place;
     if (this.places.has(place)) return this.showSet();
-    void load(`set_${place}`).then((model) => {
+    void Promise.all([assets.place(`set_${place}`), assets.around(place)]).then(([model, around]) => {
       if (!this.places.has(place)) {
+        const t = new THREE.Texture(around);
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.flipY = false;
+        t.needsUpdate = true;
+        this.around.set(place, t);
         // The bench is the same everywhere, and already here.
         this.places.set(place, [
           this.scenery(place, model, (n) => SHADOWLESS.includes(n), false), this.scenery(place, model, (n) => !SHADOWLESS.includes(n) && n !== 'Bench', true),
@@ -287,6 +351,10 @@ export class Stage {
     for (const [id, batches] of this.places) for (const b of batches) b.group.visible = id === at;
     this.set?.show('Props', at === 'studio');
     this.set?.show('Bench', this.shot === 'shop');
+    if (this.backdrop) this.backdrop.group.visible = this.shot === 'title';
+    this.reflect(at);
+    const low = this.shot === 'title' || this.shot === 'over' || this.shot === 'won';
+    this.life.show(this.calm ? null : (at as SetId), low);
   }
 
   setMood(id: keyof typeof MOODS) {
@@ -404,16 +472,16 @@ export class Stage {
     this.camera.aspect = w / h;
     // Shift the picture so the table's centre lands in the middle of the free area.
     this.camera.setViewOffset(w, h, (right - left) / 2, (bottom - top) / 2, w, h);
-    if (this.shot === 'over' || this.shot === 'title') {
+    if (this.shot !== 'shop' && this.shot !== 'battle') {
       // A low group portrait, tight enough that the paper fills the frame.
-      const over = this.shot === 'over';
+      const over = this.shot !== 'title';
       this.fovGoal = 22;
       this.eyeGoal.set(0, over ? 6.5 : 4.6, over ? 19 : 16.6);
       this.lookGoal.set(0, over ? 1.2 : 0.95, 0);
       const wide = this.camera.aspect / (16 / 9);
       // On a wider screen than that, come closer. On an upright one, step back and up until the group fits across.
       if (wide > 1) this.fovGoal /= wide;
-      const step = (over ? 3.4 : 3.15) / (Math.tan(THREE.MathUtils.degToRad(11)) * this.camera.aspect * (freeW / w)) / this.eyeGoal.z;
+      const step = (this.shot === 'won' ? 4.7 : over ? 3.4 : 3.15) / (Math.tan(THREE.MathUtils.degToRad(11)) * this.camera.aspect * (freeW / w)) / this.eyeGoal.z;
       if (step > 1) this.eyeGoal.multiplyScalar(step).setY(this.eyeGoal.y * (over ? 1 : 1.35));
       return this.haze(this.eyeGoal.length());
     }
@@ -456,6 +524,7 @@ export class Stage {
 
   jolt(amount: number) {
     if (this.shakes) this.shake = Math.min(1, this.shake + amount);
+    if (amount > 0.2) this.life.startle(amount);
   }
 
   // ---------------------------------------------------------- picking
@@ -539,8 +608,35 @@ export class Stage {
       this.camera.position.y += (Math.random() - 0.5) * s;
     }
     this.camera.lookAt(look);
+    this.life.update(dt);
+    this.contact.lay(this.cameras);
+
+    // Group portraits have a soft background. It comes and goes as the view changes.
+    const { soft } = this;
+    const z = FOCUS[this.shot];
+    if (z !== undefined) this.softFrom = z;
+    soft.amount += ((z === undefined ? 0 : 1) - soft.amount) * k;
+    soft.pull = Math.max(0, soft.pull - dt / 1.1);
+    const blur = soft.amount > 0.01;
+    if (blur) this.behind();
     this.renderer.render(this.scene, this.camera);
+    if (blur || soft.pull > 0.01) soft.draw(this.renderer, this.camera, this.softFrom);
+    else soft.rest();
     this.xray.draw(this.renderer, this.camera, blocked(this.seen, this.camera));
+  }
+
+  /** The place without anybody in it, for the blur behind them. */
+  private behind() {
+    const away = [this.cameras.group, this.contact.mesh, this.fx.group, this.fx.marks, this.marker];
+    const were = away.map((o) => o.visible);
+    for (const o of away) o.visible = false;
+    this.soft.behind(this.renderer, this.scene, this.camera);
+    away.forEach((o, i) => (o.visible = were[i]));
+  }
+
+  /** Start out of focus, and find it. */
+  pullFocus() {
+    if (!this.calm) this.soft.pull = 1;
   }
 
   /** Keep these in sight, whoever stands in front of them. */

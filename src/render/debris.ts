@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Figure, ModelBatch } from './batch';
 
-const BITS = ['bit_cap', 'bit_battery', 'bit_roll', 'bit_screw', 'bit_glass'];
+const FIRST = ['bit_cap', 'bit_battery'];
+const FILL = ['bit_screw', 'bit_glass'];
 /** Enough for a whole team going down at once. */
 const MOST = 48;
 
@@ -14,27 +15,29 @@ interface Bit {
   floor: number;
 }
 
-/** Lens caps, batteries, film and screws that fly off a camera, bounce and roll to a stop. */
+/** Lens caps, batteries, screws and whatever was inside, flying off a camera, bouncing and rolling to a stop. */
 export class Debris {
   private bits: Bit[] = [];
 
   constructor(private readonly batch: ModelBatch) {}
 
-  /** The first bits are always a cap, a battery and a roll of film; screws and glass fill up. */
-  burst(at: THREE.Vector3, count: number, floor = 0) {
-    for (let i = 0; i < count && this.bits.length < MOST; i++) {
-      const id = i < 3 ? BITS[i] : BITS[3 + (i % 2)];
-      if (!this.batch.has(id)) return;
-      const figure = this.batch.spawn(id);
+  /** What was inside comes first, with a cap and a battery; screws and glass fill up. */
+  burst(at: THREE.Vector3, count: number, floor = 0, inside: readonly string[] = ['bit_roll']) {
+    const ids = [...inside, ...FIRST];
+    for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const push = 1.2 + Math.random() * 2;
-      figure.root.position.copy(at);
-      figure.root.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
-      this.bits.push({
-        figure, speed: new THREE.Vector3(Math.cos(a) * push, 2.6 + Math.random() * 2.6, Math.sin(a) * push),
-        spin: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(18), age: 0, life: 2.6 + Math.random() * 1.2, floor: floor + 0.09,
-      });
+      this.toss(ids[i] ?? FILL[i % 2], at, new THREE.Vector3(Math.cos(a) * push, 2.6 + Math.random() * 2.6, Math.sin(a) * push), floor);
     }
+  }
+
+  /** Throw one thing. */
+  toss(id: string, at: THREE.Vector3, speed: THREE.Vector3, floor = 0, spin = 18) {
+    if (this.bits.length >= MOST || !this.batch.has(id)) return;
+    const figure = this.batch.spawn(id);
+    figure.root.position.copy(at);
+    figure.root.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+    this.bits.push({ figure, speed, spin: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(spin), age: 0, life: 2.6 + Math.random() * 1.2, floor: floor + 0.09 });
   }
 
   update(dt: number) {

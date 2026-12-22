@@ -23,6 +23,7 @@ export class Swarm {
     this.n = 0;
   }
 
+  /** A colour given as numbers is used as it is. */
   add(matrix: THREE.Matrix4, color: THREE.ColorRepresentation = '#fff') {
     if (this.n >= this.most) return;
     this.mesh.setMatrixAt(this.n, matrix);

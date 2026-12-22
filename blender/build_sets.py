@@ -3,6 +3,7 @@ each one, the studio included, that the game shows when you choose: public/sets/
 
 blender -b -P blender/build_sets.py -- [--shots] [--no-render] [ids...]
 --shots also renders the game's own camera angles into blender/preview
+--around only renders what a camera on the table sees all round it, which lenses reflect: public/sets/<id>-around.webp
 
 A set has the same nodes as arena.glb and takes its place:
   Table, Sweep, Lights   scenery that casts no shadows (Sweep holds the playing surface, "paper")
@@ -250,7 +251,6 @@ def street(kit):
     shop(k, -14.2, row - .4, 4.2, 4.8, 'brick_blue', 'offwhite', 'BOKEH BAR', 'black', 'pink', ('pink', 'offwhite'), 1, 18)
     shop(k, 16.2, row - .8, 4.4, 5.8, 'brick_cream', 'graphite', 'THE DARKROOM', 'red', 'ink', ('black', 'red'), 1, -22)
     taxi(k, (5.0, 6.75, GROUND), 0, 1.12)
-    taxi(k, (-6.2, 8.3, GROUND), 180, 1.12)
     traffic_light(k, -1.27, 9.35)
     traffic_light(k, 3.2, 6.15)
     bin_(k, -9.75, 2.9)
@@ -776,6 +776,45 @@ def photograph(glb, shots):
         bpy.ops.render.render(write_still=True)
 
 
+def look_around(glb, path):
+    """Everything seen from the middle of the table, as one picture: the middle of it is +x, the left edge -x."""
+    lib.reset()
+    sc = bpy.context.scene
+    bpy.ops.import_scene.gltf(filepath=glb)
+    for o in sc.objects:
+        if o.name.startswith('Bench'):
+            o.hide_render = True
+        o.visible_shadow = o.name not in ('Table', 'Sweep', 'Lights')
+    # The paper changes colour all the time, so it is left out of the reflection.
+    for slot in (s for o in sc.objects for s in o.material_slots if s.material and s.material.name.startswith('paper')):
+        slot.material.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.55, .52, .48, 1)
+    cam = lib.setup_studio(480)
+    for o in list(sc.objects):
+        if o.type == 'LIGHT':
+            bpy.data.objects.remove(o)
+    li = bpy.data.lights.new('sun', 'SUN')
+    li.energy = 3.0
+    ob = bpy.data.objects.new('sun', li)
+    ob.rotation_euler = Vector((-8, -7, 15)).to_track_quat('Z', 'Y').to_euler()
+    sc.collection.objects.link(ob)
+    sc.render.engine = 'CYCLES'
+    sc.cycles.device = 'CPU'
+    sc.cycles.samples = 24
+    sc.cycles.use_denoising = True
+    sc.render.film_transparent = False
+    sc.render.image_settings.color_mode = 'RGB'
+    sc.view_settings.view_transform = 'Standard'
+    sc.view_settings.look = 'None'
+    sc.view_settings.exposure = 0
+    cam.data.type = 'PANO'
+    (cam.data if hasattr(cam.data, 'panorama_type') else cam.data.cycles).panorama_type = 'EQUIRECTANGULAR'
+    cam.location = (0, 0, .9)
+    cam.rotation_euler = (math.radians(90), 0, math.radians(-90))
+    sc.render.resolution_x, sc.render.resolution_y = 512, 256
+    sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+
+
 def stand_ins(sc):
     """Cameras on the corners and middle of the board, to judge scale and what is covered."""
     out = []
@@ -815,11 +854,14 @@ def main():
             counts = ' '.join(f'{o.name}={extras.triangles([o])}' for o in objs)
             lib.export_glb(path, objs)
             print(f'BUILT set_{id_} tris={extras.triangles(objs)} {counts}')
+        if id_ != 'studio' and ('--around' in args or '--no-render' not in args):
+            look_around(path, os.path.join(thumbs, f'{id_}-around.webp'))
+            print(f'BUILT the view around {id_}')
         shots = [('thumb', os.path.join(thumbs, f'{id_}.webp'), 480)]
         if '--shots' in args:
             os.makedirs(preview, exist_ok=True)
             shots += [(v, os.path.join(preview, f'set_{id_}_{v}.webp'), 960) for v in ('shop', 'title', 'results')]
-        if '--no-render' not in args:
+        if '--no-render' not in args and '--around' not in args:
             photograph(path, shots)
             print(f'BUILT picture of {id_}')
 

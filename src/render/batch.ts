@@ -30,6 +30,8 @@ export class Figure {
   readonly root = new THREE.Object3D();
   readonly nodes: Record<string, THREE.Object3D> = {};
   private drives: { mesh: THREE.BatchedMesh; instance: number; node: THREE.Object3D }[] = [];
+  /** Whether it is on show. */
+  shown = false;
 
   constructor(readonly model: Model['nodes'], pieces: readonly Piece[], claim: (p: Piece) => number, private readonly gone: (f: Figure) => void = () => {}) {
     for (const [name, at] of Object.entries(model)) {
@@ -48,6 +50,7 @@ export class Figure {
 
   /** The same, for something whose parent has just been updated. */
   follow(visible: boolean) {
+    this.shown = visible;
     for (const d of this.drives) {
       d.mesh.setVisibleAt(d.instance, visible);
       if (visible) d.mesh.setMatrixAt(d.instance, d.node.matrixWorld);
@@ -158,6 +161,11 @@ export class ModelBatch {
     // Out of sight until someone has given it a place.
     f.sync(false);
     return f;
+  }
+
+  /** Every camera on show: whatever has legs of its own. */
+  *standing() {
+    for (const f of this.figures) if (f.shown && f.nodes.LegL) yield f;
   }
 
   /** Hide every figure for a moment. Returns a way to bring back exactly what was on show. */

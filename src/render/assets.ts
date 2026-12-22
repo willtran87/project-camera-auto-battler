@@ -10,11 +10,15 @@ export const portraitUrl = (id: string) => `${base}portraits/${id}.webp`;
 export const setUrl = (id: string) => `${base}sets/${id}.webp`;
 export const itemUrl = (id: string) => `${base}items/${id}.webp`;
 
-const models = data.models as Record<string, { v: string; height: number; box?: number[]; shelf?: number[] }>;
-/** Everything besides the table and the cameras: kit, pins, straps, bits that fly off and what abilities bring on. */
-export const PROPS = Object.keys(models).filter((id) => /^(kit|sticker|bit|fx)_|^(applebox|lookstrap)$/.test(id));
+const models = data.models as unknown as Record<string, { v: string; height: number; box?: number[]; shelf?: number[]; lens?: [number, number, number, number] }>;
+/** Everything besides the table and the cameras: kit, pins, straps, gold parts, bits that fly off, what abilities bring on, passers-by and the podium. */
+export const PROPS = Object.keys(models).filter((id) => /^(kit|sticker|bit|fx|star|move|title|win)_|^(applebox|lookstrap)$/.test(id));
+/** The props the title screen needs. */
+const EARLY = PROPS.filter((id) => id.startsWith('title_'));
 /** How far a camera's body reaches: left, right, bottom, top, back, front, and how high it is at three points along the top. */
 export const bodyOf = (id: string) => ({ box: models[id].box!, shelf: models[id].shelf! });
+/** The rim of a camera's lens, from its body's own origin: x, y, z and how wide it is. */
+export const lensOf = (id: string) => models[id].lens!;
 /** Top of a model above the table, in metres. */
 export const heightOf = (id: string) => models[id].height;
 const modelUrl = (id: string) => `${base}models/${id}.bin?v=${models[id].v}`;
@@ -29,6 +33,8 @@ export interface Sources {
   model(id: string, priority: RequestPriority): Promise<Uint8Array>;
   grain(): Promise<ImageBitmap>;
   portrait(id: string): Promise<ImageBitmap>;
+  /** All that can be seen from the middle of a set, for lenses to reflect. */
+  around(id: string): Promise<ImageBitmap>;
 }
 
 /** Decoded by the browser away from the main thread, unlike an <img>. */
@@ -40,6 +46,7 @@ const network: Sources = {
   grain: () => picture(`${base}models/leather.jpg`, 'high'),
   // WebGL can't turn an ImageBitmap the right way up while uploading it, so it is decoded that way.
   portrait: (id) => picture(portraitUrl(id), 'low', { imageOrientation: 'flipY' }),
+  around: (id) => picture(`${base}sets/${id}-around.webp`, 'low', { imageOrientation: 'flipY' }),
 };
 
 /**
@@ -82,13 +89,13 @@ export class Assets {
   async first(ids: readonly string[], onProgress: (share: number) => void) {
     const grain = this.from.grain();
     grain.catch(() => {});
-    await this.wave(['arena', ...ids], 'high', onProgress);
+    await this.wave(['arena', ...EARLY.filter((id) => this.props.includes(id)), ...ids], 'high', onProgress);
     this.setGrain(await grain);
   }
 
   /** Every other camera. */
   async rest(shown: readonly string[], onProgress?: (share: number) => void) {
-    await this.wave([...this.props, ...this.ids.filter((id) => !shown.includes(id))], 'low', onProgress);
+    await this.wave([...this.props.filter((id) => !EARLY.includes(id)), ...this.ids.filter((id) => !shown.includes(id))], 'low', onProgress);
   }
 
   /** One of the places to shoot in, fetched the first time a run goes there. */
@@ -101,6 +108,11 @@ export class Assets {
       p.catch(() => this.places.delete(id));
     }
     return p;
+  }
+
+  /** What there is to see around one of those places. */
+  around(id: string) {
+    return this.from.around(id);
   }
 
   /** Portraits for the prints that fly about in battle. They can come last: a print without one still works. */

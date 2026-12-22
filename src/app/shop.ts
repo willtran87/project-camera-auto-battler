@@ -56,7 +56,7 @@ export class Shop {
   dress() {
     const g = this.app.game!;
     const { set, mood } = sceneFor(g.round, g.assignment);
-    this.app.stage.goTo(set, (id) => this.app.assets.place(id));
+    this.app.stage.goTo(set, this.app.assets);
     this.app.stage.setMood(mood);
     this.app.stage.setPaper(paperFor(g.round, this.app.profile.looks.paper));
     this.app.stage.setFeatures(featuresFor(g.seed, g.round));

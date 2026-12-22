@@ -199,6 +199,7 @@ describe('loading', () => {
       model: async (id, priority) => { asked.push(`${id} ${priority}`); if (id === fail) throw new Error('offline'); return blank; },
       grain: async () => ({}) as ImageBitmap,
       portrait: async () => ({}) as ImageBitmap,
+      around: async () => ({}) as ImageBitmap,
     };
     const grain = vi.fn();
     return { asked, defined, grain, assets: new Assets((id) => defined.push(id), grain, from) };
@@ -209,7 +210,7 @@ describe('loading', () => {
     const { asked, defined, grain, assets } = rig();
     const progress: number[] = [];
     await assets.first(shown, (s) => progress.push(s));
-    expect(defined).toEqual(['arena', ...shown]);
+    expect(defined).toEqual(['arena', 'title_back', ...shown]);
     expect(asked.every((a) => a.endsWith('high'))).toBe(true);
     expect(grain).toHaveBeenCalledOnce();
     expect(progress.at(-1)).toBe(1);

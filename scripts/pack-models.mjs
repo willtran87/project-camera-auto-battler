@@ -15,7 +15,10 @@ const round = (n) => +n.toFixed(6);
 
 mkdirSync(to, { recursive: true });
 const models = {};
-const room = { paint: { verts: 0, indices: 0 }, leather: { verts: 0, indices: 0 } };
+const empty = () => ({ paint: { verts: 0, indices: 0 }, leather: { verts: 0, indices: 0 } });
+const room = empty();
+/** What moves about around the table has a batch of its own. */
+const around = empty();
 let before = 0;
 let after = 0;
 for (const [id, glb] of glbs) {
@@ -49,14 +52,34 @@ for (const [id, glb] of glbs) {
       return +(y || box[3]).toFixed(3);
     });
   }
-  // Sets get buffers of their own when they are first needed.
-  if (id.startsWith('set_')) {
+  // The rim of the lens, from the body's own origin: x, y, z and how wide it is. The glass tells where it is.
+  if (glb.nodes.LegL && glb.nodes.Muzzle) {
+    const [x, y, front] = glb.nodes.Muzzle.map((v, i) => v - glb.nodes.Body[i]);
+    const body = glb.primitives.filter((p) => p.node === 'Body');
+    const reach = (parts, ok) => {
+      let far = [0, -9];
+      for (const p of parts) {
+        for (let i = 0; i < p.position.length; i += 3) {
+          const d = Math.hypot(p.position[i] - x, p.position[i + 1] - y);
+          if (ok(d, p.position[i + 2])) far = [Math.max(far[0], d), Math.max(far[1], p.position[i + 2])];
+        }
+      }
+      return far;
+    };
+    const [glass] = reach(body.filter((p) => /^glass_(?!rim|core)/.test(p.material)), (d, z) => d < 0.31 && z > front - 0.14);
+    // The sensors beside a Mavick's lens are made of glass as well.
+    const r = id === 'mavick' ? 0.2 : glass * 1.24;
+    const [, z] = reach(body, (d) => d > r * 0.77 && d < r * 1.08);
+    models[id].lens = [x, y, z, r].map((v) => +v.toFixed(3));
+  }
+  // Sets, and what stands behind the title, get buffers of their own when they are first needed.
+  if (/^(set|title)_/.test(id)) {
     before += readFileSync(join(from, `${id}.glb`)).length;
     after += zip.length;
     continue;
   }
   for (const p of header.parts) {
-    const r = room[p.leather ? 'leather' : 'paint'];
+    const r = (id.startsWith('move_') ? around : room)[p.leather ? 'leather' : 'paint'];
     r.verts += p.verts;
     r.indices += p.indices;
   }
@@ -72,6 +95,6 @@ if (image) writeFileSync(join(to, 'leather.jpg'), image);
 if (!image && existsSync(join(to, 'leather.jpg'))) rmSync(join(to, 'leather.jpg'));
 writeFileSync(
   join(process.cwd(), 'src', 'render', 'models.json'),
-  `{\n"room": ${JSON.stringify(room)},\n"models": {\n${Object.entries(models).map(([k, v]) => `  "${k}": ${JSON.stringify(v)}`).join(',\n')}\n},\n"palette": [\n${palette.map((m) => `  ${JSON.stringify(m)}`).join(',\n')}\n]\n}\n`,
+  `{\n"room": ${JSON.stringify(room)},\n"around": ${JSON.stringify(around)},\n"models": {\n${Object.entries(models).map(([k, v]) => `  "${k}": ${JSON.stringify(v)}`).join(',\n')}\n},\n"palette": [\n${palette.map((m) => `  ${JSON.stringify(m)}`).join(',\n')}\n]\n}\n`,
 );
 console.log(`PACKED ${ids.length} models: ${(before / 1e6).toFixed(2)} MB to ${(after / 1e6).toFixed(2)} MB`);

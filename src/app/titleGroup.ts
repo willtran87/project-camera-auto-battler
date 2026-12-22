@@ -3,7 +3,7 @@ import { sound } from '../audio';
 import { UNITS, unitDef } from '../data/units';
 import { UnitView } from '../render/unitView';
 import type { App } from './app';
-import { CONFETTI, pick, shuffle } from './util';
+import { pick, shuffle } from './util';
 
 /** The cameras that pose behind the title and beside the results. */
 export class TitleGroup {
@@ -63,18 +63,17 @@ export class TitleGroup {
     this.app.overlay.float(v.centre().add(new THREE.Vector3(0, 0.9, 0)), unitDef(v.id).name, 'name');
   }
 
-  /** The player's last team lines up beside the results, celebrating if they won. */
+  /** The player's last team lines up beside the results, or on the podium if it won. */
   curtainCall() {
     const team = this.app.me.units.filter((u) => u.cell !== null);
+    if (this.app.me.place === 1) return void (this.lineup = this.app.winners.start(team));
     const front = Math.ceil(team.length / 2);
     team.forEach((u, i) => {
       const v = new UnitView(u.id, this.app.stage.cameras, u.star, this.app.profile.looks);
       v.wear(u.items);
       const [slot, n, z] = i < front ? [i, front, 2.6] : [i - front, team.length - front, 0.2];
       v.put(new THREE.Vector3((slot - (n - 1) / 2) * 1.5, 0, z));
-      v.cheer(this.app.me.place === 1);
       this.lineup.push(v);
     });
-    if (this.app.me.place === 1) this.app.stage.fx.confetti(new THREE.Vector3(0, 1, 1.4), 40, CONFETTI);
   }
 }

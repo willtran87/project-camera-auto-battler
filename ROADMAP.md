@@ -97,14 +97,14 @@ Asked for on 2026-12-22, all 50. Same rule: tick one only when it is built, test
 - [x] 17. Replay the last battle, with pause and slow motion
 
 ## Animation and visuals
-- [ ] 18. Attack animation per camera type
-- [ ] 19. Knockout per camera type
-- [ ] 20. A visible change at two stars
-- [ ] 21. Moving sets
-- [ ] 22. Contact shadows, and soft focus on the title
-- [ ] 23. Lens reflections that match the set
+- [x] 18. Attack animation per camera type
+- [x] 19. Knockout per camera type
+- [x] 20. A visible change at two stars
+- [x] 21. Moving sets
+- [x] 22. Contact shadows, and soft focus on the title
+- [x] 23. Lens reflections that match the set
 - [x] 24. A proper entrance for the boss
-- [ ] 25. A stronger scene for winning a run
+- [x] 25. A stronger scene for winning a run
 
 ## Sound
 - [ ] 26. The user's verdict on the music (needs the user)

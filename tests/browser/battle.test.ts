@@ -1,7 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { me, open, screen, shop, until, useBrowser } from './play';
+import { frames, me, open, screen, shop, until, useBrowser } from './play';
 
 useBrowser();
+
+describe('places', () => {
+  it.concurrent('go from the title to every set and the podium without compiling anything on the way', async (t) => {
+    const p = await open(t, { viewport: { width: 900, height: 560 } });
+    await p.evaluate(() => window.tool.to(9, { seed: 44 }));
+    await shop(p);
+    const names = () => p.evaluate(() => window.autofocus.stage.renderer.info.programs.map((x: { cacheKey: string }) => x.cacheKey) as string[]);
+    const before = await names();
+    for (const set of ['street', 'beach', 'moon', 'studio']) {
+      await p.evaluate((s) => window.autofocus.stage.goTo(s, window.autofocus.assets), set);
+      await p.waitForFunction((s) => window.autofocus.stage.life.place === s && window.autofocus.stage.mirrors.has(s), set);
+      await frames(p);
+    }
+    await p.evaluate(() => { const a = window.autofocus; a.me.place = 1; a.game.phase = 'over'; a.finishRun(); });
+    await until(p, () => window.autofocus.winners.landed);
+    await p.waitForTimeout(700);
+    await p.click('[data-act="title"]');
+    await screen(p, 'title');
+    await frames(p, 10);
+    expect((await names()).filter((n) => !before.includes(n)).length).toBe(0);
+    expect(await p.evaluate(() => window.autofocus.winners.on)).toBe(false);
+  });
+});
 
 describe('battles', () => {
   it.concurrent.for([0, 1, 2])('shows a prop for every ability without compiling anything on the way (part %i)', async (part, t) => {

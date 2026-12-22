@@ -344,15 +344,17 @@ export class FxLayer {
     });
   }
 
-  /** Little squares of coloured film, for celebrations. */
-  confetti(at: THREE.Vector3, count: number, colors: readonly string[]) {
+  /** Little squares of coloured film, for celebrations. `aim` fires them somewhere. */
+  confetti(at: THREE.Vector3, count: number, colors: readonly string[], aim?: THREE.Vector3) {
     const g = new THREE.Group();
     const bits = Array.from({ length: count }, (_, i) => {
       const m = this.block(colors[i % colors.length], 0.13, 0.17, 0.012);
       m.position.copy(at);
       const a = Math.random() * Math.PI * 2;
       const push = 0.8 + Math.random() * 2.3;
-      return { m, v: new THREE.Vector3(Math.cos(a) * push, 4 + Math.random() * 3.6, Math.sin(a) * push), spin: 4 + Math.random() * 9 };
+      const v = new THREE.Vector3(Math.cos(a) * push, 4 + Math.random() * 3.6, Math.sin(a) * push);
+      if (aim) v.multiplyScalar(0.45).add(aim);
+      return { m, v, spin: 4 + Math.random() * 9 };
     });
     g.add(...bits.map((b) => b.m));
     this.add(g, 2.4, (k, dt) => {

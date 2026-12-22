@@ -11,6 +11,7 @@ import type { Overlay } from '../ui/overlay';
 import { statusOf } from '../ui/status';
 import type { Assets } from './assets';
 import type { Looks } from './gear';
+import { FALL, INSIDES } from './moves';
 import { LOOKS } from './shows';
 import type { Moment } from './shows';
 import { boardPos } from './stage';
@@ -341,14 +342,12 @@ export class BattleView {
       case 'attack': {
         const v = view(e.uid);
         const target = view(e.target);
-        if (!e.ranged) {
-          v.strike(e.windup);
-          break;
-        }
+        v.attack(e.windup, e.ranged);
+        if (!e.ranged) break;
         this.after(e.windup, () => {
           const { brand } = who(e.uid).def;
-          v.recoil();
           const from = v.muzzleWorld();
+          if (v.kind === 'instant') this.spit(v, from);
           this.hear(from, () => sound.shot(brand));
           fx.pop(from, 0.55, '#ffffff', 0.14);
           fx.attack(brand, from, target.centre(), e.travel, lightOf(brand));
@@ -412,7 +411,8 @@ export class BattleView {
         const at = v.centre();
         fx.pop(at, 2.1, '#ffffff', 0.3);
         fx.memento(v.root.position, this.assets.portraits.get(v.id));
-        this.stage.debris.burst(at, v.size > 1.5 ? 16 : 5 + who(e.uid).star, v.root.position.y);
+        this.stage.debris.burst(at, v.size > 1.5 ? 16 : 5 + who(e.uid).star, v.root.position.y, INSIDES[v.kind]);
+        this.goDown(v);
         this.hear(at, () => sound.smash());
         this.stage.jolt(0.22);
         this.punch(0.09);
@@ -429,6 +429,25 @@ export class BattleView {
       case 'fx':
         this.effect(e);
         break;
+    }
+  }
+
+  /** A print comes out of the front, and falls on the table. */
+  private spit(v: UnitView, from: THREE.Vector3) {
+    // Leave room for what flies off when someone is knocked out.
+    if (this.stage.debris.count > 24) return;
+    const speed = from.clone().sub(v.centre()).setY(0).normalize().multiplyScalar(1.1 + Math.random() * 0.5).setY(1.6);
+    this.stage.debris.toss('bit_print', from.clone().setY(from.y - 0.2 * v.size), speed, v.root.position.y, 7);
+  }
+
+  /** What there is to hear and feel when it lands. */
+  private goDown(v: UnitView) {
+    if (v.kind === 'drone') for (let i = 1; i < 6; i++) this.after(i * 0.13, () => this.stage.fx.smoke(v.centre(), 0.5));
+    if (['slr', 'medium', 'cinema', 'other'].includes(v.kind)) {
+      this.after(FALL[v.kind] * 0.62, () => {
+        this.hear(v.root.position, () => sound.thump());
+        this.stage.jolt(v.size > 1.5 ? 0.9 : 0.18);
+      });
     }
   }
 
