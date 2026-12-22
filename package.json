@@ -9,6 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:rules": "vitest run --project rules",
+    "test:browser": "vitest run --project browser",
     "typecheck": "tsc --noEmit",
     "balance": "vite-node scripts/balance.ts",
     "models": "node scripts/blender.mjs",
@@ -21,6 +23,7 @@
   },
   "devDependencies": {
     "@types/three": "^0.188.0",
+    "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vite-node": "^6.0.0",

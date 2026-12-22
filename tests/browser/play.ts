@@ -1,0 +1,82 @@
+import { chromium } from 'playwright-core';
+import type { Browser, BrowserContextOptions, Page } from 'playwright-core';
+import { afterAll, beforeAll, expect, inject } from 'vitest';
+import type { TestContext } from 'vitest';
+import type {} from './tool';
+
+let browser: Browser;
+/** Call once in a test file. */
+export function useBrowser() {
+  beforeAll(async () => { browser = await chromium.connect(inject('browser')); });
+  afterAll(() => browser?.close());
+}
+
+interface Options extends BrowserContextOptions {
+  /** Settings to start with. The first-run guide is off unless asked for. */
+  prefs?: Record<string, unknown>;
+  /** Run timers and animations this many times faster. */
+  fast?: number;
+  /** Things in the browser's storage beforehand. */
+  stored?: Record<string, unknown>;
+}
+
+/** A fresh visitor with the game loaded. The test fails if anything is logged as an error or warning. */
+export async function open(t: TestContext, { prefs = {}, fast = 1, stored = {}, ...options }: Options = {}): Promise<Page> {
+  const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, ...options });
+  const wrong: string[] = [];
+  t.onTestFinished(async () => {
+    await ctx.close();
+    expect(wrong, 'errors and warnings in the browser').toEqual([]);
+  });
+  await ctx.addInitScript(({ keep, k }) => {
+    // Only on the first visit, so a reload keeps what the game wrote.
+    if (!sessionStorage.seen) for (const [key, v] of Object.entries(keep)) localStorage[key] = JSON.stringify(v);
+    sessionStorage.seen = '1';
+    if (k === 1) return;
+    const later = window.setTimeout.bind(window);
+    window.setTimeout = ((f: () => void, ms = 0, ...a: unknown[]) => later(f, ms / k, ...a)) as typeof window.setTimeout;
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, o) {
+      return animate.call(this, frames, typeof o === 'number' ? o / k : { ...o, duration: Number(o?.duration ?? 0) / k, delay: Number(o?.delay ?? 0) / k });
+    };
+  }, { keep: { 'autofocus.prefs': { coached: true, muted: true, ...prefs }, ...stored }, k: fast });
+  const page = await ctx.newPage();
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && wrong.push(m.text().slice(0, 400)));
+  page.on('pageerror', (e) => wrong.push(e.stack?.slice(0, 600) ?? e.message));
+  await load(page);
+  return page;
+}
+
+/** Load or reload the game and wait until it can be played. */
+export async function load(page: Page) {
+  await page.goto(inject('game'));
+  await page.addScriptTag({ type: 'module', url: '/tests/browser/tool.ts' });
+  await page.waitForFunction(() => window.autofocus?.ready && window.tool, null, { timeout: 45_000 });
+}
+
+export const screen = (page: Page, name: string) => page.waitForFunction((s) => document.getElementById('hud')?.dataset.screen === s, name, { timeout: 20_000 });
+
+/** Wait until the player can do things in the shop. */
+export async function shop(page: Page) {
+  await screen(page, 'shop');
+  await until(page, () => window.autofocus.canAct);
+}
+
+/** Something about the player. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const me = <T>(page: Page, f: (m: any) => T): Promise<T> => page.evaluate(`(${f})(window.autofocus.game.players[0])`);
+
+export interface Spot { x: number; y: number }
+export const unit = (p: Page, uid: number): Promise<Spot> => p.evaluate((u) => window.tool.unit(u), uid);
+export const cell = (p: Page, c: number): Promise<Spot> => p.evaluate((n) => window.tool.cell(n), c);
+
+export async function drag(page: Page, a: Spot, b: Spot) {
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 3 });
+  await page.mouse.move(b.x, b.y, { steps: 3 });
+  await page.mouse.up();
+}
+
+/** Wait for the interface to catch up with the rules. */
+export const until = (page: Page, f: () => unknown) => page.waitForFunction(f, null, { timeout: 10_000 });
