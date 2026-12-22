@@ -122,7 +122,8 @@ export class App {
     let last = performance.now();
     this.stage.renderer.setAnimationLoop((now) => {
       this.keepUp(now - last);
-      const dt = Math.min(0.05, (now - last) / 1000);
+      // The first picture's time can lie before `last`: it is when the browser began on it.
+      const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
       last = now;
       this.frame(dt);
     });

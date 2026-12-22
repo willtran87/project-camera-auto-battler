@@ -6,6 +6,22 @@ useBrowser();
 /** What is on show besides the title's own cameras, which are different ones every time, and how many shader programs there are. */
 const state = () => (window.autofocus.title.clear(), { shown: window.autofocus.stage.cameras.instances as number, programs: window.autofocus.stage.renderer.info.programs.length as number });
 
+describe('starting up', () => {
+  it.concurrent('never goes back in time, however long the first picture takes', async (t) => {
+    const p = await open(t, { viewport: { width: 700, height: 450 } });
+    // The time of every picture lies seconds before the moment it is drawn, as on a very busy computer.
+    await p.addInitScript(() => {
+      const next = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (f) => next((now) => f(now - 4000));
+    });
+    await load(p);
+    const seen = await p.evaluate(() => ({ grid: window.autofocus.stage.homeMat.opacity as number, soft: window.autofocus.stage.soft.amount as number }));
+    expect(seen.grid).toBeGreaterThanOrEqual(0);
+    expect(seen.grid).toBeLessThanOrEqual(0.2);
+    expect(seen.soft).toBeGreaterThanOrEqual(0);
+  });
+});
+
 describe('meet the cameras', () => {
   it.concurrent('filters, sorts, turns and shows off every camera, and tidies up after itself', async (t) => {
     const p = await open(t, { viewport: { width: 1200, height: 750 } });
