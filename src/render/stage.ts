@@ -16,6 +16,7 @@ import type { Seen } from './xray';
 import { Contact } from './contact';
 import { FxLayer } from './fx';
 import { Life } from './life';
+import { Air, weatherFor } from './weather';
 import { SoftFocus } from './softFocus';
 import { MOODS } from './mood';
 import type { Mood } from './mood';
@@ -30,11 +31,15 @@ export const paperFor = (round: number, set = 'paper-studio') => {
   return papers[Math.floor((round - 1) / 3) % papers.length][1];
 };
 
+const UP = new THREE.Vector3(0, 1, 0);
 const BENCH_PITCH = 1.4;
 const BENCH_Z = 5.75;
 export const benchPos = (slot: number) => new THREE.Vector3((slot - (BENCH_SIZE - 1) / 2) * BENCH_PITCH, 0.06, BENCH_Z);
 /** Cells with an apple box on them. */
 const raised = new Set<number>();
+/** The marks are printed in a darker tone of the paper, or on dark paper in a lighter one: how strongly, and in what. */
+const DARK_LINE = { color: new THREE.Color('#1b1206'), opacity: 0.2 };
+const LIGHT_LINE = { color: new THREE.Color('#ffffff'), opacity: 0.38 };
 const BOX_HEIGHT = 0.24;
 export const boardPos = (cell: number) => {
   const { x, z } = cellPos(cell);
@@ -68,6 +73,11 @@ export interface Insets {
   bottom: number;
 }
 
+/** Something that has the whole picture to itself for a while. */
+export interface Reel {
+  draw(r: THREE.WebGLRenderer): void;
+}
+
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -82,6 +92,8 @@ export class Stage {
   /** What moves about around the table. */
   readonly side: ModelBatch;
   readonly life: Life;
+  /** What is in the air: rain, seeds, dust. */
+  readonly air: Air;
   private readonly contact = new Contact();
   private readonly soft = new SoftFocus();
   readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -89,6 +101,8 @@ export class Stage {
   private seen: readonly Seen[] = [];
   /** Whether the picture may shake. */
   shakes = true;
+  /** Whether the view may move along with a battle. */
+  roams = true;
   /** Whether the graphics card has lost everything, and who wants to know. */
   lost = false;
   onLost = () => {};
@@ -107,6 +121,8 @@ export class Stage {
   private readonly mirrors = new Map<string, THREE.WebGLRenderTarget>();
   private mirror: ((around: THREE.Texture | null) => THREE.WebGLRenderTarget) | undefined;
   private place: SetId = 'studio';
+  private lightNow: keyof typeof MOODS = 'day';
+  private readonly airborne: ModelBatch;
   private readonly key: THREE.DirectionalLight;
   private readonly fill: THREE.DirectionalLight;
   private readonly sky: THREE.HemisphereLight;
@@ -117,7 +133,13 @@ export class Stage {
   private boxes: Figure[] = [];
   /** Where the picture is drawn towards for a moment, and how much. */
   private readonly close = { at: new THREE.Vector3(), k: 0, goal: 0 };
+  /** Following the action: how far the middle has moved, how much closer in, and how far round. */
+  private readonly chase = { at: new THREE.Vector3(), goal: new THREE.Vector3(), near: 0, nearGoal: 0, turn: 0, on: false, t: 0 };
+  /** Looking around freely, for taking pictures. */
+  private free: { yaw: number; pitch: number; far: number; at: THREE.Vector3 } | null = null;
   private compiled = false;
+  /** What is being shown instead of the table. */
+  private reel: Reel | null = null;
   /** An empty batch whose material casts the batch's shadows; keeps that shader compiled. */
   private readonly shadowSample = new ModelBatch(this.paint, { paint: { verts: 0, indices: 0 } }, false, 1, new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), true);
   private readonly paperGoal = new THREE.Color(paperFor(1));
@@ -137,6 +159,8 @@ export class Stage {
   private readonly lookGoal = new THREE.Vector3();
   private shake = 0;
   private softFrom = 0;
+  /** Things that stand further back than usual and still have to be sharp. */
+  sharpTo: number | null = null;
   private readonly tone = new THREE.Color();
   private readonly room = new THREE.Color(MOODS.day.back);
   private readonly aimed = new THREE.Vector3();
@@ -144,6 +168,9 @@ export class Stage {
 
   constructor(canvas: HTMLCanvasElement) {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' }));
+    // Three asks for these when it first needs them. By then the graphics card is busy with shaders, and each answer would take a good part of a second.
+    for (const e of ['EXT_texture_filter_anisotropic', 'KHR_parallel_shader_compile', 'WEBGL_multi_draw', 'WEBGL_clip_cull_distance', 'OVR_multiview2']) r.extensions.has(e);
+    r.capabilities.getMaxAnisotropy();
     r.setPixelRatio(Math.min(devicePixelRatio, 2));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
@@ -176,7 +203,9 @@ export class Stage {
     this.xray = new XRay(this.cameras, this.paint);
     this.side = new ModelBatch(this.paint, data.around, true, 40);
     this.life = new Life(this.side, this.fx);
-    this.scene.add(this.cameras.group, this.side.group, freeze(this.grid), this.contact.mesh, this.fx.group, this.fx.marks);
+    this.airborne = new ModelBatch(this.paint, data.air, false, 12, this.paint.paint, true);
+    this.air = new Air(this.airborne);
+    this.scene.add(this.cameras.group, this.side.group, this.airborne.group, freeze(this.grid), this.contact.mesh, this.fx.group, this.fx.marks);
 
     // Hex marks, printed on the paper in a darker tone of itself.
     const hex = (r0: number) =>
@@ -184,7 +213,7 @@ export class Stage {
     const outline = new THREE.Shape(hex(0.85));
     outline.holes.push(new THREE.Path(hex(0.8)));
     const outlineGeo = new THREE.ShapeGeometry(outline).rotateX(-Math.PI / 2);
-    const mat = () => new THREE.MeshBasicMaterial({ color: '#1b1206', transparent: true, opacity: 0.2, depthWrite: false });
+    const mat = () => new THREE.MeshBasicMaterial({ color: DARK_LINE.color, transparent: true, opacity: DARK_LINE.opacity, depthWrite: false });
     this.homeMat = mat();
     this.awayMat = mat();
     for (const [home, m] of [[true, this.homeMat], [false, this.awayMat]] as const) {
@@ -355,7 +384,8 @@ export class Stage {
   }
 
   define(id: string, model: Model) {
-    if (id.startsWith('move_')) return this.side.define(id, model);
+    if (/^(move|rival)_/.test(id)) return this.side.define(id, model);
+    if (id.startsWith('air_')) return this.airborne.define(id, model);
     if (id === 'title_back') {
       this.backdrop = this.scenery(id, model, () => true, true);
       this.backdrop.group.position.z = -4.3;
@@ -384,6 +414,16 @@ export class Stage {
     return batch;
   }
 
+  /** Hand the picture over to something else, which may borrow the cameras and the effects, or take it all back. */
+  lend(reel: Reel | null) {
+    this.reel = reel;
+    // Part of the table is in the same batch as the cameras.
+    this.set?.sync(!reel);
+    if (reel) return;
+    this.scene.add(this.cameras.group, this.fx.group);
+    this.showSet();
+  }
+
   /** Move the shoot somewhere else. Stays where it is until that place has been downloaded. */
   goTo(place: SetId, assets: { place(id: string): Promise<Model>; around(id: string): Promise<ImageBitmap> }) {
     this.place = place;
@@ -408,18 +448,22 @@ export class Stage {
   private showSet() {
     const at = this.places.has(this.place) ? this.place : 'studio';
     for (const [id, batches] of this.places) for (const b of batches) b.group.visible = id === at;
-    this.set?.show('Props', at === 'studio');
-    this.set?.show('Bench', this.shot === 'shop');
+    this.set?.show('Props', at === 'studio' && !this.reel);
+    this.set?.show('Bench', this.shot === 'shop' && !this.reel);
     if (this.backdrop) this.backdrop.group.visible = this.shot === 'title';
     this.reflect(at);
     const low = this.shot !== 'shop' && this.shot !== 'battle';
-    this.life.show(this.calm || this.eased ? null : (at as SetId), low);
+    const still = this.calm || this.eased > 0;
+    this.life.show(still ? null : (at as SetId), low);
+    this.air.show(still || this.shot === 'stand' ? null : weatherFor(at as SetId, this.lightNow));
   }
 
   setMood(id: keyof typeof MOODS) {
     if (this.mood.goal === MOODS[id]) return;
     this.mood.goal = MOODS[id];
     this.mood.settled = false;
+    this.lightNow = id;
+    this.showSet();
   }
 
   /** Turn the lights down, from 0 for not at all to 1 for nearly out. */
@@ -478,10 +522,77 @@ export class Stage {
     }
   }
 
+  /** More of the scenery has arrived. */
+  dressed() {
+    this.upload();
+    this.showSet();
+  }
+
+  /** Whether there is room, and wish, for things that only move to be looked at. */
+  get lively() {
+    return !this.calm && !this.eased;
+  }
+
   /** Draw the picture towards a point. Call without one to go back. */
   focus(at?: THREE.Vector3, amount = 0.5) {
     if (at) this.close.at.copy(at);
     this.close.goal = at ? amount : 0;
+  }
+
+  /** Move along with a battle: towards whoever is still standing, and closer as the space they take gets smaller. */
+  follow(points: readonly THREE.Vector3[] | null) {
+    const { chase } = this;
+    chase.on = points !== null && points.length > 0 && this.roams && !this.calm;
+    if (!chase.on) return void (chase.goal.set(0, 0, 0), chase.nearGoal = 0);
+    // Half of what the ordinary view shows, and how much room to leave round the outermost cameras.
+    const [W, D, ROOM] = [6.8, 4.15, 1.45];
+    const side = (vs: number[], full: number) => {
+      const [a, b] = [Math.min(...vs), Math.max(...vs)];
+      return { mid: (a + b) / 2, half: (b - a) / 2 + ROOM, full };
+    };
+    const x = side(points!.map((p) => p.x), W);
+    const z = side(points!.map((p) => p.z), D);
+    chase.nearGoal = Math.max(0, Math.min(0.24, 0.8 * (1 - Math.max(x.half / W, z.half / D))));
+    // As far towards the middle of them as keeps everyone in the picture, but never all the way: that would be seasick.
+    const to = ({ mid, half, full }: typeof x) => {
+      const slack = Math.max(0, full * (1 - chase.nearGoal) - half);
+      return mid - Math.max(-slack, Math.min(slack, mid * 0.45));
+    };
+    chase.goal.set(to(x), 0, to(z));
+  }
+
+  /** Begin a battle from close by and a little to one side, and draw back from there. */
+  swoop() {
+    if (!this.roams || this.calm) return;
+    Object.assign(this.chase, { near: 0.34, turn: -0.42, t: 0 });
+  }
+
+  /** Let go of the ordinary view, to look at the table from anywhere. Call with null to go back. */
+  roam(move: { yaw?: number; pitch?: number; zoom?: number; x?: number; y?: number } | null) {
+    if (!move) return void (this.free = null);
+    const f = (this.free ??= (() => {
+      const from = this.camera.position.clone().sub(this.look);
+      return { yaw: Math.atan2(from.x, from.z), pitch: Math.asin(from.y / from.length()), far: from.length(), at: this.look.clone().setY(0.5) };
+    })());
+    f.yaw += move.yaw ?? 0;
+    // Never through the table, and never quite straight down.
+    f.pitch = Math.max(0.06, Math.min(1.45, f.pitch + (move.pitch ?? 0)));
+    f.far = Math.max(3.4, Math.min(27, f.far * (move.zoom ?? 1)));
+    const [s, c] = [Math.sin(f.yaw), Math.cos(f.yaw)];
+    const [dx, dz] = [move.x ?? 0, move.y ?? 0];
+    f.at.x = Math.max(-7.5, Math.min(7.5, f.at.x + c * dx + s * dz));
+    f.at.z = Math.max(-5, Math.min(5.5, f.at.z - s * dx + c * dz));
+  }
+
+  /** The whole of the last frame, or its middle. Call it straight after render(). */
+  still(width: number, height: number, filter = 'none'): HTMLCanvasElement {
+    const el = this.renderer.domElement;
+    const c = Object.assign(document.createElement('canvas'), { width, height });
+    const g = c.getContext('2d')!;
+    const k = Math.min(el.width / width, el.height / height);
+    g.filter = filter;
+    g.drawImage(el, (el.width - width * k) / 2, (el.height - height * k) / 2, width * k, height * k, 0, 0, width, height);
+    return c;
   }
 
   /** A square photo of part of the last frame, taken before the browser clears it. Call it straight after render(). */
@@ -657,6 +768,7 @@ export class Stage {
   // ---------------------------------------------------------- frame
 
   render(dt: number) {
+    if (this.reel) return this.reel.draw(this.renderer);
     const k = 1 - Math.exp(-dt * 5);
     const c = this.close;
     c.k += (c.goal - c.k) * (1 - Math.exp(-dt * 6));
@@ -665,14 +777,29 @@ export class Stage {
     this.look.lerp(this.lookGoal, k);
     this.paper.lerp(this.paperGoal, 1 - Math.exp(-dt * 3));
     this.paint.setPaper(this.paper);
-    const fade = (m: THREE.MeshBasicMaterial, goal: number) => (m.opacity += (goal * 0.2 - m.opacity) * k);
+    const pale = 1 - THREE.MathUtils.smoothstep(0.2126 * this.paper.r + 0.7152 * this.paper.g + 0.0722 * this.paper.b, 0.21, 0.27);
+    const fade = (m: THREE.MeshBasicMaterial, goal: number) => {
+      m.color.copy(DARK_LINE.color).lerp(LIGHT_LINE.color, pale);
+      m.opacity += (goal * (DARK_LINE.opacity + (LIGHT_LINE.opacity - DARK_LINE.opacity) * pale) - m.opacity) * k;
+    };
     fade(this.homeMat, this.gridGoal);
     fade(this.awayMat, this.awayMat.userData.goal ?? 0);
     this.camera.fov += (this.fovGoal - this.camera.fov) * k;
     this.camera.updateProjectionMatrix();
     // Closer: look towards the point, and come in along the same line of sight.
-    const look = this.aimed.copy(this.look).lerp(c.at, c.k);
-    this.camera.position.copy(this.eye).sub(this.look).multiplyScalar(1 - c.k * 0.55).add(look);
+    const { chase } = this;
+    const slow = 1 - Math.exp(-dt * 1.5);
+    chase.t += dt;
+    chase.at.lerp(chase.goal, slow);
+    chase.near += (chase.nearGoal - chase.near) * slow;
+    chase.turn += ((chase.on ? Math.sin(chase.t * 0.23) * 0.045 : 0) - chase.turn) * slow;
+    const look = this.aimed.copy(this.look).add(chase.at).lerp(c.at, c.k);
+    this.camera.position.copy(this.eye).sub(this.look).applyAxisAngle(UP, chase.turn).multiplyScalar((1 - c.k * 0.55) * (1 - chase.near)).add(look);
+    if (this.free) {
+      const { yaw, pitch, far, at } = this.free;
+      look.copy(at);
+      this.camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(far).add(at);
+    }
     if (this.shake > 0.001) {
       this.shake *= Math.exp(-dt * 7);
       const s = this.shake * 0.22;
@@ -681,12 +808,13 @@ export class Stage {
     }
     this.camera.lookAt(look);
     this.life.update(dt);
+    this.air.update(dt);
     this.contact.lay(this.cameras);
 
     // Group portraits have a soft background. It comes and goes as the view changes.
     const { soft } = this;
     const z = this.eased ? undefined : FOCUS[this.shot];
-    if (z !== undefined) this.softFrom = z;
+    if (z !== undefined) this.softFrom = Math.min(z, this.sharpTo ?? z);
     soft.amount += ((z === undefined ? 0 : 1) - soft.amount) * k;
     soft.pull = Math.max(0, soft.pull - dt / 1.1);
     const blur = soft.amount > 0.01;

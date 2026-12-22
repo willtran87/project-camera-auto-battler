@@ -36,6 +36,13 @@ def ring(k, R, r, loc, m, axis='-Y', n=26, arc=360, rot=(0, 0, 0)):
     k.torus(R, r, loc, m, axis, n, 6, rot, arc)
 
 
+def part(k, name, at):
+    """Something that moves by itself: a node of its own at a point."""
+    p = Kit()
+    k.extra[name] = (p, at)
+    return p
+
+
 def disc(k, r, h, loc, m, axis='-Y', n=28):
     rod(k, r, h, loc, m, axis, n)
 
@@ -608,6 +615,161 @@ def fx_obscura(k):
     k.lathe([(0, -.3), (.24, -.22), (.34, 0), (.22, .26), (0, .34)], (.5, -.04, .2), 'hill', 'Z', 12)
     k.box((.42, .1, .3), (-.42, -.05, -.32), 'white', .01, 1)
     k.extrude([(-.27, 0), (.27, 0), (0, .24)], .14, (-.42, -.05, -.17), 'red', 'XZ', .01, 1)
+
+
+# --------------------------------------------------------------- the third round
+
+@prop('fx_six45')
+def fx_six45(k):
+    # The mirror of a medium-format SLR, big as a door, hinged at the top. Arm is what comes down.
+    k.box((1.5, .16, .16), (0, .02, .6), 'black', .03, 2)
+    for s in (-1, 1):
+        k.cyl(.11, .14, (s * .72, .02, .6), 'chrome', 'X', n=18, seg=1)
+    m = Kit()
+    m.box((1.36, .07, 1.06), (0, 0, -.55), 'satin', .02, 2)
+    m.box((1.24, .03, .92), (0, -.035, -.55), 'glass_blue', .006, 1)
+    for x, w in ((-.3, .16), (-.06, .07)):
+        m.extrude([(x - w, -.95), (x, -.95), (x + .3, -.15), (x + .3 - w, -.15)], .012, (0, -.054, 0), 'shard', 'XZ', 0)
+    k.extra['Arm'] = (m, (0, 0, .6))
+
+
+@prop('fx_meetupp')
+def fx_meetupp(k):
+    # An invitation nobody can decline.
+    k.box((1.16, .08, .98), (0, 0, 0), 'print_white', .03, 2)
+    k.box((1.16, .1, .24), (0, -.004, .4), 'red', .03, 2)
+    k.text('MEETING', .15, (0, -.06, .395), 'ink', f='wide', spacing=.86)
+    for s in (-1, 1):
+        k.torus(.07, .02, (s * .36, -.03, .52), 'chrome', 'X', 14, 6)
+    disc(k, .27, .04, (0, -.05, -.12), 'black', n=30)
+    disc(k, .235, .05, (0, -.054, -.12), 'white', n=30)
+    h = part(k, 'Hand', (0, -.09, -.12))
+    h.box((.03, .015, .2), (0, 0, .08), 'red', 0)
+    k.box((.034, .02, .13), (.045, -.086, -.12), 'black', 0, 1, (0, 80, 0))
+    k.text('1h, maybe 3', .105, (0, -.045, -.435), 'black', f='script')
+
+
+@prop('fx_nikkonoss', pitch=46)
+def fx_nikkonoss(k):
+    # A pool of water: three rings of swell, with bubbles and a fish. Lies on the table.
+    k.lathe([(0, .03), (.5, .04), (.72, .1), (.9, .05), (1.12, .13), (1.3, .05), (1.46, .02), (1.5, 0)], (0, 0, 0), ['sea_deep', 'sea', 'surf'], 'Z', 44, mat_ids=[0, 0, 1, 1, 2, 1, 2])
+    for x, y, r in ((-.55, .4, .1), (.62, -.32, .13), (.3, .62, .08), (-.7, -.4, .07), (.8, .35, .06)):
+        blob(k, r, (x, y, .16), 'shard', 1, 14, 8)
+    f = part(k, 'Fish', (0, -.95, .3))
+    blob(f, .15, (0, 0, 0), 'orange', .75, 14, 8)
+    f.extrude([(.1, 0), (.3, .13), (.26, 0), (.3, -.13)], .04, (0, 0, 0), 'yellow', 'XZ', .008, 1)
+    for s in (-1, 1):
+        blob(f, .028, (-.08, s * .115, .04), 'white', 1, 8, 5)
+        blob(f, .016, (-.095, s * .135, .045), 'black', 1, 6, 4)
+    f.box((.05, .31, .05), (-.02, 0, 0), 'white', .01, 1)
+
+
+@prop('fx_wundx')
+def fx_wundx(k):
+    # The pass that opens every door, on its lanyard.
+    k.box((.86, .07, 1.16), (0, 0, -.12), 'print_white', .04, 2)
+    k.box((.87, .08, .3), (0, 0, .28), 'red', .03, 2)
+    k.text('PRESS', .235, (0, -.045, .275), 'ink', f='wide', spacing=.84)
+    k.box((.36, .02, .4), (-.19, -.036, -.13), 'sky_print', .006, 1)
+    blob(k, .1, (-.19, -.045, -.09), 'wood_light', 1, 14, 8)
+    k.extrude([(-.15, 0), (.15, 0), (.1, .13), (-.1, .13)], .03, (-.19, -.05, -.32), 'graphite', 'XZ', .008, 1)
+    k.box((.24, .03, .07), (-.19, -.1, -.04), 'black', .01, 1)
+    for i, w in enumerate((.28, .22, .28, .16)):
+        k.box((w, .012, .035), (.04 + w / 2 + .02, -.04, .02 - i * .085), 'graphite', 0)
+    k.text('LET ME THROUGH', .075, (0, -.04, -.52), 'red', f='wide', spacing=.8)
+    k.box((.2, .05, .06), (0, 0, .5), 'chrome', .015, 1)
+    for s in (-1, 1):
+        k.box((.075, .02, .62), (s * .15, .01, .8), 'red', 0, 1, (0, s * 27, 0))
+
+
+@prop('fx_karousel')
+def fx_karousel(k):
+    # A screen on its stand. Three slides, of which one is on at a time: Slide1 to Slide3.
+    k.box((2.3, .05, 1.6), (0, .06, 1.3), 'black', .02, 2)
+    k.box((2.16, .03, 1.46), (0, .028, 1.3), 'print_white', 0)
+    k.cyl(.075, 2.42, (0, .06, 2.14), 'satin', 'X', n=18, seg=1)
+    rod(k, .04, .6, (0, .1, .3), 'graphite')
+    for a in (30, 150, 270):
+        k.xf = Matrix.Translation((0, .1, .14)) @ euler((0, 0, a))
+        k.box((.5, .05, .04), (.24, 0, -.06), 'graphite', .01, 1, (0, 14, 0))
+    k.xf = Matrix.Identity(4)
+    w, h = 1.98, 1.28
+    # the volcano
+    a = part(k, 'Slide1', (0, 0, 1.3))
+    a.box((w, .02, h), (0, 0, 0), 'graphite', 0)
+    a.extrude([(-.95, -.62), (.95, -.62), (.26, .16), (-.26, .16)], .02, (0, -.012, 0), 'wood', 'XZ', 0)
+    a.extrude([(-.26, .16), (.26, .16), (.34, .06), (.2, -.28), (.1, -.02), (-.04, -.42), (-.14, -.04), (-.32, .07)], .02, (0, -.022, 0), 'flame', 'XZ', 0)
+    for x, z, r, m in ((-.1, .36, .15, 'flame_hot'), (.14, .44, .13, 'flame'), (.02, .55, .08, 'flame_hot'), (-.42, .3, .06, 'flame'), (.46, .34, .07, 'flame_hot')):
+        disc(a, r, .02, (x, -.02, z), m, n=14)
+    # the family
+    b = part(k, 'Slide2', (0, 0, 1.3))
+    scene(b, w, h, (0, 0, 0))
+    for x, s, c, hat in ((-.42, 1, 'blue', 'wood'), (.02, .92, 'red', 'black'), (.36, .62, 'yellow', 'orange'), (.64, .5, 'mint', 'wood')):
+        b.extrude([(x - .17 * s, -.6), (x + .17 * s, -.6), (x + .11 * s, -.6 + .52 * s), (x - .11 * s, -.6 + .52 * s)], .02, (0, -.034, 0), c, 'XZ', 0)
+        disc(b, .13 * s, .02, (x, -.044, -.6 + .62 * s), 'wood_light', n=16)
+        b.extrude([(x - .13 * s, -.6 + .66 * s), (x + .13 * s, -.6 + .66 * s), (x + .09 * s, -.6 + .78 * s), (x - .09 * s, -.6 + .78 * s)], .02, (0, -.054, 0), hat, 'XZ', 0)
+        b.extrude([(x - .055 * s, -.6 + .58 * s), (x, -.6 + .54 * s), (x + .055 * s, -.6 + .58 * s), (x, -.6 + .505 * s)], .02, (0, -.056, 0), 'red', 'XZ', 0)
+    # the dog
+    c = part(k, 'Slide3', (0, 0, 1.3))
+    c.box((w, .02, h), (0, 0, 0), 'mint', 0)
+    c.box((w, .02, .3), (0, -.008, -.49), 'hill', 0)
+    disc(c, .36, .02, (0, -.02, .02), 'wood_light', n=28)
+    for s in (-1, 1):
+        c.extrude([(s * .24, .3), (s * .5, .22), (s * .54, -.16), (s * .4, -.26), (s * .3, .0)][::s], .02, (0, -.03, 0), 'wood', 'XZ', 0)
+        disc(c, .062, .02, (s * .14, -.034, .1), 'black', n=14)
+        disc(c, .02, .02, (s * .14 - .02, -.044, .125), 'white', n=8)
+    disc(c, .16, .02, (0, -.034, -.12), 'print_white', n=20)
+    disc(c, .075, .02, (0, -.044, -.06), 'black', n=14)
+    c.extrude([(-.06, -.2), (.06, -.2), (.055, -.36), (0, -.4), (-.055, -.36)], .02, (0, -.046, 0), 'pink', 'XZ', 0)
+
+
+@prop('fx_mewtwo')
+def fx_mewtwo(k):
+    # A flash bulb going off, with a crown of light.
+    blob(k, .3, (0, 0, .12), 'glint', 1, 22, 12)
+    k.lathe([(.16, -.1), (.17, .0), (.13, .06), (.13, .22), (0, .24)], (0, 0, -.1), 'gold', 'Z', 20, rot=(180, 0, 0))
+    for i in range(3):
+        k.torus(.155, .018, (0, 0, -.2 - i * .055), 'gold', 'Z', 20, 5)
+    for i in range(12):
+        a = 360 / 12 * i
+        n = .34 if i % 2 else .5
+        k.extrude([(-.05, .42), (.05, .42), (0, .42 + n)], .05, (0, 0, .12), 'flame_hot' if i % 2 else 'print_white', 'XZ', 0, 1, (0, a, 0))
+
+
+@prop('fx_durzt')
+def fx_durzt(k):
+    # A sheet of photographic paper with a camera appearing on it.
+    k.box((1.5, .05, 1.8), (0, 0, 0), 'print_white', .01, 1)
+    k.box((1.3, .02, 1.6), (0, -.022, 0), 'led_red', 0)
+    k.box((.84, .02, .52), (0, -.036, -.1), 'black', .04, 2)
+    k.extrude([(-.2, 0), (.2, 0), (.12, .16), (-.12, .16)], .02, (0, -.036, .15), 'black', 'XZ', 0)
+    ring(k, .19, .035, (0, -.05, -.1), 'print_white', '-Y', 26)
+    disc(k, .1, .02, (0, -.05, -.1), 'print_white', n=20)
+    for a in (45, 135, 225, 315):
+        k.xf = euler((0, a, 0))
+        k.extrude([(-.06, .72), (.06, .72), (.06, .84), (.15, .84), (0, 1.0), (-.15, .84), (-.06, .84)], .03, (0, -.05, 0), 'print_white', 'XZ', 0)
+    k.xf = Matrix.Identity(4)
+    for x in (-.45, .45):
+        k.box((.09, .1, .22), (x, -.01, .92), 'wood_light', .015, 1)
+        rod(k, .03, .12, (x, -.01, .92), 'chrome', 'X', 10)
+
+
+@prop('fx_panopticam')
+def fx_panopticam(k):
+    # Barrier tape between four cones, all round whoever is inside. Stands on the table.
+    r = .78
+    pts = [(r * math.cos(math.radians(45 + 90 * i)), r * math.sin(math.radians(45 + 90 * i))) for i in range(4)]
+    for x, y in pts:
+        k.box((.32, .32, .04), (x, y, .02), 'black', .01, 1)
+        k.lathe([(.13, .04), (.095, .24), (.09, .24), (.07, .38), (.035, .62), (0, .62)], (x, y, 0), ['orange', 'white', 'orange'], 'Z', 16, mat_ids=[0, 0, 1, 2, 2])
+    for i in range(4):
+        (x0, y0), (x1, y1) = pts[i], pts[(i + 1) % 4]
+        n = 8
+        for j in range(n):
+            t = (j + .5) / n
+            z = .5 - .07 * math.sin(math.pi * t)
+            along = math.degrees(math.atan2(y1 - y0, x1 - x0))
+            k.box((math.hypot(x1 - x0, y1 - y0) / n * 1.02, .014, .12), (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z), 'black' if j % 2 else 'yellow', 0, 1, (0, 0, along))
 
 
 # --------------------------------------------------------------- output

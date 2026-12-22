@@ -83,6 +83,8 @@ export class TitleGroup {
   curtainCall() {
     const team = this.app.me.units.filter((u) => u.cell !== null);
     if (this.app.me.place === 1) return void (this.lineup = this.app.winners.start(team));
+    // Everybody else packs up, if what they need for that has arrived.
+    if (team.length && this.app.stage.cameras.has('lose_case')) return void (this.lineup = this.app.packing.start(team, this.app.me.place ?? 8));
     const front = Math.ceil(team.length / 2);
     team.forEach((u, i) => {
       const v = new UnitView(u.id, this.app.stage.cameras, u.star, this.app.profile.looks);

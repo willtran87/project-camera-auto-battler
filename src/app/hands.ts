@@ -4,22 +4,29 @@ import { say } from '../voices';
 import type { SetId } from '../data/choices';
 import { ALL_ITEMS, ITEM_BY_ID } from '../data/items';
 import { LOOK_BY_ID } from '../data/looks';
+import { TRAITS } from '../data/traits';
 import type { Star, TraitId } from '../data/types';
+import { unitDef } from '../data/units';
 import { featuresFor } from '../game/schedule';
-import { combo, equip } from '../game/state';
+import { combo, equip, kitTrouble } from '../game/state';
 import type { Mode } from '../game/state';
 import { itemUrl } from '../render/assets';
 import { choiceCard, featureCard, unitCard } from '../ui/cards';
 import type { Sift } from '../ui/catalogue';
+import type { Measure } from '../ui/report';
 import * as sheets from '../ui/sheets';
+import { specialPage } from '../ui/special';
+import { storyHover } from '../ui/story';
 import type { AlbumTab } from '../ui/sheets';
 import type { App } from './app';
 import { buzz } from './buzz';
+import { meaning } from './keys';
+import type { Action } from './keys';
 import { savePrints } from './photos';
-import { saveProfile, unlocked } from './profile';
+import { ownFinishes, saveProfile, unlocked } from './profile';
 import { saveSettings } from './settings';
 import type { Settings } from './settings';
-import { decodeRun } from './share';
+import { decodeFight, decodeRun } from './share';
 import { sameSpot } from './table';
 
 type Drag =
@@ -46,7 +53,7 @@ export class Hands {
     const g = this.app.game;
     const r = t.getBoundingClientRect();
     const { buy: slot, trait, player, kit, note } = t.dataset;
-    if ((slot || kit) && !this.app.shop.canAct) return;
+    if ((slot || kit) && !this.app.table.canAct) return;
     this.app.shop.selected = null;
     if (slot) {
       const id = this.app.me.shop[+slot];
@@ -66,7 +73,7 @@ export class Hands {
   /** On the test table, the right-hand team's traits are on the right. */
   private traitCard(t: HTMLElement) {
     const { test, me, hud } = this.app;
-    hud.traitCard(me, t.dataset.trait as TraitId, t.getBoundingClientRect(), test.on ? test.team(t.closest('.theirs') ? 1 : 0).map((u) => u.id) : undefined);
+    hud.traitCard(me, t.dataset.trait as TraitId, t.getBoundingClientRect(), test.on ? test.team(t.closest('.theirs') ? 1 : 0) : undefined);
   }
 
   /** Narrow down the shelf, whichever page it is on. */
@@ -100,12 +107,26 @@ export class Hands {
         if (this.app.arena.battle) this.app.arena.battle.speed = this.app.settings.speed;
         saveSettings(this.app.settings);
         this.app.hud.renderPlayback(this.app.settings.speed, this.app.game?.spectating);
-      } else if (d.take || d.perk || d.job || d.pick || d.trade || d.copy) this.app.shop.choose(d);
+      } else if (d.take || d.perk || d.job || d.way || d.pick || d.trade || d.copy) this.app.shop.choose(d);
       else if (d.goal !== undefined) {
         this.app.game!.goal = d.goal || null;
         sound.place();
         this.app.act('close-page');
         this.app.shop.changed();
+      }
+      else if (d.twist) this.app.begin('Start with this twist', () => this.app.newRun({ twist: d.twist }));
+      else if (d.puzzle) void this.app.puzzles.open(d.puzzle);
+      else if (d.film) this.app.photo.choose(d.film);
+      else if (d.bind) this.app.binding.ask(d.bind as Action, false);
+      else if (d.bindPad) this.app.binding.ask(d.bindPad as Action, true);
+      else if (d.measure) this.app.hud.measureBy(d.measure as Measure);
+      else if (d.own) this.ownFinish(d.own);
+      else if (d.length) {
+        this.app.settings.quick = d.length === 'quick';
+        sound.place();
+        saveSettings(this.app.settings);
+        this.app.showTitle();
+        root.querySelector<HTMLElement>(`[data-length="${d.length}"]`)?.focus();
       }
       else if (d.tune) this.app.hear(d.tune as SetId);
       else if (d.cost !== undefined) this.sift({ cost: +d.cost }, `[data-cost="${d.cost}"]`);
@@ -118,7 +139,7 @@ export class Hands {
       else if (d.wear) this.app.test.kit(d.wear);
       // Enter on a piece of kit. With a mouse or a finger it is dragged.
       else if (d.kit && e.isTrusted && e.detail === 0) this.app.cursor.take(+d.kit);
-      else if (d.toggle || d.text || d.quality) this.app.setting(d);
+      else if (d.toggle || d.text || d.quality || d.language) this.app.setting(d);
       else if (d.watch) {
         if (!this.app.busy && +d.watch !== this.app.arena.watching) this.app.arena.show(+d.watch);
       } else if (d.setMode || d.push) {
@@ -150,7 +171,7 @@ export class Hands {
         const on = this.app.keptIds().has(p.id);
         t.setAttribute('aria-pressed', String(on));
         const again = document.createElement('div');
-        again.innerHTML = sheets.resultsPage({ g: this.app.game!, me: this.app.me, prints: [p], kept: this.app.keptIds(), canWatch: false });
+        again.innerHTML = sheets.resultsPage({ g: this.app.game!, me: this.app.me, prints: [p], kept: this.app.keptIds(), canWatch: false, name: '' });
         t.innerHTML = again.querySelector(`[data-keep="${p.id}"]`)!.innerHTML;
       } else if (d.player) this.scout(+d.player, t.getBoundingClientRect());
       else if (d.trait) this.traitCard(t);
@@ -163,10 +184,17 @@ export class Hands {
     });
     root.addEventListener('submit', (e) => {
       e.preventDefault();
-      const code = String(new FormData(e.target as HTMLFormElement).get('code') ?? '');
+      const form = e.target as HTMLFormElement;
+      const said = new FormData(form, (e as SubmitEvent).submitter);
+      const field = (name: string) => String(said.get(name) ?? '');
+      if (form.dataset.form === 'server') return void this.app.live.connect(field('server'), form.dataset.wants);
+      if (form.dataset.form === 'table') return void this.app.live.sit(field('who'), field('table'), field('go') === 'new');
+      const code = field('code');
       const friend = decodeRun(code);
-      if (friend) return this.app.newRun({ friend });
-      this.app.hud.sheet('page friends', sheets.friendPage("That isn't a team code. It should start with AF1 and be copied in one piece."));
+      if (friend) return this.app.begin(`Play against ${friend.name}`, () => this.app.newRun({ friend }));
+      const fight = decodeFight(code);
+      if (fight) return void this.app.arena.watchSent(fight);
+      this.app.hud.sheet('page special-runs', specialPage(this.app.profile, "That isn't a code this game knows. It should start with AF1 or AB1 and be copied in one piece."));
       root.querySelector<HTMLTextAreaElement>('#code')!.value = code;
     });
     root.addEventListener('change', (e) => {
@@ -177,7 +205,9 @@ export class Hands {
       else if (t.dataset.team) this.app.test.choose(+t.dataset.team as 0 | 1, t.value);
     });
     root.addEventListener('input', (e) => {
-      const v = (e.target as HTMLInputElement).dataset.volume as 'music' | 'effects' | 'around' | undefined;
+      const t = e.target as HTMLInputElement;
+      if (t.id === 'find') return this.app.howto.search(t.value);
+      const v = t.dataset.volume as 'music' | 'effects' | 'around' | undefined;
       if (!v) return;
       this.app.settings[v] = +(e.target as HTMLInputElement).value;
       this.app.applySettings();
@@ -205,7 +235,7 @@ export class Hands {
           pressed = this.app.hud.cardOpen;
         }, 420);
       }
-      if (!kit || !this.app.shop.canAct || e.button !== 0) return;
+      if (!kit || !this.app.table.canAct || e.button !== 0) return;
       e.preventDefault();
       // Touch would otherwise keep sending everything to the button.
       if (kit.hasPointerCapture?.(e.pointerId)) kit.releasePointerCapture(e.pointerId);
@@ -215,7 +245,10 @@ export class Hands {
     for (const type of ['pointerup', 'pointercancel'] as const) addEventListener(type, () => clearTimeout(press));
 
     const canvas = this.app.stage.renderer.domElement;
+    canvas.addEventListener('contextmenu', (e) => this.app.photo.on && e.preventDefault());
+    canvas.addEventListener('wheel', (e) => this.app.photo.on && this.app.photo.wheel(e), { passive: true });
     canvas.addEventListener('pointerdown', (e) => {
+      if (this.app.photo.on) return this.app.photo.down(e);
       if (e.button !== 0) return;
       if (this.app.busy && this.app.arena.hurry) return this.app.arena.hurry();
       if (this.app.catalogue.on) {
@@ -227,12 +260,14 @@ export class Hands {
       if (this.app.paused) return;
       const uid = this.pickUnit(e.clientX, e.clientY);
       if (uid === null) return this.app.arena.battle ? this.app.arena.inspect(null) : this.app.table.select(null);
-      if (this.app.table.canAct) this.drag = { kind: 'unit', uid, x: e.clientX, y: e.clientY, moved: false };
+      if (this.app.table.canAct && this.app.table.fixed?.(uid)) this.app.table.select(uid);
+      else if (this.app.table.canAct) this.drag = { kind: 'unit', uid, x: e.clientX, y: e.clientY, moved: false };
       else if (this.app.arena.battle) this.app.arena.inspect(uid === this.app.arena.inspected ? null : uid);
     });
     addEventListener('pointermove', (e) => {
       this.hoverX = e.clientX;
       this.hoverY = e.clientY;
+      if (this.app.photo.on) return this.app.photo.move(e);
       if (this.turning !== null) {
         this.app.catalogue.stand.turn((e.clientX - this.turning) * 0.011);
         this.turning = e.clientX;
@@ -249,7 +284,8 @@ export class Hands {
     });
     addEventListener('pointerup', (e) => this.drop(e.clientX, e.clientY));
     for (const type of ['pointerup', 'pointercancel'] as const) {
-      addEventListener(type, () => {
+      addEventListener(type, (e) => {
+        this.app.photo.up(e);
         this.turning = null;
         this.app.catalogue.stand.held = false;
       });
@@ -263,10 +299,14 @@ export class Hands {
     root.addEventListener('pointermove', (e) => {
       const svg = (e.target as Element).closest?.<SVGSVGElement>('svg[data-chart]');
       if (svg && this.app.game) sheets.chartHover(svg, e.clientX, this.app.game, this.app.me);
+      const story = (e.target as Element).closest?.<SVGSVGElement>('svg[data-story]');
+      if (story && this.app.shop.kept) storyHover(story, e.clientX, this.app.shop.kept.story);
     });
     root.addEventListener('pointerout', (e) => {
       const svg = (e.target as Element).closest?.<SVGSVGElement>('svg[data-chart]');
       if (svg && this.app.game && !svg.contains(e.relatedTarget as Node | null)) sheets.chartHover(svg, null, this.app.game, this.app.me);
+      const story = (e.target as Element).closest?.<SVGSVGElement>('svg[data-story]');
+      if (story && this.app.shop.kept && !story.contains(e.relatedTarget as Node | null)) storyHover(story, null, this.app.shop.kept.story);
     });
     // Browsers hold sound back until the first of these.
     for (const type of ['pointerdown', 'keydown'] as const) addEventListener(type, () => setTimeout(() => sound.wake()), { once: true });
@@ -277,23 +317,39 @@ export class Hands {
   explainMark(p: THREE.Vector3 | null, at: { clientX: number; clientY: number }) {
     const g = this.app.game!;
     const spot = p && this.app.stage.spotAt(p);
-    const mark = spot && 'cell' in spot ? featuresFor(g.seed, g.round).find((f) => f.cell === spot.cell) : undefined;
+    const mark = spot && 'cell' in spot ? featuresFor(g, g.round).find((f) => f.cell === spot.cell) : undefined;
     if (mark) this.app.hud.showCard(featureCard(mark.kind), { x: at.clientX, y: at.clientY });
     else this.app.hud.hideCard();
   }
 
+  /** Do what a key does, going by the key it was to begin with. */
+  press(k: string) {
+    if (this.app.hud.stopped) return;
+    this.act(k, null);
+  }
+
   key(e: KeyboardEvent) {
+    if (this.app.binding.key(e)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const typing = (e.target as HTMLElement).matches?.('textarea, input:not([type="range"])');
     if (typing && e.key !== 'Escape') return;
-    const k = e.key.toLowerCase();
+    this.act(meaning(e.key, this.app.settings.keys), e);
+  }
+
+  private act(k: string, e: KeyboardEvent | null) {
+    if (!k) return;
+    if (this.app.photo.on) {
+      // Holding an arrow keeps walking. Nothing else repeats.
+      if ((!e?.repeat || /^arrow|^[+=-]$/.test(k)) && this.app.photo.key(k)) e?.preventDefault();
+      return;
+    }
     // On the table, Space is always the shutter, even with a button in focus; Enter presses buttons.
     // This has to come first, because holding a key would otherwise press the button as well.
     const table = this.app.game !== null && this.app.hud.sheetKind === null;
-    if (k === ' ' && table) e.preventDefault();
-    if (e.repeat) return;
+    if (k === ' ' && table) e?.preventDefault();
+    if (e?.repeat) return;
     if (this.app.busy && this.app.arena.hurry && (k === ' ' || k === 'enter' || k === 'escape')) {
-      e.preventDefault();
+      e?.preventDefault();
       return this.app.arena.hurry();
     }
     // Nothing works while there is no picture, or while another tab is playing.
@@ -305,7 +361,8 @@ export class Hands {
       if (this.app.hud.sheetKind === 'menu') this.app.openMenu();
       return;
     }
-    if (table && this.app.cursor.key(k)) return e.preventDefault();
+    if (k === 'p' && this.app.photo.possible) return this.app.photo.open();
+    if (table && this.app.cursor.key(k)) return e?.preventDefault();
     if (k === 'escape') {
       const dragging = this.drag !== null;
       this.cancelDrag();
@@ -318,13 +375,14 @@ export class Hands {
       if (this.app.game && this.app.hud.peeking) return this.app.hud.peek(false);
       return this.app.game ? this.app.openMenu() : undefined;
     }
-    if (this.app.catalogue.on && (k === 'arrowleft' || k === 'arrowright') && !(e.target as HTMLElement).matches('select')) return this.app.catalogue.stand.turn(k === 'arrowleft' ? -0.12 : 0.12);
+    if (this.app.catalogue.on && (k === 'arrowleft' || k === 'arrowright') && !(e?.target as HTMLElement | null)?.matches('select')) return this.app.catalogue.stand.turn(k === 'arrowleft' ? -0.12 : 0.12);
     if (!this.app.game) return;
     if (this.app.hud.sheetKind === 'choice' && /^[1-9]$/.test(k)) return void this.app.hud.part('sheet').querySelectorAll<HTMLElement>('.offers button, .stall button')[+k - 1]?.click();
     if (!table) return;
     if (this.app.arena.battle && (k === 'arrowleft' || k === 'arrowright')) this.app.arena.cycle(k === 'arrowleft' ? -1 : 1);
     else if (k === ' ' && this.app.arena.replaying) this.app.act('pause');
     else if (k === ' ' && this.app.test.on) void this.app.test.fight();
+    else if (k === ' ' && this.app.puzzles.on) void this.app.puzzles.fight();
     else if (k === ' ') {
       if (performance.now() - this.app.shop.opened > 700) void this.app.arena.fight();
     }
@@ -364,7 +422,7 @@ export class Hands {
       const u = over !== null ? this.app.me.units.find((q) => q.uid === over) : undefined;
       const makes = u && combo(u.items, d.id);
       d.ghost!.querySelector('span')!.textContent = makes ? `Makes a ${ALL_ITEMS.find((i) => i.id === makes.makes)!.name.toLowerCase()}` : '';
-      if (u) this.app.stage.mark(u.cell, u.bench, u.items.length < 3 || Boolean(makes));
+      if (u) this.app.stage.mark(u.cell, u.bench, !kitTrouble(this.app.me, u, d.id));
       else this.app.stage.mark(null, null);
       return;
     }
@@ -406,10 +464,14 @@ export class Hands {
 
   /** Put a piece of kit on a camera. */
   giveKit(index: number, uid: number) {
-    const { me, shop, stage } = this.app;
+    const { me, shop, stage, table } = this.app;
     const id = me.kit[index];
-    const makes = combo(me.units.find((q) => q.uid === uid)!.items, id)?.makes;
-    if (!equip(me, index, uid)) return shop.refuse('That camera already carries three pieces of kit.');
+    const u = me.units.find((q) => q.uid === uid)!;
+    const makes = combo(u.items, id)?.makes;
+    const { gives } = ITEM_BY_ID[id];
+    const trouble = kitTrouble(me, u, id);
+    if (trouble === 'already') return shop.refuse(`The ${unitDef(u.id).name} is ${TRAITS[gives!].name} already.`);
+    if (trouble || !equip(me, index, uid)) return shop.refuse('That camera already carries three pieces of kit.');
     const v = this.app.views.get(uid)!;
     v.cast();
     stage.fx.ring(v.root.position, 1.2, makes ? '#ffd451' : '#ffffff');
@@ -418,7 +480,21 @@ export class Hands {
       stage.fx.pop(v.centre(), 2, '#ffe9a8', 0.35);
       this.app.hud.strip(ITEM_BY_ID[makes].name, ITEM_BY_ID[makes].text);
     } else sound.clip();
-    shop.changed();
+    table.changed();
+  }
+
+  /** Put a finish of its own on one camera, or take it off. */
+  private ownFinish(what: string) {
+    const [id, finish] = what.split(':');
+    const { profile } = this.app;
+    const own = (profile.looks.own ??= {});
+    if (finish && !ownFinishes(profile.mastery[id]).includes(finish)) return;
+    if (finish) own[id] = finish;
+    else delete own[id];
+    saveProfile(profile);
+    sound.clip();
+    this.app.showAlbum();
+    this.app.hud.root.querySelector<HTMLElement>(`[data-own="${what}"]`)?.focus({ preventScroll: true });
   }
 
   cancelDrag() {

@@ -1,7 +1,10 @@
 import { PAIRS } from './choices';
 import { PRO_ITEMS } from './items';
+import { MASTERY, levelOf, pointsOf } from './mastery';
+import { PUZZLES } from './puzzles';
 import { UNITS, unitDef } from './units';
 import type { Profile } from '../app/profile';
+import { BOSSES } from '../game/schedule';
 import type { Game } from '../game/state';
 
 export interface AchievementDef {
@@ -26,8 +29,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'push5', name: 'No light meter', text: 'Win on Manual +5.', progress: (_, g) => yes(wonRun(g) && g!.mode === 'manual' && g!.push >= 5) },
   { id: 'star3', name: 'Enlargement', text: 'Own a three-star camera.', progress: (_, g) => yes(g?.stats.threeStars.length) },
   { id: 'bigstar', name: 'Museum piece', text: 'Own a three-star camera that costs 4 or 5 gold.', progress: (_, g) => yes(g?.stats.threeStars.some((id) => unitDef(id).cost >= 4)) },
-  { id: 'boss', name: 'Tilt and shift', text: 'Knock out the Sinnar 8x10.', progress: (p, g) => yes(p.bosses + (g?.stats.bosses ?? 0)) },
-  { id: 'boss2', name: 'Large format', text: 'Knock out the Sinnar 8x10 twice in one run.', progress: (_, g) => [Math.min(2, g?.stats.bosses ?? 0), 2] },
+  { id: 'boss', name: 'Tilt and shift', text: 'Beat a boss.', progress: (p, g) => yes(p.bosses + (g?.stats.bosses ?? 0)) },
+  { id: 'boss2', name: 'Large format', text: 'Beat two bosses in one run.', progress: (_, g) => [Math.min(2, g?.stats.bosses ?? 0), 2] },
   { id: 'pair', name: 'Hot shoe', text: 'Find a secret pair.', progress: (p) => yes(p.pairs.length) },
   { id: 'pairs', name: 'Complete the set', text: 'Find every secret pair.', progress: (p) => [p.pairs.length, PAIRS.length] },
   { id: 'pro', name: 'Better together', text: 'Combine two pieces of kit.', progress: (p) => yes(p.pro.length) },
@@ -47,4 +50,11 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     const friend = g?.players.find((p) => p.tape);
     return yes(friend?.place && (me(g)?.place ?? 9) < friend.place);
   } },
+  { id: 'giants', name: 'Studio clearance', text: 'Beat every boss there is.', progress: (p) => [p.giants.length, BOSSES.length] },
+  { id: 'quick', name: 'Instant print', text: 'Win a quick run.', progress: (_, g) => yes(wonRun(g) && g!.quick) },
+  { id: 'twist', name: 'Special effects', text: 'Win a run with a twist.', progress: (_, g) => yes(wonRun(g) && g!.twist) },
+  { id: 'puzzle', name: 'Problem solved', text: 'Solve a puzzle.', progress: (p) => yes(p.solved.length) },
+  { id: 'puzzles', name: 'Perfectly composed', text: 'Solve every puzzle.', progress: (p) => [p.solved.length, PUZZLES.length] },
+  { id: 'known', name: 'Old companions', text: 'Bring a camera to its highest level of mastery.', progress: (p) => yes(Object.values(p.mastery).some((t) => levelOf(pointsOf(t)) === MASTERY.length)) },
+  { id: 'table', name: 'Group portrait', text: 'Finish a run with friends.', progress: (_, g) => yes(g?.live && me(g)?.place) },
 ];

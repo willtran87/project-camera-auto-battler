@@ -716,6 +716,494 @@ def moon(kit):
         k.extrude([(-.07, -.15), (.07, -.15), (.085, .05), (.05, .16), (-.05, .16), (-.085, .05)], .012, (0, 0, 0), 'regolith_dark', 'XY', 0)
 
 
+# --------------------------------------------------------------- concert
+
+def fan(k, x, y, rng, s=1.0, z=GROUND, arms=True):
+    """Somebody in the crowd, seen from the stage: a shirt, a head and usually two hands in the air."""
+    at(k, (x, y, z), (0, 0, rng.uniform(-22, 22)), s)
+    shirt = rng.choice(('crowd_blue', 'crowd_red', 'crowd_teal', 'crowd_plum', 'graphite', 'crowd_ochre'))
+    k.lathe([(0, 0), (.27, 0), (.25, .5), (.29, .82), (.13, 1.0), (0, 1.02)], (0, 0, 0), shirt, 'Z', 9)
+    skin = rng.choice(('skin', 'skin_mid', 'skin_dark'))
+    blob(k, .16, (0, 0, 1.16), skin, 1.08, 10, 6)
+    k.lathe([(.172, -.02), (.165, .08), (.1, .16), (0, .185)], (0, .015, 1.18), rng.choice(('black', 'wood', 'hair_fair', 'crowd_red', 'graphite')), 'Z', 9)
+    if not arms:
+        return
+    up = rng.uniform(14, 40)
+    for side in (-1, 1):
+        rod(k, .05, .56, (side * (.27 + .16 * math.sin(math.radians(up))), -.04, 1.13), skin, n=6, rot=(6, side * up, 0))
+    kind = rng.random()
+    hx, hz = .27 + .32 * math.sin(math.radians(up)), 1.44
+    if kind < .28:
+        rod(k, .026, .34, (hx, -.06, hz + .12), rng.choice(('gel_pink', 'signal_green', 'led_blue')), n=6, rot=(0, up * .5, 0))
+    elif kind < .5:
+        k.box((.13, .02, .22), (hx, -.08, hz + .06), 'screen', 0, 1, (0, up * .4, 0))
+
+
+def speaker_stack(k, x, y, face, n=3, w=1.5):
+    at(k, (x, y, GROUND), (0, 0, face))
+    z = 0
+    for i in range(n):
+        h = 1.24 if i < n - 1 else .86
+        k.box((w, .95, h - .03), (0, 0, z + h / 2), 'black', .03, 1)
+        k.box((w - .12, .04, h - .14), (0, -.475, z + h / 2), 'graphite', .01, 1)
+        if i < n - 1:
+            for s in (-1, 1):
+                rod(k, .31, .05, (s * w * .235, -.49, z + h / 2 - .08), 'black', '-Y', 20)
+                k.lathe([(.1, -.04), (.27, .02), (.29, .02), (.29, 0)], (s * w * .235, -.5, z + h / 2 - .08), 'satin', '-Y', 20)
+                blob(k, .1, (s * w * .235, -.5, z + h / 2 - .08), 'satin', 1, 12, 6)
+        else:
+            k.box((w - .4, .06, .4), (0, -.49, z + h / 2), 'black', .02, 1)
+            for s in (-1, 0, 1):
+                k.box((.03, .08, .4), (s * .26, -.5, z + h / 2), 'satin', 0)
+        z += h
+
+
+def drum_kit(k, x, y, face=0, s=1.0):
+    at(k, (x, y, GROUND), (0, 0, face), s)
+    k.cyl(1.35, .12, (0, 0, .06), 'crowd_plum', n=30, bevel=.02, seg=1)
+    k.cyl(.52, .5, (0, -.35, .66), 'red', '-Y', .02, 26, seg=1)
+    k.cyl(.48, .03, (0, -.61, .66), 'print_white', '-Y', .005, 26, seg=1)
+    k.text('THE', .13, (0, -.63, .84), 'black', f='wide', depth=.003)
+    k.text('F-STOPS', .17, (0, -.63, .64), 'black', f='wide', spacing=.82, depth=.003)
+    for dx, dy, z, r, h in ((-.36, -.15, 1.28, .24, .26), (.36, -.15, 1.28, .26, .28), (.86, .1, .7, .33, .46), (-.8, .15, .86, .28, .2)):
+        k.cyl(r, h, (dx, dy, z), 'red', n=20, bevel=.015, seg=1)
+        k.cyl(r * .96, h + .02, (dx, dy, z), 'print_white', n=20, bevel=0)
+    for dx, dy, z, r, tilt in ((-1.05, -.05, 1.62, .42, -14), (1.06, -.1, 1.72, .46, 14), (-1.0, .45, 1.06, .3, 0)):
+        rod(k, .025, z, (dx, dy, z / 2), 'chrome', n=6)
+        k.lathe([(0, .05), (.06, .03), (r, -.01), (r, -.03), (0, -.005)], (dx, dy, z), 'gold', 'Z', 22, (0, tilt, 0))
+    k.cyl(.22, .1, (0, .62, .72), 'black', n=16, bevel=.03, seg=1)
+    rod(k, .04, .6, (0, .62, .4), 'chrome', n=8)
+
+
+def guitar(k, x, y, face=0, body='sunburst', s=1.0):
+    at(k, (x, y, GROUND), (0, 0, face), s)
+    for sx in (-1, 1):
+        rod(k, .022, .75, (sx * .2, .16, .3), 'black', n=6, rot=(-24, sx * 12, 0))
+    k.box((.5, .08, .05), (0, -.06, .2), 'black', .02, 1)
+    k.xf = k.xf @ Matrix.Rotation(math.radians(-10), 4, 'X')
+    n = 26
+    pts = []
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        r = .3 * (1 + .2 * math.cos(2 * a + .3)) * (1.12 if math.sin(a) < 0 else .92)
+        pts.append((r * math.cos(a), .52 + r * 1.1 * math.sin(a)))
+    k.extrude(pts, .1, (0, 0, 0), body, 'XZ', .025, 2)
+    k.extrude([(.02, .3), (.2, .34), (.16, .6), (.04, .72)], .02, (0, -.056, 0), 'print_white', 'XZ', 0)
+    k.box((.08, .05, .95), (0, -.045, 1.14), 'wood', .01, 1)
+    k.extrude([(-.06, 1.6), (.05, 1.6), (.12, 1.86), (-.03, 1.92)], .05, (0, -.04, 0), 'black', 'XZ', .008, 1)
+    for z in (.42, .56):
+        k.box((.17, .03, .05), (0, -.062, z), 'black', 0)
+    k.box((.16, .04, .05), (0, -.064, .34), 'chrome', 0)
+
+
+def mic_stand(k, x, y, face=0, boom=True):
+    at(k, (x, y, GROUND), (0, 0, face))
+    k.cyl(.24, .05, (0, 0, .03), 'black', n=18, bevel=.015, seg=1)
+    rod(k, .022, 1.5, (0, 0, .78), 'chrome', n=8)
+    if boom:
+        rod(k, .018, .8, (0, -.22, 1.62), 'black', n=6, rot=(66, 0, 0))
+        at(k, (x, y, GROUND), (0, 0, face))
+        blob(k, .08, (0, -.62, 1.8), 'satin', 1, 12, 7)
+        rod(k, .04, .2, (0, -.52, 1.75), 'black', n=10, r2=.055, rot=(66, 0, 0))
+    else:
+        blob(k, .085, (0, 0, 1.64), 'satin', 1, 12, 7)
+
+
+def wedge(k, x, y, face=0):
+    """A stage monitor, talking to the band."""
+    at(k, (x, y, GROUND), (0, 0, face))
+    k.extrude([(-.4, 0), (.34, 0), (.34, .2), (-.12, .56), (-.4, .5)], .95, (0, 0, 0), 'black', 'YZ', .02, 1)
+    k.xf = k.xf @ Matrix.Translation((0, .115, .385)) @ lib.euler((-52, 0, 0))
+    k.box((.84, .02, .5), (0, .0, 0), 'graphite', 0)
+
+
+def flight_case(k, x, y, face=0, s=1.0, m='graphite', name='FRAGILE-ISH'):
+    at(k, (x, y, GROUND), (0, 0, face), s)
+    k.box((1.3, .8, .76), (0, 0, .54), m, .02, 1)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            k.box((.06, .06, .8), (sx * .64, sy * .39, .54), 'chrome', .01, 1)
+            rod(k, .08, .06, (sx * .5, sy * .28, .08), 'black', 'X', 10)
+        for z in (.16, .92):
+            k.box((.06, .84, .06), (sx * .64, 0, z), 'chrome', .01, 1)
+    for z in (.16, .7, .92):
+        k.box((1.34, .03, .05), (0, -.395, z), 'chrome', .005, 1)
+    k.text(name, .15, (0, -.404, .44), 'ink', f='wide', spacing=.86, depth=.003)
+
+
+def truss(k, x0, x1, y, z, r=.17):
+    for dy, dz in ((-r, -r), (r, -r), (-r, r), (r, r)):
+        rod(k, .032, x1 - x0, ((x0 + x1) / 2, y + dy, z + dz), 'satin', 'X', 6)
+    n = int((x1 - x0) / .5)
+    for i in range(n):
+        x = x0 + (i + .5) * (x1 - x0) / n
+        tilt = 45 if i % 2 else -45
+        for dy in (-r, r):
+            rod(k, .018, .48, (x, y + dy, z), 'satin', n=5, rot=(0, tilt, 0))
+
+
+def par_can(k, x, y, z, m, aim=30, side=0):
+    """A lamp on the truss with a coloured gel in front, pointing at the stage."""
+    at(k, (x, y, z), (aim, 0, side))
+    k.lathe([(0, .3), (.13, .28), (.17, .1), (.18, -.22), (.15, -.22), (.14, -.05), (0, -.03)], (0, 0, 0), 'black', 'Z', 14)
+    rod(k, .145, .02, (0, 0, -.17), m, n=16)
+    for s in (-1, 1):
+        k.box((.02, .05, .36), (s * .19, 0, .12), 'satin', 0)
+
+
+@scene('concert')
+def concert(kit):
+    rng = random.Random(8)
+    k = kit('Table')
+    ground(k, 'stage_floor')
+    sky(k, 'sky_gig')
+    # boards of the stage, running left to right, up to the edge where the crowd begins
+    for i in range(10):
+        k.box((22.4, .98, .04), (0, -4.6 + i * 1.02, GROUND + .01), 'stage_board', 0)
+    for i in range(9):
+        k.box((4.4, .07, .02), (-9.4 + (i % 3) * 9.4, -8.2 + i * .4, GROUND + .012), 'gel_tape' if i % 2 else 'offwhite', 0, 1, (0, 0, 8 * (i % 3 - 1)))
+
+    k = kit('Sweep')
+    surface(k)
+    mid, deep = (SWEEP_BACK + SWEEP_FRONT) / 2, SWEEP_BACK - SWEEP_FRONT
+    k.box((SWEEP_W + .5, .25, .12), (0, SWEEP_BACK + .125, -.045), 'satin', .02, 1)
+    k.box((SWEEP_W + .5, .25, .09), (0, SWEEP_FRONT - .125, -.05), 'satin', .02, 1)
+    for s in (-1, 1):
+        k.box((.25, deep, .12), (s * (EDGE + .125), mid, -.045), 'satin', .02, 1)
+    # footlights, set into the edging
+    for i in range(12):
+        k.box((.5, .1, .03), (-7.7 + i * 1.4, SWEEP_BACK + .13, .02), ('gel_pink', 'gel_blue', 'gel_amber')[i % 3], 0)
+    for s in (-1, 1):
+        for i in range(6):
+            k.box((.1, .5, .03), (s * (EDGE + .13), -3.6 + i * 1.6, .02), ('gel_blue', 'gel_pink')[i % 2], 0)
+
+    k = kit('Lights')
+    home(k)
+    truss(k, -12, 12, 9.6, 5.2)
+    for s in (-1, 1):
+        for dy in (-.17, .17):
+            for dx in (-.17, .17):
+                rod(k, .035, 5.4, (s * 11.6 + dx, 9.6 + dy, 2.6), 'satin', n=6)
+        for i in range(11):
+            for dy in (-.17, .17):
+                rod(k, .018, .48, (s * 11.6, 9.6 + dy, .3 + i * .48), 'satin', n=5, rot=(0, 45 if i % 2 else -45, 0))
+    for i in range(12):
+        par_can(k, -10 + i * 1.82, 9.45, 4.72, ('gel_pink', 'gel_blue', 'gel_amber', 'signal_green')[i % 4], -26 - 8 * (i % 2), 4 * (i - 5.5))
+    # the name of the band in bulbs, over the crowd
+    at(k, (0, 12.6, 3.3), s=.86)
+    k.box((7.6, .2, 1.7), (0, .1, 0), 'black', .04, 1)
+    k.text('THE F-STOPS', 1.02, (0, -.03, .02), 'gel_pink', f='wide', spacing=.86, depth=.03)
+    for i in range(32):
+        t = i / 32
+        p = t * 2 * (7.4 + 1.5)
+        x, z = (-3.7 + p, .75) if p < 7.4 else (3.7, .75 - (p - 7.4)) if p < 8.9 else (3.7 - (p - 8.9), -.75) if p < 16.3 else (-3.7, -.75 + (p - 16.3))
+        blob(k, .062, (x, -.04, z), 'lamp_glow', 1, 8, 5)
+    # lamps far away, one for every phone held up
+    for i in range(120):
+        x, z = rng.uniform(-20, 20), rng.uniform(1.5, 3.1)
+        at(k, (x, 13.4 - abs(x) ** 2 * .011, z))
+        k.box((.05, .02, .07), (0, 0, 0), 'star', 0)
+
+    k = kit('Props')
+    # a barrier, then row after row of people. The front row is left to those who jump (move_crowd).
+    home(k)
+    for i in range(12):
+        x = -11.55 + i * 2.1
+        k.box((2.04, .06, .06), (x, 7.0, .92), 'satin', .01, 1)
+        k.box((2.04, .06, .06), (x, 7.0, .1), 'satin', .01, 1)
+        for j in range(9):
+            rod(k, .018, .84, (x - .9 + j * .225, 7.0, .5), 'satin', n=5)
+        for s in (-1, 1):
+            k.box((.05, .7, .06), (x + s * .85, 6.95, GROUND + .03), 'satin', 0)
+    for row in range(3):
+        n = 19 - row
+        for i in range(n):
+            x = (i - (n - 1) / 2) * 1.12 + rng.uniform(-.16, .16)
+            fan(k, x, 9.0 + row * .95 + rng.uniform(-.14, .14), rng, 1.02 + row * .16, GROUND + row * .12, rng.random() < .7)
+    speaker_stack(k, -10.7, 5.0, 12, 4)
+    speaker_stack(k, 10.7, 5.0, -12, 4)
+    speaker_stack(k, -12.5, 5.6, 16, 3)
+    speaker_stack(k, 12.5, 5.6, -16, 3)
+    drum_kit(k, -10.7, 1.4, 38, 1.05)
+    guitar(k, 9.75, 1.9, -30)
+    guitar(k, 10.6, 1.3, -38, 'shop_teal')
+    mic_stand(k, 9.6, -.6, -30)
+    mic_stand(k, -9.55, -1.4, 40, False)
+    wedge(k, -9.6, 3.35, 60)
+    wedge(k, 9.7, 3.35, -60)
+    flight_case(k, 10.35, -2.4, -14)
+    flight_case(k, -10.4, -3.6, 18, 1.0, 'crowd_plum', 'CABLES')
+    # a cable that somebody will trip over
+    home(k)
+    pts = [Vector((-9.2 - .5 * math.sin(t * 5), -3 + t * 5.6, GROUND + .02)) for t in (i / 18 for i in range(19))]
+    for a, b in zip(pts, pts[1:]):
+        d = b - a
+        k.box((.05, d.length * 1.15, .04), (a + b) / 2, 'black', 0, 1, (0, 0, -math.degrees(math.atan2(d.x, d.y))))
+
+
+# --------------------------------------------------------------- safari
+
+def acacia(k, x, y, h=3.4, s=1.0, turn=0):
+    """Flat on top, as if somebody had ironed it."""
+    at(k, (x, y, GROUND), (0, 0, turn), s)
+    rod(k, .2, h * .55, (0, 0, h * .27), 'wood', n=10, r2=.13)
+    for a, lean, ln in ((20, 34, .62), (150, 40, .66), (265, 28, .58)):
+        c = math.radians(a)
+        t = math.radians(lean)
+        d = Vector((math.cos(c) * math.sin(t), math.sin(c) * math.sin(t), math.cos(t)))
+        ln *= h
+        p = Vector((0, 0, h * .52)) + d * ln / 2
+        rod(k, .095, ln, p, 'wood', n=8, r2=.05, rot=(-math.degrees(math.asin(d.y)), math.degrees(math.atan2(d.x, d.z)), 0))
+        q = Vector((0, 0, h * .52)) + d * ln
+        for i, (ox, oy, r) in enumerate(((0, 0, .95), (.5, .2, .66), (-.45, .3, .7), (.05, -.5, .62))):
+            blob(k, r, (q.x + ox, q.y + oy, q.z + .06 * i), 'acacia' if i % 2 else 'acacia_dark', .3, 12, 6)
+
+
+def tuft(k, x, y, s=1.0, m='straw', n=7, rng=None):
+    at(k, (x, y, GROUND), (0, 0, (x * 57 + y * 31) % 360), s)
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        k.extrude([(-.035, 0), (.035, 0), (0, .5 + .16 * (i % 3))], .012, (.06 * math.cos(a), .06 * math.sin(a), 0), m, 'XZ', 0, 1,
+                  (0, 0, math.degrees(a) + 90) if i % 2 else (14, 0, math.degrees(a) + 90))
+
+
+def giraffe(k, x, y, face=0, s=1.0):
+    """Standing still, which is most of what they do."""
+    at(k, (x, y, GROUND), (0, 0, face), s)
+    blob(k, .44, (0, .1, 1.62), 'giraffe', .82, 16, 8)
+    blob(k, .4, (0, .46, 1.5), 'giraffe', .84, 14, 8)
+    for sx in (-1, 1):
+        for y0 in (-.16, .66):
+            rod(k, .075, 1.36, (sx * .2, y0, .7), 'giraffe', n=8, r2=.1)
+            rod(k, .085, .12, (sx * .2, y0, .07), 'wood', n=8)
+    # neck and head
+    a, b = Vector((0, -.12, 1.78)), Vector((0, -.86, 3.5))
+    rod(k, .21, (b - a).length, (a + b) / 2, 'giraffe', n=12, r2=.12, rot=(23.3, 0, 0))
+    k.box((.05, .1, 1.7), (0, -.4, 2.76), 'wood', .01, 1, (23.3, 0, 0))
+    k.box((.2, .5, .2), (0, -1.06, 3.56), 'giraffe', .07, 2, (16, 0, 0))
+    k.box((.17, .16, .15), (0, -1.28, 3.5), 'offwhite', .05, 2, (16, 0, 0))
+    for sx in (-1, 1):
+        rod(k, .025, .2, (sx * .06, -.86, 3.74), 'giraffe', n=6)
+        blob(k, .045, (sx * .06, -.86, 3.86), 'wood', 1, 8, 5)
+        k.box((.2, .05, .1), (sx * .19, -.86, 3.62), 'giraffe', .02, 1, (0, sx * 16, 0))
+        blob(k, .034, (sx * .1, -1.06, 3.63), 'black', 1, 8, 5)
+    # patches
+    rng = random.Random(3)
+    for i in range(16):
+        t = i / 15
+        p = a.lerp(b, t)
+        side = 1 if i % 2 else -1
+        r = .21 - .09 * t
+        k.box((.03, .16, .17), (side * r * .93, p.y + .02, p.z), 'giraffe_spot', .01, 1, (23 + rng.uniform(-14, 14), 0, 0))
+    for sx in (-1, 1):
+        for y0, z0 in ((-.12, 1.72), (.14, 1.52), (.16, 1.82), (.44, 1.66), (.46, 1.38), (.7, 1.56)):
+            d = math.sqrt(max(.02, 1 - ((y0 - .18) / .62) ** 2 - ((z0 - 1.6) / .5) ** 2))
+            k.box((.03, .18, .17), (sx * .43 * d, y0, z0), 'giraffe_spot', .01, 1, (rng.uniform(-24, 24), 0, 0))
+    rod(k, .022, .7, (0, .86, 1.2), 'giraffe', n=6, rot=(10, 0, 0))
+    blob(k, .06, (0, .92, .84), 'wood', 1.4, 8, 5)
+
+
+def zebra(k, x, y, face=0, s=1.0, grazing=False):
+    at(k, (x, y, GROUND), (0, 0, face), s)
+    bands = [(-.46 + i * .115) for i in range(9)]
+    for i, y0 in enumerate(bands):
+        t = (y0 + .0) / .52
+        r = .3 * math.sqrt(max(.12, 1 - t * t * .8))
+        k.cyl(r, .118, (0, y0, .86), 'white' if i % 2 else 'black', '-Y', .01, 16, seg=1)
+    for sx in (-1, 1):
+        for y0 in (-.34, .34):
+            for j in range(4):
+                rod(k, .06, .16, (sx * .15, y0, .12 + j * .155), 'white' if j % 2 else 'black', n=8)
+    a = Vector((0, -.42, 1.0))
+    b = Vector((0, -.86, .5)) if grazing else Vector((0, -.8, 1.46))
+    d = b - a
+    tilt = math.degrees(math.atan2(-d.y, d.z))
+    for j in range(5):
+        p = a.lerp(b, (j + .5) / 5)
+        rod(k, .15 - .012 * j, d.length / 5 * 1.06, p, 'black' if j % 2 else 'white', n=12, rot=(tilt, 0, 0))
+    dip = -36 if grazing else 0
+    k.box((.19, .36, .2), (b.x, b.y - .12, b.z + (.0 if grazing else .02)), 'white', .06, 2, (20 - dip * -1.2, 0, 0))
+    k.box((.16, .1, .14), (b.x, b.y - (.18 if grazing else .3), b.z - (.17 if grazing else .05)), 'black', .04, 2, (20 - dip * -1.2, 0, 0))
+    for sx in (-1, 1):
+        k.box((.05, .04, .14), (sx * .08, b.y + .02, b.z + .16), 'white', .015, 1)
+        blob(k, .026, (sx * .1, b.y - .12, b.z + .06), 'black', 1, 6, 4)
+    p = a.lerp(b, .5)
+    k.box((.04, .1, d.length), (0, p.y + .13, p.z + .08), 'black', .01, 1, (tilt, 0, 0))
+    rod(k, .02, .5, (0, .54, .72), 'black', n=6)
+
+
+def termite(k, x, y, s=1.0):
+    at(k, (x, y, GROUND), (0, 0, 40 * x), s)
+    for dx, dy, r, h in ((0, 0, .5, 1.7), (.42, .1, .36, 1.05), (-.36, .16, .34, 1.2), (.05, -.36, .34, .72)):
+        k.lathe([(0, 0), (r, 0), (r * .8, h * .3), (r * .62, h * .55), (r * .3, h * .85), (0, h)], (dx, dy, 0), 'termite', 'Z', 9, (0, dx * 9, 0))
+
+
+def jeep(k, loc, face=0, s=1.0):
+    at(k, loc, (0, 0, face), s)
+    k.extrude([(-1.2, .3), (1.2, .3), (1.24, .56), (1.16, .74), (.5, .8), (.42, .84), (-1.2, .84)], 1.1, (0, 0, 0), 'khaki', 'XZ', .05, 2)
+    k.box((.1, 1.02, .5), (.42, 0, 1.06), 'khaki_dark', .02, 1, (0, -16, 0))
+    k.box((.03, .9, .38), (.435, 0, 1.08), 'window', 0, 1, (0, -16, 0))
+    for sx in (-1.1, -.3, .34):
+        for sy in (-1, 1):
+            rod(k, .03, .9, (sx, sy * .5, 1.2), 'khaki_dark', n=6)
+    k.box((1.7, 1.18, .07), (-.36, 0, 1.68), 'khaki', .02, 1)
+    # a rack with everything that did not fit inside
+    k.box((.7, .5, .24), (-.72, .1, 1.84), 'wood', .03, 1)
+    k.box((.5, .4, .2), (-.08, -.2, 1.82), 'red', .04, 1)
+    k.cyl(.11, .9, (-.3, .42, 1.82), 'cloth_soft', 'X', .03, 12, seg=1)
+    for x in (-.86, -.3):
+        k.box((.44, .5, .12), (x, 0, .92), 'wood', .03, 1)
+        k.box((.1, .5, .36), (x - .2, 0, 1.08), 'wood', .03, 1)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            k.cyl(.3, .2, (sx * .78, sy * .54, .24), 'rubber', '-Y', .03, 16, seg=1)
+            rod(k, .14, .22, (sx * .78, sy * .545, .24), 'khaki_dark', '-Y', 12)
+    k.cyl(.29, .16, (-1.32, 0, .72), 'rubber', 'X', .03, 16, seg=1)
+    for sy in (-1, 1):
+        rod(k, .11, .05, (1.23, sy * .36, .6), 'lamp_glow', 'X', 12)
+    k.box((.05, .4, .2), (1.23, 0, .58), 'khaki_dark', 0)
+    k.box((.1, 1.2, .1), (1.3, 0, .34), 'satin', .02, 1)
+    k.box((.9, .02, .2), (-.42, -.566, .6), 'offwhite', 0)
+    k.text('SNAP-ARI', .15, (-.42, -.58, .598), 'black', f='wide', spacing=.86, depth=.003)
+    # zebra stripes, painted by hand
+    for i in range(5):
+        for sy in (-1, 1):
+            k.box((.07, .02, .36 - .03 * (i % 2)), (.38 + i * .16, sy * .556, .56), 'offwhite', 0, 1, (0, 14, 0))
+
+
+def safari_tent(k, x, y, face=0, s=1.0):
+    at(k, (x, y, GROUND), (0, 0, face), s)
+    w, h, d = 2.3, 1.75, 2.0
+    for sx in (-1, 1):
+        k.extrude([(0, h), (sx * w / 2, .1), (sx * w / 2 + sx * .06, .1), (0, h + .08)][::sx], d, (0, 0, 0), 'canvas', 'XZ', 0)
+        k.extrude([(0, h - .08), (sx * .62, .12), (sx * .98, .12)][::sx], .03, (0, -d / 2 + .02, 0), 'canvas_dark', 'XZ', 0)
+        for sy in (-1, 1):
+            rod(k, .015, .9, (sx * (w / 2 + .24), sy * .8, .3), 'offwhite', n=5, rot=(0, sx * -52, 0))
+    k.extrude([(-w / 2, .1), (w / 2, .1), (0, h)], .03, (0, d / 2 - .02, 0), 'canvas_dark', 'XZ', 0)
+    rod(k, .04, h + .2, (0, -d / 2, h / 2), 'wood', n=8)
+    k.box((1.2, 1.5, .1), (0, 0, .1), 'red', .03, 1)
+    k.box((1.2, .4, .16), (0, .6, .16), 'offwhite', .06, 1)
+    k.xf = k.xf @ Matrix.Translation((.26, -d / 2 - .1, 1.3))
+    k.box((.13, .13, .2), (0, 0, 0), 'lamp_glow', .03, 1)
+    k.box((.17, .17, .04), (0, 0, .12), 'graphite', .01, 1)
+
+
+def campfire(k, x, y):
+    at(k, (x, y, GROUND))
+    for i in range(9):
+        a = 2 * math.pi * i / 9
+        blob(k, .1, (.36 * math.cos(a), .36 * math.sin(a), .05), 'regolith' if i % 2 else 'pavement', .8, 8, 5)
+    for i in range(4):
+        rod(k, .05, .56, (0, 0, .14), 'wood', n=7, rot=(68, 0, i * 45))
+    for r, h, m in ((.2, .52, 'flame'), (.12, .36, 'flame_hot')):
+        k.lathe([(0, 0), (r, .06), (r * .8, h * .4), (0, h)], (0, -.02 if m == 'flame' else -.07, .1), m, 'Z', 9)
+
+
+def signpost(k, x, y, face=0):
+    at(k, (x, y, GROUND), (0, 0, face))
+    rod(k, .06, 1.7, (0, 0, .85), 'wood', n=8)
+    for z, t, s, m in ((1.5, 'LIONS', 1, 'offwhite'), (1.14, 'ALSO LIONS', -1, 'offwhite'), (.78, 'GIFT SHOP', 1, 'yellow')):
+        w = 1.24
+        k.extrude([(-w / 2, -.14), (w / 2, -.14), (w / 2 + .18, 0), (w / 2, .14), (-w / 2, .14)] if s > 0 else [(w / 2, .14), (-w / 2, .14), (-w / 2 - .18, 0), (-w / 2, -.14), (w / 2, -.14)],
+                  .05, (s * .2, -.08, z), m, 'XZ', .008, 1, (0, s * 3, 0))
+        k.text(t, .16, (s * .2, -.112, z), 'black', f='wide', spacing=.84, depth=.003)
+
+
+@scene('safari')
+def safari(kit):
+    rng = random.Random(21)
+    k = kit('Table')
+    ground(k, 'savanna')
+    sky(k, 'sky_safari')
+    for x, y, rx in ((-6, 7.4, 3.2), (5, 8.9, 3.8), (11.4, 1.2, 2.2), (-11.6, -1.4, 2.1), (0, 10.4, 5)):
+        at(k, (x, y, GROUND))
+        blob(k, rx, (0, 0, -.02), 'savanna_light', .012, 22, 6)
+    # hills a long way off, then the waterhole
+    for x, w, h, m in ((-15, 11, 2.0, 'hill_dry'), (-5.4, 12, 1.25, 'hill_dry'), (5.4, 11, 1.7, 'hill_dry'), (15.6, 12, 2.3, 'hill_dry')):
+        home(k)
+        n = 12
+        top = [(x - w / 2 + w * i / n, h * math.sin(math.pi * i / n) ** .8 * (1 + .1 * math.sin(i * 2.4))) for i in range(n + 1)]
+        k.extrude(top, 1.0, (0, 13.0 - abs(x) * .09, GROUND), m, 'XZ', 0)
+    at(k, (2.6, 9.7, GROUND), s=1.0)
+    n = 36
+    edge = [((2.5 + .22 * math.sin(3 * a) + .12 * math.sin(5 * a + 1)) * math.cos(a), (1.02 + .1 * math.sin(4 * a)) * math.sin(a)) for a in (2 * math.pi * i / n for i in range(n))]
+    k.extrude([(px * 1.1, py * 1.16) for px, py in edge], .05, (0, 0, .015), 'termite', 'XY', 0)
+    k.extrude(edge, .05, (0, 0, .035), 'sea', 'XY', 0)
+    k.extrude([(px * .6, py * .55) for px, py in edge], .05, (.2, .06, .04), 'sea_deep', 'XY', 0)
+
+    k = kit('Sweep')
+    surface(k)
+    # a groundsheet with a canvas hem and rope through its eyelets
+    mid, deep = (SWEEP_BACK + SWEEP_FRONT) / 2, SWEEP_BACK - SWEEP_FRONT
+    k.box((SWEEP_W + .5, .25, .07), (0, SWEEP_BACK + .125, -.03), 'canvas_dark', .015, 1)
+    k.box((SWEEP_W + .5, .25, .06), (0, SWEEP_FRONT - .125, -.04), 'canvas_dark', .015, 1)
+    for i in range(18):
+        rod(k, .06, .014, (-8.3 + i * .976, SWEEP_BACK + .125, .01), 'gold', n=10)
+    for s in (-1, 1):
+        k.box((.25, deep, .07), (s * (EDGE + .125), mid, -.03), 'canvas_dark', .015, 1)
+        for i in range(10):
+            rod(k, .06, .014, (s * (EDGE + .125), SWEEP_FRONT + .5 + i * 1.05, .01), 'gold', n=10)
+        for y in (SWEEP_FRONT + .1, mid, SWEEP_BACK - .1):
+            rod(k, .045, .34, (s * (EDGE + .62), y, -.0), 'wood_light', n=7, rot=(0, s * 24, 0))
+            rod(k, .015, .5, (s * (EDGE + .38), y, .03), 'offwhite', 'X', 5)
+
+    k = kit('Lights')
+    at(k, (-5.4, 13.35, 2.7))
+    rod(k, 1.05, .06, (0, 0, 0), 'sun_low', '-Y', 40)
+    for x, z, w in ((-8.6, 4.0, 2.4), (-2.6, 3.3, 1.9), (2.4, 4.4, 2.8), (8.6, 3.5, 2.2), (-13, 5.2, 3), (13.6, 5.4, 3), (0, 6.4, 3.6)):
+        at(k, (x, 13.05, z))
+        k.box((w, .06, .09), (0, 0, 0), 'cloud_warm', .04, 2)
+        k.box((w * .55, .06, .08), (w * .2, .03, .14), 'cloud_warm', .035, 2)
+    # a herd so far away that it casts no shadow anybody could see
+    for i in range(7):
+        x = -3.6 + i * .82 + .2 * (i % 3)
+        at(k, (x, 12.1, .42), (0, 0, 90), .34)
+        k.box((.34, .9, .46), (0, 0, .5), 'graphite', .12, 2)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                k.box((.08, .08, .4), (sx * .1, sy * .32, .2), 'graphite', 0)
+        k.box((.2, .3, .24), (0, -.55, .56), 'graphite', .06, 1)
+
+    k = kit('Props')
+    acacia(k, -9.4, 7.4, 3.7, 1.0, 12)
+    acacia(k, 8.4, 11.4, 3.2, .9, 80)
+    acacia(k, 12.6, 6.4, 3.6, 1.0, 140)
+    acacia(k, -13.6, 3.4, 3.3, .95, 60)
+    giraffe(k, -5.9, 8.4, 64, 1.0)
+    giraffe(k, -7.4, 10.2, 40, .74)
+    zebra(k, 5.7, 8.7, -64, .92, True)
+    zebra(k, -.4, 9.1, 100, .92)
+    jeep(k, (9.0, 7.6, GROUND), 196, 1.12)
+    safari_tent(k, 11.0, 3.6, -44, 1.0)
+    campfire(k, 9.75, 1.55)
+    signpost(k, -9.7, 2.5, 14)
+    termite(k, -10.3, .2)
+    termite(k, 3.6, 11.4, .7)
+    # what a photographer takes along
+    at(k, (10.3, -1.4, GROUND), (0, 0, -24))
+    k.box((1.1, .7, .5), (0, 0, .28), 'wood', .05, 2)
+    for sx in (-.36, .36):
+        k.box((.08, .74, .54), (sx, 0, .28), 'leather_plain', .02, 1)
+    k.box((.5, .36, .28), (-.1, 0, .68), 'black', .05, 2)
+    k.cyl(.17, .5, (-.1, -.4, .68), 'canvas', '-Y', .02, 18, seg=1)
+    k.cyl(.19, .1, (-.1, -.66, .68), 'black', '-Y', .02, 18, seg=1)
+    k.cyl(.15, .02, (-.1, -.715, .68), 'glass_blue', '-Y', .003, 18, seg=1)
+    at(k, (9.75, -3.3, GROUND), (0, 0, 30))
+    k.lathe([(0, .0), (.42, .02), (.44, .05), (.2, .1), (.19, .25), (.12, .29), (0, .28)], (0, 0, 0), 'canvas', 'Z', 20)
+    k.torus(.2, .022, (0, 0, .11), 'leather_plain', 'Z', 20, 5)
+    for x, y, r in ((-9.8, -2.6, .42), (-10.6, -2.0, .6), (-9.5, -3.7, .22), (10.9, -3.0, .5), (7.4, 9.7, .4), (-2.7, 10.7, .5)):
+        rock(k, x, y, r, rng, 'termite')
+    for i in range(70):
+        s = rng.choice((-1, 1))
+        if i < 34:
+            x, y = s * rng.uniform(9.3, 12.8), rng.uniform(-4.8, 6.0)
+        else:
+            x, y = rng.uniform(-12, 12), rng.uniform(6.5, 11.6)
+            if ((x - 2.6) / 3) ** 2 + ((y - 9.7) / 1.5) ** 2 < 1:
+                continue
+        tuft(k, x, y, rng.uniform(.5, 1.05), rng.choice(('straw', 'straw', 'acacia')))
+
+
 @scene('studio')
 def studio(kit):
     """Already built by build_arena.py: only its picture is taken here."""

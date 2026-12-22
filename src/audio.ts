@@ -184,6 +184,14 @@ const play = (make: (t: number) => void) => {
   if (c) make(c.currentTime);
 };
 
+export interface Soundtrack {
+  c: AudioContext;
+  music: GainNode;
+  noises: GainNode;
+  /** Fade out everything that is still to come. */
+  stop(seconds?: number): void;
+}
+
 export const sound = {
   get muted() {
     return muted;
@@ -218,6 +226,25 @@ export const sound = {
   /** Anything made of tones and clicks, given the time to start at. */
   score(make: (t: number) => void) {
     if (!ctx || ctx.state === 'running') play(make);
+  },
+  /** The two inputs a film needs, for its music and its noises, each as loud as the player likes them. Null while there can't be any sound. */
+  reel(): Soundtrack | null {
+    const c = ready();
+    if (!c) return null;
+    const [music, noises] = [musicOut, effects].map((to) => {
+      const g = c.createGain();
+      g.connect(to);
+      return g;
+    });
+    return {
+      c, music, noises,
+      stop(seconds = 0.35) {
+        for (const g of [music, noises]) {
+          g.gain.setTargetAtTime(0, c.currentTime, seconds / 4);
+          setTimeout(() => g.disconnect(), seconds * 1000 + 200);
+        }
+      },
+    };
   },
   /** Bring in the sound of a place, slowly. Returns how to fade it out again, or null if there is no sound yet. */
   surround(make: (to: AudioNode) => () => void): (() => void) | null {
@@ -324,6 +351,10 @@ export const sound = {
   },
   heartbeat() {
     play((t) => { tone(t, 72, 44, 0.16, 0.75); tone(t + 0.2, 64, 40, 0.2, 0.55); });
+  },
+  /** The bass drops. */
+  drop() {
+    play((t) => { tone(t, 150, 34, 0.7, 0.85, 'sine'); tone(t, 74, 36, 0.5, 0.25, 'sawtooth'); click(t, 1400, 0.05, 0.3); });
   },
   overtime() {
     play((t) => { for (let i = 0; i < 3; i++) tone(t + i * 0.2, 880, 880, 0.1, 0.13, 'square'); tone(t + 0.6, 110, 55, 0.6, 0.4, 'sawtooth'); });

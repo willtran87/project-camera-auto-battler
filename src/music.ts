@@ -103,6 +103,7 @@ sound.onStart((c, out) => {
   warm.type = 'lowpass';
   warm.frequency.value = 1900;
   duck = c.createGain();
+  if (hushed) duck.gain.value = 0;
   duck.connect(out);
   warm.connect(duck);
   const make = (to: AudioNode) => {
@@ -138,9 +139,10 @@ sound.onStart((c, out) => {
   }, 90);
 });
 
+let hushed = false;
 /** Turn the music down to a share of itself, and bring it back after a while. */
 function dip(to: number, seconds: number) {
-  if (!ctx) return;
+  if (!ctx || hushed) return;
   const g = duck.gain;
   const now = ctx.currentTime;
   g.cancelScheduledValues(now);
@@ -177,6 +179,17 @@ export const music = {
 
   /** Step back while something else has the stage. */
   dip,
+
+  /** Not a note for as long as a film has music of its own. After that, from the top. */
+  hush(on: boolean) {
+    hushed = on;
+    if (!ctx) return;
+    duck.gain.cancelScheduledValues(ctx.currentTime);
+    duck.gain.setTargetAtTime(on ? 0 : 1, ctx.currentTime, on ? 0.05 : 0.3);
+    if (on) return;
+    step = 0;
+    before = 0;
+  },
 
   /** A few notes to finish on, in the key of the tune. They count as an effect, so they are there without the music too. */
   end(what: Ending) {

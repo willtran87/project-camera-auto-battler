@@ -44,6 +44,29 @@ const PLACES: Record<SetId, Around> = {
       [13, 30, (t, to) => tone(t, any(180, 260), any(90, 130), 2.6, 0.03, 'sine', to, 1)],
     ],
   },
+  concert: {
+    // A few thousand people talking at once, and the hum of the amplifiers.
+    steady: (to) => bed(to, [{ low: 1100, high: 320, gain: 0.2, sway: 0.11, deep: 0.35 }, { low: 520, high: 180, gain: 0.16, sway: 0.07 }, { low: 70, gain: 0.3 }]),
+    now: [
+      // Somebody whistles with two fingers.
+      [6, 15, (t, to) => { const f = any(1700, 2300); tone(t, f, f * 1.35, 0.16, 0.014, 'sine', to, 0.03); tone(t + 0.18, f * 1.35, f * 0.85, 0.34, 0.016, 'sine', to, 0.02); }],
+      // The front row gets excited about nothing in particular.
+      [10, 24, (t, to) => { for (let i = 0; i < 7; i++) { const f = any(420, 760); tone(t + any(0, 0.3), f, f * any(1.1, 1.35), any(0.6, 1.2), 0.006, 'sawtooth', to, 0.2); } }],
+      // One two. One two.
+      [28, 60, (t, to) => { for (const d of [0, 0.42]) { click(t + d, 260, 0.09, 0.12, to, 2); click(t + d + 0.02, 900, 0.05, 0.03, to, 3); } }],
+    ],
+  },
+  safari: {
+    // Dry grass in the wind, and more insects than anyone would like.
+    steady: (to) => bed(to, [{ low: 900, high: 240, gain: 0.08, sway: 0.08, deep: 0.7 }, { low: 6400, high: 4700, gain: 0.03, sway: 0.9, deep: 0.8 }, { low: 5000, high: 4200, gain: 0.018, sway: 0.31, deep: 0.9, late: 1 }]),
+    now: [
+      [5, 13, (t, to) => { const f = any(1300, 1900); for (let i = 0; i < 5; i++) tone(t + i * 0.17, f, f * 0.8, 0.09, 0.011, 'triangle', to, 0.02); }],
+      // An elephant, a long way off.
+      [22, 50, (t, to) => { for (const k of [1, 1.51]) { tone(t, 210 * k, 540 * k, 0.3, 0.013, 'sawtooth', to, 0.08); tone(t + 0.28, 540 * k, 330 * k, 0.75, 0.011, 'sawtooth', to, 0.04); } }],
+      // Something that has eaten, one hopes.
+      [30, 70, (t, to) => { for (let i = 0; i < 3; i++) tone(t + i * 0.7, 92, 58, 0.55, 0.05, 'sawtooth', to, 0.12); }],
+    ],
+  },
 };
 
 let at: SetId | null = null;

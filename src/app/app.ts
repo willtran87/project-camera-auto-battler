@@ -20,20 +20,35 @@ import { Hud } from '../ui/hud';
 import { Overlay } from '../ui/overlay';
 import * as sheets from '../ui/sheets';
 import type { AlbumTab, Asking } from '../ui/sheets';
+import { creditsPage } from '../ui/credits';
+import { specialPage } from '../ui/special';
+import { twistOfWeek } from '../data/twists';
 import { Arena } from './arena';
+import { Binding } from './binding';
+import { DailyBoard } from './board';
 import { buzz, canBuzz, setBuzz } from './buzz';
 import { Catalogue } from './catalogue';
+import { Chatter } from './chatter';
+import { Company } from './company';
 import { Cursor } from './cursor';
 import { dailySeed, today } from './daily';
 import { Pad } from './gamepad';
 import { Hands } from './hands';
+import { HowTo } from './howto';
+import { ACTIONS, useKeys } from './keys';
+import { Live } from './live';
+import { Packing } from './packing';
+import { Notes } from './notes';
+import { PhotoMode } from './photoMode';
+import { posterOf } from './poster';
+import { Puzzles } from './puzzles';
 import { renew } from './offline';
 import { loadPrints, loadRunPrints, savePrints, saveRunPrints } from './photos';
 import type { Print } from './photos';
-import { loadProfile, looksFrom, nemesisOf, noteRun, saveProfile } from './profile';
+import { earn, loadProfile, looksFrom, nemesisOf, noteRun, saveProfile } from './profile';
 import { loadSettings, saveSettings } from './settings';
 import type { Settings } from './settings';
-import { dailyText, encodeRun } from './share';
+import { dailyText, encodeFight, encodeRun } from './share';
 import { Shop } from './shop';
 import { Steady } from './steady';
 import { closeStore, drop, get, put } from './store';
@@ -41,11 +56,14 @@ import type { Table } from './table';
 import { holdTable, takeTable } from './tabs';
 import { TestShoot } from './testShoot';
 import { TitleGroup } from './titleGroup';
-import { download, makeCopy, readCopy, useCopy } from './transfer';
+import { download, makeCopy, readCopy, savePicture, useCopy } from './transfer';
 import type { Copy } from './transfer';
 import { Winners } from './winners';
+import { learn, translate } from '../ui/words';
 
 const SAVE = 'autofocus.run';
+/** Set for one reload, to go straight back to the run. */
+const RESUME = 'autofocus.resume';
 const PLAY_HERE = { label: 'Play here instead', run: () => void takeTable().then(() => location.reload()) };
 
 /** The game as a whole: loading, screens, runs from start to finish, and the frame loop. The rest is in its four parts. */
@@ -70,6 +88,16 @@ export class App {
   readonly cursor = new Cursor(this);
   readonly catalogue = new Catalogue(this);
   readonly test = new TestShoot(this);
+  readonly company = new Company(this);
+  readonly chatter = new Chatter(this);
+  readonly packing = new Packing(this);
+  readonly photo = new PhotoMode(this);
+  readonly binding = new Binding(this);
+  readonly howto = new HowTo(this);
+  readonly puzzles = new Puzzles(this);
+  readonly live = new Live(this);
+  readonly board = new DailyBoard(this);
+  readonly notes = new Notes();
   readonly views = new Map<number, UnitView>();
   /** Settles when every camera has been loaded. */
   loading: Promise<void> | null = null;
@@ -90,16 +118,23 @@ export class App {
   private copied: Copy | null = null;
 
   async start() {
+    if (this.settings.language !== 'en') {
+      await learn(this.settings.language);
+      translate(document.body);
+    }
     if (!await holdTable(() => this.leaveTable())) return this.hud.notice('Autofocus is already open in another tab. Playing in both would mix up your runs.', PLAY_HERE);
     this.applySettings();
+    this.notes.add(`Opened version ${__VERSION__} on ${new Date().toISOString().slice(0, 10)}`);
+    this.hud.onSheet = (kind) => kind !== 'loading' && this.notes.add(`Page: ${kind}`);
+    addEventListener('error', (e) => this.stumbled(e.error));
+    addEventListener('unhandledrejection', (e) => this.stumbled(e.reason));
     this.hud.setScreen('loading');
-    this.hud.loading(0);
+    this.hud.loading(0, sheets.titlePage(this.settings, null, this.profile, null, null));
     // Let the loading screen appear before starting on the heavy work.
     await pause();
     try {
       this.stage = new Stage(document.getElementById('view') as HTMLCanvasElement);
-      this.stage.shakes = this.settings.shake;
-      this.stage.ease(this.easing);
+      this.applySettings();
       this.stage.onJolt = (n) => buzz(n > 0.6 ? 'boom' : 'bump');
       this.stage.onLost = () => this.lostPicture();
       this.stage.onBack = () => this.hud.notice(null);
@@ -114,28 +149,51 @@ export class App {
     }
     this.overlay = new Overlay(document.getElementById('plates')!, this.stage);
     this.hands.bind();
-    this.hud.root.dataset.fresh = '';
-    this.toTitle();
-    setTimeout(() => delete this.hud.root.dataset.fresh, 1600);
-    this.stage.frame(this.hud.insets(), 'title', true);
-    this.stage.pullFocus();
+    this.pad.onAction = (a) => this.hands.press(ACTIONS.find((x) => x.id === a)!.key);
+    this.arrive();
     let last = performance.now();
     this.stage.renderer.setAnimationLoop((now) => {
       this.keepUp(now - last);
+      this.notes.frame(now - last);
       // The first picture's time can lie before `last`: it is when the browser began on it.
       const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
       last = now;
-      this.frame(dt);
+      try {
+        this.frame(dt);
+        this.wrong = Math.max(0, this.wrong - dt * 0.5);
+      } catch (e) {
+        this.trouble(e);
+      }
     });
     this.loading = this.loadRest();
     this.loading.catch(() => {});
   }
 
+  /** The title for the first time, coming into focus. */
+  private arrive() {
+    this.hud.root.dataset.fresh = '';
+    this.toTitle();
+    this.live.resume();
+    setTimeout(() => delete this.hud.root.dataset.fresh, 1600);
+    this.stage.frame(this.hud.insets(), 'title', true);
+    this.stage.pullFocus();
+  }
+
+  /** Stop waiting for a quiet moment to load the rest. */
+  private hurry: () => void = () => {};
+
   /** What the title screen can do without. */
   async loadRest() {
-    await this.stage.prepareEffects();
-    await this.assets.rest(this.title.cast);
+    // The camera pulls focus on the title, and nothing should make that stutter. Whoever is in a hurry to play doesn't get to see it anyway.
+    const quiet = new Promise<void>((r) => {
+      this.hurry = r;
+      setTimeout(r, 1900);
+    });
+    await Promise.all([this.assets.rest(this.title.cast, quiet), quiet.then(() => this.stage.prepareEffects())]);
     this.ready = true;
+    this.backToRun();
+    // The rest of the scenery, which everything manages without.
+    void this.assets.last().then(() => this.stage.dressed()).catch((e) => console.warn(e));
     // Prints work without portraits, so nobody waits for these.
     void this.assets.loadPortraits((t) => this.stage.renderer.initTexture(t)).catch((e) => console.warn(e));
   }
@@ -174,7 +232,76 @@ export class App {
   /** A newer version has been downloaded. It never interrupts a battle. */
   newVersion() {
     if (this.hud.screen === 'battle') return void setTimeout(() => this.newVersion(), 15_000);
-    this.hud.toast('A new version is ready.', 'plain', { label: 'Switch to it', act: 'update' });
+    this.hud.toast('A new version is ready.', 'plain', { label: 'Switch to it', act: 'update', seconds: 20 });
+  }
+
+  private wrong = 0;
+  /** Something broke that shouldn't have. One bad frame is let go; when it keeps happening, stop and offer the way back. */
+  trouble(e: unknown) {
+    console.error(e);
+    this.notes.fault(e);
+    if (++this.wrong < 4 && this.stage) return;
+    if (this.hud.stopped) return;
+    this.stage?.renderer.setAnimationLoop(null);
+    const run = this.saved();
+    this.hud.notice(run ? `Something went wrong and the game had to stop. Your run is safe, as it was at the start of round ${run.round}.` : 'Something went wrong and the game had to stop.', {
+      label: run ? 'Go back to it' : 'Start the game again',
+      run: () => this.startOver(),
+    });
+  }
+
+  /** Load the game again and go straight on with the run. */
+  private startOver() {
+    try { sessionStorage.setItem(RESUME, '1'); } catch { /* Then it starts at the title. */ }
+    renew();
+  }
+
+  /** Something broke outside the picture, such as behind a button. The game may well be fine, but it could also be waiting for something that never comes. */
+  private stumbled(e: unknown) {
+    // Browser extensions have faults of their own.
+    if (this.hud.stopped || !(e instanceof Error) || e.stack?.includes('-extension://')) return;
+    this.notes.fault(e);
+    const run = this.game && !this.game.live ? this.saved() : null;
+    this.hud.toast('Something went wrong. If the game seems stuck, start it again.', 'bad', { label: run ? `Back to the start of round ${run.round}` : 'Start again', act: 'start-over' });
+  }
+
+  /** Whether this is a reload to get back to a run. */
+  get returning() {
+    try {
+      return sessionStorage.getItem(RESUME) !== null;
+    } catch {
+      return false;
+    }
+  }
+
+  /** After starting over because of a fault: straight on with the run. */
+  private backToRun() {
+    try {
+      if (!sessionStorage.getItem(RESUME)) return;
+      sessionStorage.removeItem(RESUME);
+    } catch {
+      return;
+    }
+    const run = this.saved();
+    if (run && !this.game) void this.startRun(run);
+  }
+
+  /** What somebody trying the game out did, as a file for whoever is making it. */
+  private saveNotes() {
+    const gl = this.stage.renderer.getContext();
+    const named = gl.getExtension('WEBGL_debug_renderer_info');
+    const text = this.notes.file({
+      browser: navigator.userAgent, screen: `${innerWidth} by ${innerHeight}, ${devicePixelRatio} dots to a pixel`,
+      card: String(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER)),
+    }, this.settings, __VERSION__);
+    download('autofocus-notes.txt', text, 'text/plain');
+  }
+
+  /** A picture of how the run went, to show to somebody. */
+  private async savePoster() {
+    const g = this.game!;
+    const c = await posterOf(g, this.me, this.roll.at(-1) ?? null);
+    if (await savePicture(c, 'autofocus-run.png')) this.hud.toast('Saved.', 'plain');
   }
 
   failed(e: unknown) {
@@ -183,7 +310,8 @@ export class App {
   }
 
   get me(): Player {
-    return this.game!.players[0];
+    const { players } = this.game!;
+    return players.find((p) => p.human) ?? players[0];
   }
 
   applySettings() {
@@ -194,7 +322,14 @@ export class App {
     root.toggleAttribute('data-large', s.text > 1);
     sound.setVolumes(s.effects, s.music, s.around);
     sound.muted = s.muted;
-    if (this.stage) this.stage.shakes = s.shake;
+    if (this.stage) {
+      this.stage.shakes = s.shake;
+      this.stage.roams = s.roams;
+      this.stage.fx.gentle = s.gentle;
+    }
+    root.classList.toggle('gentle', s.gentle);
+    useKeys(s.keys, s.pad);
+    this.pad.use(s.pad);
     setBuzz(s.buzz);
     this.stage?.ease(this.easing);
     saveSettings(s);
@@ -219,7 +354,8 @@ export class App {
   }
 
   save() {
-    if (this.game?.phase === 'shop' && !this.game.spectating) put(SAVE, JSON.stringify(this.game));
+    // A shared table is not a run to come back to: the others go on.
+    if (this.game?.phase === 'shop' && !this.game.spectating && !this.game.live) put(SAVE, JSON.stringify(this.game));
   }
 
   saved(): Game | null {
@@ -244,11 +380,25 @@ export class App {
     if (named.length < list.length) this.hud.award(`And ${list.length - named.length} more`, 'See them all in your album.');
   }
 
+  /** The parts of the run in progress that belong to it as options, to start another like it. */
+  private get same(): RunOptions {
+    const g = this.game;
+    return { ...(this.friend ? { friend: this.friend } : {}), ...(g?.twist ? { twist: g.twist } : {}) };
+  }
+
+  /** Look for anything that was earned outside a run. */
+  earned() {
+    const list = earn(this.profile, null);
+    saveProfile(this.profile);
+    this.award(list);
+  }
+
   toTitle() {
     this.asking = null;
     this.clearTable();
     this.coach?.finish();
     this.game = null;
+    this.live.atTitle();
     this.arena.list = [];
     this.stage.setFeatures([]);
     this.hud.setScreen('title');
@@ -288,6 +438,9 @@ export class App {
     this.catalogue.close();
     this.cursor.hide();
     this.winners.clear();
+    this.packing.clear();
+    this.company.clear();
+    this.stage.fx.clear();
     this.stage.dim(0);
     for (const v of this.views.values()) v.dispose();
     this.views.clear();
@@ -307,7 +460,7 @@ export class App {
     const s = this.settings;
     const push = s.mode === 'manual' ? Math.min(s.push, this.profile.push) : 0;
     this.friend = options.friend;
-    void this.startRun(newGame((Math.random() * 2 ** 31) | 0, s.mode, 'You', false, { push, nemesis: nemesisOf(this.profile), ...options }));
+    void this.startRun(newGame((Math.random() * 2 ** 31) | 0, s.mode, 'You', false, { push, quick: s.quick, nemesis: nemesisOf(this.profile), ...options }));
   }
 
   dailyRun() {
@@ -316,9 +469,24 @@ export class App {
     void this.startRun(newGame(dailySeed(date), 'program', 'You', false, { daily: date }));
   }
 
+  /** This week's special, the same for everybody: same rivals, same slides, same rule. */
+  weekRun() {
+    this.friend = undefined;
+    const { seed, twist } = twistOfWeek();
+    void this.startRun(newGame(seed, 'program', 'You', false, { twist: twist.id }));
+  }
+
+  /** Do something that ends the run that was saved, but ask first if that had got anywhere. */
+  begin(label: string, go: () => void) {
+    if (this.game || (this.saved()?.round ?? 0) <= 1) return go();
+    this.asking = { label, go };
+    this.home();
+    this.hud.root.querySelector<HTMLElement>('[data-act="title-back"]')?.focus();
+  }
+
   /** Whoever looks after the cameras on the table just now. */
   get table(): Table {
-    return this.test.on ? this.test : this.shop;
+    return this.test.on ? this.test : this.puzzles.on ? this.puzzles : this.shop;
   }
 
   /** Wait for any cameras that are still on their way. False if they aren't coming, or somebody is waiting already. */
@@ -326,6 +494,7 @@ export class App {
     if (!this.ready) {
       if (this.starting) return false;
       this.starting = true;
+      this.hurry();
       const show = setInterval(() => this.hud.loading(this.assets.share), 80);
       this.hud.loading(this.assets.share);
       try {
@@ -343,6 +512,7 @@ export class App {
 
   async startRun(g: Game) {
     if (!await this.unpacked()) return;
+    this.notes.add(`${g.round > 1 ? `Back to round ${g.round} of a run` : 'New run'}: ${[g.mode, g.push ? `+${g.push}` : '', g.quick ? 'quick' : '', g.daily ? 'daily' : '', g.twist ?? '', g.live ? 'with friends' : ''].filter(Boolean).join(', ')}`);
     this.asking = null;
     this.coach?.finish();
     this.shop.kept = null;
@@ -369,13 +539,15 @@ export class App {
 
   finishRun() {
     const g = this.game!;
-    drop(SAVE);
+    if (g.live) this.live.over();
+    else drop(SAVE);
+    this.notes.add(`Run over: place ${this.me.place} in round ${g.round}`);
     const { earned } = noteRun(this.profile, g);
     saveProfile(this.profile);
     this.award(earned);
     // The last win and any boss go in the album by themselves.
     const last = this.roll.at(-1);
-    for (const p of this.roll) if (p === last || /Sinnar|Obscura/.test(p.caption)) this.keep(p, true);
+    for (const p of this.roll) if (p === last || /Sinnar|Obscura|Durzt|Panopticam/.test(p.caption)) this.keep(p, true);
     this.showResults(!g.endless && this.me.place !== 1 && alivePlayers(g).length > 1);
   }
 
@@ -386,7 +558,7 @@ export class App {
     this.busy = false;
     this.hud.setScreen('over');
     this.hud.hideStrip();
-    this.hud.sheet('results', sheets.resultsPage({ g, me: this.me, prints: this.roll, kept: this.keptIds(), canWatch }));
+    this.hud.sheet('results', sheets.resultsPage({ g, me: this.me, prints: this.roll, kept: this.keptIds(), canWatch, name: this.settings.name }));
     music.play('over');
     if (this.me.place === 1) music.end('run');
     this.stage.setFeatures([]);
@@ -405,13 +577,14 @@ export class App {
   }
 
   get paused() {
-    return this.hud.stopped || (this.game !== null && this.hud.sheetKind === 'menu');
+    return this.hud.stopped || this.photo.on || (this.game !== null && this.hud.sheetKind === 'menu');
   }
 
   openMenu() {
     // Too much is moving between a battle and the shop.
-    if (this.busy || this.hud.screen === 'loading' || this.hud.screen === 'over') return;
+    if (this.busy || this.photo.on || this.hud.screen === 'loading' || this.hud.screen === 'over') return;
     this.hands.cancelDrag();
+    this.binding.stop();
     this.hud.sheet('menu', this.menuPage(), true);
   }
 
@@ -422,7 +595,7 @@ export class App {
 
   /** Whether there is nothing to lose by leaving, because this isn't your run. */
   private get passing() {
-    return this.test.on || (this.game?.spectating ?? false);
+    return this.test.on || this.puzzles.on || this.game?.live !== undefined || this.game?.phase === 'watch' || (this.game?.spectating ?? false);
   }
 
   closeMenu() {
@@ -430,6 +603,7 @@ export class App {
     if (!this.game) return this.showTitle();
     if (this.game.phase === 'shop' && !this.game.spectating && !this.arena.replaying) this.shop.nextChoice();
     if (this.game.phase === 'test' && !this.arena.battle) this.test.refresh();
+    if (this.puzzles.on && !this.arena.battle) this.puzzles.refresh();
   }
 
   async copy(text: string, done: string) {
@@ -448,17 +622,10 @@ export class App {
   act(name: string) {
     const g = this.game;
     switch (name) {
-      case 'new':
-      case 'daily':
-        // A run that has got anywhere is worth asking about first.
-        if (!g && (this.saved()?.round ?? 0) > 1) {
-          this.asking = name;
-          this.showTitle();
-          return this.hud.root.querySelector<HTMLElement>('[data-act="title-back"]')?.focus();
-        }
-        return name === 'new' ? this.newRun() : this.dailyRun();
-      case 'new-now': return this.newRun();
-      case 'daily-now': return this.dailyRun();
+      case 'new': return this.begin('Start a new game', () => this.newRun());
+      case 'daily': return this.begin('Start the daily shoot', () => this.dailyRun());
+      case 'week': return this.begin("Start this week's run", () => this.weekRun());
+      case 'ask-now': return this.asking?.go();
       case 'title-back': this.asking = null; return this.showTitle();
       case 'continue': { const s = this.saved(); return s ? void this.startRun(s) : this.toTitle(); }
       case 'title': return this.toTitle();
@@ -473,11 +640,39 @@ export class App {
       case 'test-kit': return this.test.kit();
       case 'test-remove': if (this.test.selected !== null) this.test.sell(this.test.selected); return;
       case 'album': return this.showAlbum();
-      case 'friend': return this.hud.sheet('page friends', sheets.friendPage(), true);
+      case 'special': return this.hud.sheet('page special-runs', specialPage(this.profile), true);
+      case 'howto': return this.howto.open();
+      case 'credits': return this.hud.sheet('page credits', creditsPage(), true);
+      case 'puzzles': return this.puzzles.list();
+      case 'puzzle-try': return void this.puzzles.fight();
+      case 'puzzle-again': return this.puzzles.reset();
+      case 'puzzle-next': return this.puzzles.next();
+      case 'puzzle-hint': return this.puzzles.hint();
+      case 'live': return void this.live.open();
+      case 'live-server': return this.live.otherServer();
+      case 'live-full': return this.live.length(false);
+      case 'live-quick': return this.live.length(true);
+      case 'live-copy': return this.live.invite();
+      case 'live-start': return this.live.start();
+      case 'live-back': return this.live.back();
+      case 'live-leave': this.live.leave(); return this.showTitle();
+      case 'board': return void this.board.open();
+      case 'board-send': return void this.board.open(true);
+      case 'photo': if (this.hud.sheetKind === 'menu') this.closeMenu(); return this.photo.open();
+      case 'photo-take': return this.photo.take('album');
+      case 'photo-file': return this.photo.take('file');
+      case 'photo-close': return this.photo.close();
+      case 'keys': return this.binding.open();
+      case 'keys-reset': return this.binding.reset();
+      case 'poster': return void this.savePoster();
+      case 'copy-battle': return void this.copy(encodeFight(this.hud.root.querySelector<HTMLInputElement>('#name')?.value ?? '', g!.last!), 'Copied. Whoever you send it to can watch this battle.');
+      case 'story': return this.shop.story();
       case 'close-page':
         this.hud.hideCard();
         if (!g) return this.home();
         if (this.test.on) return this.test.back();
+        if (this.puzzles.on) return this.hud.closeSheet();
+        if (g.phase === 'over') return this.showResults();
         this.hud.closeSheet();
         return this.shop.nextChoice();
       case 'goals': if (this.shop.canAct) this.hud.sheet('page teams', sheets.goalsPage(this.me, g!.goal)); return;
@@ -489,12 +684,14 @@ export class App {
         return;
       case 'restart-now':
         this.hud.closeSheet();
-        return g?.daily ? this.dailyRun() : this.newRun(this.friend ? { friend: this.friend } : {});
+        return g?.daily ? this.dailyRun() : this.newRun(this.same);
       case 'leave': return this.toTitle();
+      case 'notes': return this.saveNotes();
       case 'copy-save': return download(`autofocus-${new Date().toISOString().slice(0, 10)}.json`, makeCopy());
       case 'copy-drop': this.copied = null; return this.openMenu();
       case 'copy-use': return this.useOpenCopy();
       case 'update': return renew();
+      case 'start-over': return this.startOver();
       case 'coach':
         this.settings.coached = false;
         saveSettings(this.settings);
@@ -549,9 +746,18 @@ export class App {
     const s = this.settings;
     if (d.toggle === 'sound') s.muted = !s.muted;
     else if (d.toggle === 'shake') s.shake = !s.shake;
+    else if (d.toggle === 'roams') s.roams = !s.roams;
+    else if (d.toggle === 'gentle') s.gentle = !s.gentle;
     else if (d.toggle === 'safeColours') s.safeColours = !s.safeColours;
     else if (d.toggle === 'buzz') s.buzz = !s.buzz;
     else if (d.text) s.text = +d.text as Settings['text'];
+    else if (d.language) {
+      if (d.language === s.language) return;
+      s.language = d.language as Settings['language'];
+      saveSettings(s);
+      // Everything on the screen was written in the old one.
+      return location.reload();
+    }
     else if (d.quality) {
       s.quality = d.quality as Settings['quality'];
       // Choosing again is also how to have it judged afresh.
@@ -576,13 +782,17 @@ export class App {
     const { screen } = this.hud;
     if (this.catalogue.on) return 'stand';
     if (screen === 'loading') return 'title';
-    if (screen === 'test') return 'battle';
+    // A puzzle hands you your cameras in the case.
+    if (screen === 'test') return this.puzzles.on ? 'shop' : 'battle';
     return screen === 'over' && this.winners.on ? 'won' : screen;
   }
 
   frame(dt: number) {
     this.pad.update(dt);
-    if (this.paused) return this.stage.render(dt);
+    if (this.paused) {
+      this.stage.render(dt);
+      return this.photo.develop();
+    }
     this.time += dt;
     const { arena, title } = this;
     // Slow motion slows the effects down with everything else.
@@ -592,7 +802,10 @@ export class App {
       const { halos } = this.stage.fx;
       const at = this.hands.hoverX >= 0 ? this.stage.groundAt(this.hands.hoverX, this.hands.hoverY, 0.5) : null;
       halos.begin();
-      if (this.game?.phase === 'shop') this.shop.update(at);
+      if (this.game?.phase === 'shop') {
+        this.shop.update(at);
+        this.chatter.update(dt, this.busy || this.hud.sheetKind !== null || this.hands.drag !== null || this.cursor.holding !== null);
+      } else if (this.puzzles.on) this.puzzles.update(at);
       else if (this.test.on) this.test.update(at);
       else if (this.catalogue.on) this.catalogue.stand.update(dt);
       else if (this.hud.screen === 'title') title.update(dt, at);
@@ -603,6 +816,8 @@ export class App {
     for (const v of title.lineup) v.update(dt, this.time);
     for (const v of this.catalogue.stand.views) v.update(dt, this.time);
     this.winners.update(dt, title.lineup);
+    this.packing.update(dt, title.lineup);
+    if (this.game) this.company.update(dt * rate);
     this.stage.fx.update(dt * rate);
     this.stage.debris.update(dt * rate);
     this.stage.shows.update(dt * rate);

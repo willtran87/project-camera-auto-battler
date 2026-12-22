@@ -280,6 +280,81 @@ def bit_glass(k):
     k.extrude([(-.09, -.06), (.06, -.085), (.1, .01), (.0, .1), (-.05, .04)], .022, (0, 0, 0), 'shard', 'XZ', .006, 1)
 
 
+# What changes a camera's kind sits where you would look for it: a prism or propellers on top, a red
+# dot on the front, a back on the back. kit_reddot has its origin on the camera's front.
+
+@prop('kit_mirrorbox')
+def kit_mirrorbox(k):
+    k.extrude([(-.24, 0), (.24, 0), (.22, .08), (.08, .21), (-.08, .21), (-.22, .08)], .32, (0, 0, 0), 'satin', 'XZ', .014, 2)
+    k.box((.26, .014, .08), (0, -.166, .06), 'black', .004, 1)
+    k.text('SLR', .075, (0, -.174, .06), 'ink', f='slab')
+    k.box((.16, .02, .09), (0, .162, .07), 'glass_blue', .004, 1)
+
+
+@prop('kit_digiback', yaw=150)
+def kit_digiback(k):
+    k.box((.62, .16, .5), (0, .08, 0), 'black', .035, 2)
+    k.box((.52, .02, .36), (0, .165, .02), 'screen_sun', .006, 1)
+    k.box((.52, .024, .11), (0, .167, -.1), 'green', .002, 1)
+    k.box((.2, .12, .06), (.14, .08, .26), 'orange', .014, 2)
+
+
+@prop('kit_helmet', pitch=22)
+def kit_helmet(k):
+    k.lathe([(0, 0), (.4, 0), (.41, .05), (.37, .18), (.26, .28), (.12, .325), (0, .33)], (0, 0, 0), 'yellow', 'Z', 26)
+    k.torus(.4, .028, (0, 0, .015), 'black', 'Z', 26, 6)
+    for x in (-.13, .13):
+        k.torus(.375, .018, (x, 0, .0), 'black', 'X', 18, 5, (90, 0, 0), 180)
+    k.box((.14, .1, .07), (0, -.2, .3), 'graphite', .02, 1, (24, 0, 0))
+
+
+@prop('kit_propellers', pitch=30)
+def kit_propellers(k):
+    k.box((.2, .22, .07), (0, 0, .035), 'orange', .02, 2)
+    for s in (-1, 1):
+        k.box((.44, .06, .035), (s * .26, 0, .06), 'black', .012, 1, (0, -s * 8, 0))
+        k.cyl(.05, .1, (s * .46, 0, .1), 'graphite', n=16, seg=1)
+        for t in (0, 180):
+            k.extrude([(.02, -.014), (.08, -.05), (.25, -.036), (.27, 0), (.25, .018), (.08, .026), (.02, .014)], .012, (s * .46, 0, .165), 'red' if s > 0 else 'black_soft', 'XY', .003, 1, (8, 0, t + 30 * s))
+        k.cyl(.022, .04, (s * .46, 0, .175), 'chrome', n=10, seg=1)
+
+
+@prop('kit_cinecage', yaw=24)
+def kit_cinecage(k):
+    k.box((.04, .34, .06), (.02, 0, .17), 'graphite', .012, 1)
+    k.box((.04, .34, .06), (.02, 0, -.17), 'graphite', .012, 1)
+    for y in (-.13, .13):
+        k.cyl(.028, .44, (.06, y, 0), 'graphite', n=12, seg=1)
+    k.cyl(.05, .34, (.13, 0, .0), 'wood', bevel=.02, n=16)
+    for z in (-.18, .18):
+        k.box((.12, .09, .045), (.08, 0, z), 'red', .014, 1)
+
+
+@prop('kit_instantback', yaw=150)
+def kit_instantback(k):
+    k.box((.62, .18, .52), (0, .09, 0), 'offwhite', .04, 2)
+    for i, c in enumerate(('blue', 'green', 'yellow', 'orange', 'red')):
+        k.box((.036, .014, .36), (-.072 + i * .036, .184, .05), c, .002, 1)
+    k.box((.44, .05, .03), (0, .18, -.17), 'black', .006, 1)
+    k.box((.38, .18, .01), (0, .27, -.185), 'print_white', 0, 1, (-8, 0, 0))
+    k.box((.3, .1, .008), (0, .25, -.178), 'print_photo', 0, 1, (-8, 0, 0))
+
+
+@prop('kit_reddot', yaw=-16, pitch=8)
+def kit_reddot(k):
+    k.cyl(.12, .022, (0, -.011, 0), 'red', '-Y', .008, 30, seg=1)
+    k.text('Leeka', .085, (0, -.026, .002), 'ink', f='script')
+
+
+@prop('kit_leakytape', yaw=24)
+def kit_leakytape(k):
+    # a strip across the corner and round the side, coming loose at the end
+    k.box((.016, .3, .11), (.006, -.02, .06), 'orange', .003, 1, (14, 0, 0))
+    k.box((.016, .26, .11), (.012, -.03, -.07), 'orange', .003, 1, (-12, 0, 0))
+    k.box((.13, .1, .012), (.07, .13, .08), 'orange', .002, 1, (0, -32, 14))
+    k.text('LEAK', .06, (.018, -.02, .06), 'black', 'right', 'wide', spacing=.85)
+
+
 # --------------------------------------------------------------- output
 
 def main():

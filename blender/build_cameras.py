@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
 
+import extras  # noqa: E402,F401  (its colours)
 import lib  # noqa: E402
 from lib import Kit, LEG_H, ROOT, euler  # noqa: E402
 
@@ -1470,6 +1471,294 @@ def rolly(k):
     k.cyl(.2, .1, (0, -r + .02, z), 'black', '-Y')
     y = k.lens(0, -r - .02, z, [(.187, .05, 'black_soft', 'knurl'), (.18, .05, 'black', '')], 'glass_green', .148, recess=.03)
     k.muzzle = (0, y, z)
+
+
+# --------------------------------------------------------------- the third round: two more for the shelf of every kind
+
+@cam('six45', boot='graphite', sock='green', stance=.28, yaw=-26)
+def six45(k):
+    w, h, d = 1.2, .92, .56
+    grip_body(k, w, h, d, .29, .17)
+    # deep mirror box standing proud of the body, and a prism as wide as a house
+    k.box((.82, .16, .78), (.1, -d / 2 - .05, .43), 'black', .05, 3)
+    f = hump(k, h, 'black_soft', .78, .33, .6, -.04, .44)
+    k.text('PENTACKS', .1, (0, f - .003, h + .085), 'ink', f='wide', spacing=.9)
+    k.text('645', .13, (-.07, f - .003, h + .215), 'ink', f='slab')
+    k.text('Zee', .11, (.13, f - .003, h + .215), 'green', f='script')
+    k.dial(.12, .075, (.44, .04, h), 'black', 'satin')
+    k.button(.045, (-.45, -.3, h - .01), 'green', 'satin')
+    k.box((.26, .2, .014), (-.43, .1, h + .004), 'lcd', .005, 1)
+    k.hotshoe((0, .06, h + .33))
+    z = .41
+    k.cyl(.41, .05, (.1, -d / 2 - .13, z), 'satin', '-Y')
+    y = k.lens(.1, -d / 2 - .15, z, [
+        (.375, .07, 'black', ''), (.4, .13, 'rubber', 'knurl'), (.38, .035, 'black', ''), (.386, .026, 'green', ''),
+        (.41, .12, 'black', '')], 'glass_green', .315, recess=.06)
+    k.text('55mmm 1:2.8ish', .05, (.1, -d / 2 - .19, z + .376), 'ink', 'top')
+    # mirror lock-up lever, thrown down
+    k.cyl(.055, .05, (.535, -d / 2 - .07, .2), 'chrome', 'X', n=22)
+    k.box((.04, .05, .19), (.57, -d / 2 - .07, .28), 'green', .014, 2, (18, 0, 0))
+    k.lugs(w, h - .1)
+    k.muzzle = (.1, y, z)
+
+
+@cam('meetupp', boot='graphite', sock='mint', stance=.27, yaw=22)
+def meetupp(k):
+    w, h, d, b = 1.86, .46, .4, .14
+    f = -d / 2
+    # a weighted foot, then a bar with cloth over its loudspeakers
+    k.extrude(slab_outline(1.0, .46, .12), .07, (0, .02, .035), 'black', 'XY', .02)
+    k.box((.5, .24, .12), (0, .04, .1), 'graphite', .03, 3)
+    pill = rounded([(-w / 2, b), (w / 2, b), (w / 2, b + h), (-w / 2, b + h)], h * .42, 8)
+    k.extrude(pill, d, (0, 0, 0), 'black_soft', 'XZ', .07, 4)
+    z = b + h / 2
+    for s in (-1, 1):
+        q = rounded([(s * .33, b + .055), (s * (w / 2 - .06), b + .055), (s * (w / 2 - .06), b + h - .055), (s * .33, b + h - .055)][::s], .12, 6)
+        k.extrude(q, .03, (0, f - .008, 0), 'graphite', 'XZ', .012, 2)
+        for i in range(7):
+            for j in range(4):
+                k.cyl(.0125, .012, (s * (.43 + i * .056), f - .026, b + .115 + j * .077), 'black', '-Y', 0, 8)
+    k.text('Loggitek', .07, (-.6, f - .026, b + .032), 'ink', f='sans')
+    k.box((.3, .02, .024), (0, f - .034, b + h + .005), 'signal_green', .008, 2)
+    # the turret in the middle leans over to whoever is talking
+    k.cyl(.335, .13, (0, f - .035, z), 'gloss', '-Y', .03, 44)
+    k.cyl(.345, .03, (0, f + .02, z), 'mint', '-Y', .008, 44)
+    y = k.lens(0, f - .095, z, [(.285, .05, 'black', ''), (.262, .07, 'graphite', 'knurl'), (.275, .06, 'black', '')], 'glass_green', .21, recess=.04)
+    # a mute button nobody ever finds
+    k.cyl(.105, .05, (.6, .02, b + h + .012), 'red', n=28)
+    k.cyl(.125, .03, (.6, .02, b + h), 'black', n=28)
+    k.text('MUTE', .06, (.6, .02, b + h + .039), 'ink', 'top', 'wide', spacing=.85)
+    for x in (-.72, -.6, -.48):
+        k.cyl(.022, .02, (x, .02, b + h + .002), 'satin', n=12)
+    k.muzzle = (0, y, z)
+
+
+@cam('nikkonoss', boot='yellow', sock='black', stance=.27, yaw=-30)
+def nikkonoss(k):
+    w, h, d = 1.3, .74, .36
+    f = -d / 2
+    shell = rounded([(-w / 2, .0), (w / 2, 0), (w / 2, h - .1), (w / 2 - .16, h), (-w / 2 + .16, h), (-w / 2, h - .1)], [.14, .14, .12, .1, .1, .12], 6)
+    k.extrude(shell, d, (0, 0, 0), 'orange', 'XZ', .055, 4)
+    # black armour with ribs, top plate and a frame finder
+    k.extrude(rounded([(-w / 2 + .05, .06), (w / 2 - .05, .06), (w / 2 - .05, h - .2), (-w / 2 + .05, h - .2)], .1, 6), .035, (0, f - .006, 0), 'rubber', 'XZ', .012, 2)
+    for s in (-1, 1):
+        for i in range(4):
+            k.box((.03, .03, .34), (s * (.45 + i * .046), f - .026, .3), 'black', .01, 1)
+        k.box((.05, d + .02, .26), (s * (w / 2 + .005), 0, .33), 'rubber', .02, 3)
+        k.torus(.055, .015, (s * (w / 2 + .045), .02, h - .16), 'chrome', 'X', 18, 8)
+    k.text('Nikkonoss', .066, (-.4, f - .004, h - .105), 'black', f='script')
+    k.box((.44, .3, .17), (.05, -.01, h + .07), 'black', .035, 3)
+    k.box((.35, .03, .1), (.05, -.165, h + .08), 'glass_blue', .012, 2)
+    k.text('Nikkon', .07, (.42, f - .004, h - .1), 'black', f='slab')
+    k.cyl(.1, .09, (-.42, .0, h + .035), 'black', n=26)
+    k.knurl(.095, .05, (.46, .02, h + .02), 'black', teeth=18)
+    k.box((.26, .07, .035), (-.36, -.02, h + .095), 'yellow', .014, 2, (0, 0, -14))
+    # lens with its two wing knobs: distance on one side, aperture on the other
+    z = .33
+    k.cyl(.37, .06, (0, f - .035, z), 'black', '-Y', .015)
+    y = k.lens(0, f - .06, z, [(.34, .07, 'graphite', 'knurl'), (.325, .06, 'black', ''), (.345, .05, 'yellow', ''), (.325, .06, 'black', '')], 'glass_blue', .24, recess=.03)
+    for s, m in ((-1, 'black'), (1, 'chrome')):
+        k.cyl(.035, .14, (s * .39, f - .13, z), 'satin', 'X', n=18)
+        k.knurl(.085, .06, (s * .465, f - .13, z), m, 'X', 14, .012)
+    # a strap of kelp picked up on the way
+    for i in range(5):
+        k.box((.09, .02, .06), (-.5 + i * .035, f - .055, .05 + i * .032), 'green', .02, 2, (0, -40 + i * 20, 0))
+    k.muzzle = (0, y, z)
+
+
+@cam('wundx', boot='white', sock='red', stance=.31, yaw=26)
+def wundx(k):
+    # as tall as it is wide, with a second grip for shooting upright
+    w, h, d = 1.34, 1.1, .38
+    grip_body(k, w, h, d, .3, .21, bevel=.055)
+    k.box((w + .01, d + .03, .035), (0, 0, .3), 'black_soft', .012, 2)
+    k.box((.32, .28, .2), (-.5, -.24, .13), 'rubber', .07, 4)
+    k.button(.038, (-.6, -.4, .19), 'red', 'satin')
+    f = hump(k, h, 'black', .76, .27, .46, -.05, .4)
+    k.text('Cannon', .155, (0, f - .003, h + .095), 'ink', f='slab', depth=.01)
+    k.text('EOZ', .085, (.48, -d / 2 - .003, h - .1), 'ink', f='slab')
+    k.text('1 DeeEx', .105, (.45, -d / 2 - .003, h - .215), 'red', f='sans')
+    k.box((.3, .19, .014), (.45, .04, h + .003), 'lcd', .005, 1)
+    k.button(.042, (-.5, -.3, h - .01), 'black_soft', 'satin')
+    k.dial(.06, .035, (-.48, -.15, h - .005), 'black_soft')
+    k.hotshoe((0, .06, h + .265))
+    # the press photographer's white lens
+    z = .56
+    k.cyl(.43, .05, (.04, -d / 2 - .01, z), 'black_soft', '-Y')
+    y = k.lens(.04, -d / 2 - .03, z, [
+        (.38, .09, 'white', ''), (.4, .12, 'rubber', 'knurl'), (.385, .12, 'white', ''), (.42, .03, 'red', ''),
+        (.45, .13, 'white', ''), (.47, .06, 'black', '')], 'glass_purple', .36, recess=.07)
+    k.text('L ULTRASONICISH', .06, (.04, -d / 2 - .29, z + .388), 'black', 'top', 'sans')
+    k.box((.1, .24, .1), (.04, -d / 2 - .24, z - .41), 'white', .02, 2)
+    # accreditation on a string
+    k.box((.012, .012, .3), (.7, -.12, .86), 'red', 0, 1, (0, 4, 0))
+    k.box((.02, .22, .3), (.7, -.12, .58), 'white', .008, 2)
+    k.box((.024, .2, .08), (.702, -.12, .67), 'red', .004, 1)
+    k.box((.024, .09, .1), (.702, -.165, .54), 'wood_light', .004, 1)
+    k.lugs(w, h - .12)
+    k.muzzle = (.04, y, z)
+
+
+@cam('karousel', boot='yellow', sock='red', stance=.28, yaw=-26)
+def karousel(k):
+    w, h, d = 1.22, .42, 1.0
+    f = -d / 2
+    k.extrude(slab_outline(w, d, .12), h, (0, 0, h / 2), 'satin', 'XY', .04)
+    k.extrude(slab_outline(w + .02, d + .02, .12), .07, (0, 0, .05), 'black', 'XY', .02)
+    k.box((w - .16, .03, .2), (0, f - .004, .26), 'black', .015, 2)
+    k.text('KODAKK', .085, (-.4, f - .021, .305), 'yellow', f='wide', spacing=.88)
+    k.text('Karousel', .1, (-.4, f - .021, .2), 'ink', f='script')
+    for i in range(5):
+        k.box((.012, .03, .15), (.42 + i * .035, f - .012, .26), 'graphite', .003, 1)
+    for s in (-1, 1):
+        for i in range(6):
+            k.box((.014, .035, .16), (s * (w / 2 + .002), .02 + i * .07, .24), 'graphite', .004, 1)
+    k.button(.04, (-.5, f + .1, h), 'red', 'black')
+    k.button(.04, (-.38, f + .1, h), 'signal_green', 'black')
+    z = .245
+    k.cyl(.225, .1, (.12, f - .04, z), 'black', '-Y', .02, 36)
+    y = k.lens(.12, f - .08, z, [(.2, .12, 'chrome', ''), (.205, .07, 'black', 'knurl'), (.195, .05, 'chrome', '')], 'glass_amber', .155, recess=.03)
+    # the tray, a node of its own: it goes round one slide at a time
+    t = Kit()
+    r = .54
+    t.lathe([(.17, 0), (r, 0), (r, .035), (.19, .035), (.19, .2), (.17, .2)], (0, 0, 0), 'black_soft', 'Z', 56)
+    t.torus(r - .012, .018, (0, 0, .22), 'black', 'Z', 56, 8)
+    n = 26
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        c, s = math.cos(a), math.sin(a)
+        m = 'print_white' if i % 5 else ('yellow', 'red', 'blue', 'green', 'orange', 'yellow')[i // 5]
+        t.box((.27, .016, .23), (.365 * c, .365 * s, .13), m, .004, 1, (0, 0, math.degrees(a)))
+        t.box((.012, .012, .19), ((r - .012) * c, (r - .012) * s, .12), 'black', 0, 1, (0, 0, math.degrees(a)))
+    t.cyl(.15, .1, (0, 0, .19), 'chrome', n=36, bevel=.02)
+    t.box((.2, .045, .05), (0, 0, .255), 'black', .015, 2)
+    k.extra['Tray'] = (t, (0, .06, h + .01))
+    k.muzzle = (.12, y, z)
+
+
+@cam('mewtwo', boot='black', sock='satin', stance=.25, yaw=-22)
+def mewtwo(k):
+    # a pebble with a sliding shell, open far enough to look out
+    w, h, d = 1.2, .66, .32
+    f = -d / 2
+    body = rounded([(-w / 2, 0), (w / 2, 0), (w / 2, h), (-w / 2, h)], [.2, .28, .28, .2], 9)
+    k.extrude(body, d, (0, 0, 0), 'champagne', 'XZ', .1, 6)
+    face = rounded([(-.36, .05), (w / 2 - .06, .05), (w / 2 - .06, h - .05), (-.36, h - .05)], [.06, .24, .24, .06], 8)
+    k.extrude(face, .03, (0, f - .002, 0), 'black', 'XZ', .012, 2)
+    cover = rounded([(-w / 2 - .02, .0), (-.23, .02), (-.17, h / 2), (-.23, h - .02), (-w / 2 - .02, h)], [.2, .1, .3, .1, .2], 8)
+    k.extrude(cover, .11, (0, f - .035, 0), 'champagne', 'XZ', .045, 5)
+    for i in range(4):
+        k.box((.016, .02, .2), (-.33 + i * .034, f - .09, h / 2), 'satin', .006, 2)
+    k.text('OLYMPUSS', .044, (.2, f - .02, h - .075), 'ink', f='wide', spacing=.88)
+    k.text('Mew-II', .085, (-.42, f - .09, .13), 'black', f='script')
+    k.box((.17, .02, .08), (.43, f - .02, .47), 'flash', .015, 2)
+    window(k, .16, f - .012, .49, .1, .06, 'graphite')
+    k.cyl(.02, .02, (.27, f - .02, .49), 'led_red', '-Y', .004, 14)
+    k.cyl(.045, .03, (-.3, .0, h - .004), 'black', n=24)
+    k.box((.22, .12, .012), (.1, .02, h - .002), 'lcd', .005, 1)
+    z = .28
+    k.cyl(.225, .03, (.14, f - .022, z), 'graphite', '-Y', .01)
+    y = k.lens(.14, f - .035, z, [(.205, .055, 'black', ''), (.19, .055, 'satin', ''), (.195, .035, 'black', '')], 'glass_blue', .145, recess=.025)
+    k.text('35mmm F2.8ish', .03, (.14, f - .125, z + .192), 'ink', 'top')
+    # a wrist strap with a bead on it
+    k.torus(.05, .012, (w / 2 + .02, .04, .42), 'chrome', 'X', 16, 6)
+    k.cyl(.05, .05, (w / 2 + .05, .05, .3), 'red', n=18, bevel=.015)
+    k.box((.02, .03, .16), (w / 2 + .05, .05, .2), 'black', .006, 1)
+    k.muzzle = (.14, y, z)
+
+
+@cam('durzt', boot='black', sock='red', stance=.36, yaw=-30)
+def durzt(k):
+    # baseboard with a sheet of paper under its masks
+    k.box((1.34, 1.12, .12), (0, .02, .06), 'wood', .03, 3)
+    k.box((.86, .62, .04), (0, -.16, .14), 'black', .012, 2)
+    k.box((.7, .48, .02), (0, -.17, .166), 'print_white', .003, 1)
+    for x, y, sx, sy in ((-.38, -.17, .07, .6), (.38, -.17, .07, .6), (0, .1, .82, .06), (0, -.43, .82, .06)):
+        k.box((sx, sy, .02), (x, y, .178), 'satin', .005, 1)
+    # girder column with its rack
+    for s in (-1, 1):
+        k.box((.09, .13, 1.5), (s * .24, .42, .86), 'graphite', .02, 2)
+        for i in range(5):
+            strut(k, (-.22, .42, .28 + i * .27), (.22, .42, .28 + (i + 1) * .27) if s > 0 else (.22, .42, .28 + i * .27), .05, .04, 'graphite', .01)
+    k.box((.62, .22, .1), (0, .42, 1.62), 'black', .03, 3)
+    k.box((.62, .24, .14), (0, .42, .18), 'black', .03, 3)
+    for i in range(14):
+        k.box((.06, .03, .03), (0, .335, .32 + i * .085), 'chrome', .005, 1)
+    # carriage, crank and counterweight
+    z = .98
+    k.box((.74, .3, .42), (0, .36, z), 'graphite', .05, 3)
+    for s in (-1, 1):
+        k.knurl(.15, .07, (s * .45, .36, z - .04), 'black', 'X', 20, .014)
+        k.cyl(.05, .13, (s * .45, .36, z - .04), 'chrome', 'X', n=20)
+    k.cyl(.035, .16, (.56, .3, z + .06), 'red', 'X', n=16)
+    # lamp house on its side, throwing its light at whoever is in front
+    k.lathe([(0, .62), (.3, .6), (.42, .5), (.46, .34), (.46, .0), (.4, -.06), (0, -.06)][::-1], (0, .16, z + .06), 'graphite', '+Y', 44)
+    for i in range(6):
+        k.torus(.462, .014, (0, .2 + i * .055, z + .06), 'black', '-Y', 44, 6)
+    k.box((.94, .08, .94), (0, .06, z + .06), 'black', .03, 3)
+    for s in (-1, 1):
+        for t in (-1, 1):
+            k.cyl(.035, .1, (s * .4, .0, z + .06 + t * .4), 'chrome', '-Y', n=16)
+    bellows(k, .02, -.34, (.76, .76, z + .06), (.5, .5, z + .06), 'bellows', 'rubber', 6)
+    k.box((.62, .05, .8), (0, -.37, z + .13), 'black', .02, 2)
+    k.text('DURZT', .125, (0, -.398, z + .43), 'ink', f='wide')
+    k.text('138', .085, (-.22, -.398, z - .2), 'red', f='slab')
+    y = k.lens(0, -.39, z + .06, [(.235, .06, 'chrome', ''), (.22, .07, 'black', 'knurl'), (.235, .025, 'red', ''), (.225, .06, 'black', '')], 'glass_red', .175, recess=.035)
+    # the red filter, swung aside like an eyepatch
+    k.cyl(.03, .16, (.27, -.44, z + .32), 'chrome', '-Y', n=14)
+    k.torus(.15, .02, (.42, -.5, z + .42), 'black', '-Y', 30, 8)
+    k.cyl(.145, .014, (.42, -.5, z + .42), 'led_red', '-Y', .003, 30)
+    strut(k, (.27, -.5, z + .32), (.32, -.5, z + .36), .05, .02, 'chrome', .006)
+    # timer
+    k.cyl(.14, .07, (-.5, -.42, .3), 'offwhite', '-Y', .015, 30)
+    k.box((.22, .12, .3), (-.5, -.36, .26), 'black', .03, 2)
+    k.box((.02, .02, .12), (-.48, -.46, .33), 'red', .004, 1, (0, 32, 0))
+    k.muzzle = (0, y, z + .06)
+
+
+@cam('panopticam', boot='graphite', sock='yellow', stance=.32, yaw=24)
+def panopticam(k):
+    # base with warning stripes, and a neck that can turn all the way round
+    k.cyl(.52, .14, (0, .02, .07), 'graphite', n=44, bevel=.025)
+    for i in range(12):
+        a = 2 * math.pi * i / 12
+        k.box((.13, .02, .085), (.522 * math.cos(a), .02 + .522 * math.sin(a), .07), 'yellow' if i % 2 else 'black', .004, 1, (0, 0, math.degrees(a) + 90))
+    k.cyl(.36, .1, (0, .02, .19), 'black', n=40, bevel=.02)
+    k.cyl(.2, .3, (0, .06, .36), 'offwhite', n=32, bevel=.02, r2=.17)
+    k.cyl(.17, .5, (0, .06, .5), 'graphite', 'X', n=32, bevel=.03)
+    # housing with a sun roof
+    z = .86
+    k.box((.86, 1.16, .62), (0, .06, z), 'offwhite', .08, 5)
+    k.box((.98, 1.36, .05), (0, -.03, z + .37), 'white', .02, 3, (-3, 0, 0))
+    for s in (-1, 1):
+        k.box((.04, 1.3, .16), (s * .485, -.02, z + .31), 'white', .015, 2, (-3, 0, 0))
+        k.box((.02, .5, .1), (s * .437, .22, z - .1), 'satin', .006, 1)
+    f = -.52
+    k.box((.76, .04, .54), (0, f - .004, z - .01), 'black', .05, 4)
+    for i in range(16):
+        a = 2 * math.pi * i / 16
+        k.cyl(.026, .03, (.292 * math.cos(a), f - .03, z - .01 + .232 * math.sin(a) * 1.02), 'led_red', '-Y', .006, 12)
+    y = k.lens(0, f - .02, z - .01, [(.205, .07, 'graphite', 'knurl'), (.19, .06, 'black', ''), (.2, .04, 'black', '')], 'glass_red', .155, recess=.03)
+    k.box((.84, .03, .13), (0, -.72, z + .375), 'black', .012, 2)
+    k.text('PANOPTICAM', .085, (0, -.737, z + .374), 'yellow', f='wide', spacing=.86)
+    k.cyl(.02, .02, (.33, f - .026, z + .2), 'led_red', '-Y', .004, 12)
+    # two little ones on stalks, minding the sides
+    for s in (-1, 1):
+        rod(k, (s * .4, .3, z + .2), (s * .72, .3, z + .42), .03, 'graphite')
+        k.cyl(.13, .34, (s * .76, .22, z + .5), 'offwhite', '-Y', .03, 30)
+        k.cyl(.105, .03, (s * .76, .045, z + .5), 'black', '-Y', .006, 28)
+        k.glass(s * .76, .03, z + .5, .075, 'glass_blue')
+        k.box((.3, .42, .03), (s * .76, .18, z + .65), 'white', .012, 2)
+    # a dome on the roof, and an aerial
+    k.cyl(.24, .06, (0, .34, z + .42), 'graphite', n=34, bevel=.015)
+    k.lathe([(.21, 0), (.2, .09), (.15, .17), (.08, .205), (0, .215)], (0, .34, z + .45), 'gloss', 'Z', 34)
+    k.cyl(.012, .5, (.34, .55, z + .6), 'black', n=10)
+    k.cyl(.028, .05, (.34, .55, z + .86), 'led_red', n=12)
+    # a notice
+    k.box((.46, .03, .22), (0, -.5, .33), 'yellow', .012, 2)
+    k.text('SMILE', .1, (0, -.518, .355), 'black', f='wide', spacing=.9)
+    k.text('it is mandatory', .048, (0, -.518, .275), 'black', f='sans')
+    k.muzzle = (0, y, z - .01)
 
 
 # --------------------------------------------------------------- driver

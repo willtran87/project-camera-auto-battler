@@ -6,11 +6,11 @@ import { RIVALS } from '../src/data/rivals';
 import { TEAMS } from '../src/data/teams';
 import { lookAround, pickMarket } from '../src/game/ai';
 import { beginBattles, keepWatching, resolveRound, startEndless } from '../src/game/round';
-import { MARKET_ROUNDS, WILD_ROUNDS, featuresFor, isBoss, wildRound } from '../src/game/schedule';
+import { FULL, featuresFor, isBoss, marketAfter, waysOn, wildRound } from '../src/game/schedule';
 import { isHomeCell } from '../src/sim/hex';
 import {
   POOL_SIZE, addXp, alivePlayers, autoFill, boardOf, boardUnits, buy, canTrade, combatOf, copiesIn, copiesLeft, equip, fillShop, freeBench, income, interest, moveUnit, newGame,
-  remember, reroll, rerollCost, saving, sell, surplus, takeAssignment, takeCopy, takeKit, takePerk, teamSize, tradePerk, undo, upgradeSave,
+  remember, reroll, rerollCost, saving, sell, surplus, takeAssignment, takeCopy, takeKit, takePerk, takeWay, teamSize, tradePerk, undo, upgradeSave,
 } from '../src/game/state';
 import type { Game, Player } from '../src/game/state';
 
@@ -349,12 +349,12 @@ describe('perks and assignments', () => {
 describe('marks on the table', () => {
   it('stay on the home half, never share a cell, and only change with the paper', () => {
     for (let seed = 1; seed < 60; seed++) {
-      expect(featuresFor(seed, 3)).toEqual([]);
+      expect(featuresFor({ seed }, 3)).toEqual([]);
       for (let round = 4; round < 30; round++) {
-        const f = featuresFor(seed, round);
+        const f = featuresFor({ seed }, round);
         expect(new Set(f.map((x) => x.cell)).size).toBe(f.length);
         for (const x of f) expect(isHomeCell(x.cell)).toBe(true);
-        if ((round - 1) % 3) expect(f).toEqual(featuresFor(seed, round - 1));
+        if ((round - 1) % 3) expect(f).toEqual(featuresFor({ seed }, round - 1));
       }
     }
   });
@@ -385,35 +385,69 @@ describe('special rounds', () => {
       for (const q of g.players) if (q !== p) q.hp = 60;
       choose(g);
       const battles = beginBattles(g);
-      if (wildRound(g.seed, g.round)) {
+      if (wildRound(g, g.round)) {
         wild++;
         expect(battles).toHaveLength(8);
         expect(battles.every((b) => b.pair.away === -1)).toBe(true);
       }
       const { round } = g;
       resolveRound(g, battles);
-      if (MARKET_ROUNDS.includes(round)) {
+      if (marketAfter(g, round)) {
         markets++;
         expect(g.market!.items).toHaveLength(9);
         // The human had the most health, so everyone else has already chosen.
         expect(g.market!.order).toEqual([0]);
         expect(g.market!.items.filter((x) => x.by === null)).toHaveLength(2);
       }
-      if (WILD_ROUNDS.includes(round)) expect(g.lastResults.every((r) => r.foeId === -1)).toBe(true);
+      if (wildRound(g, round)) expect(g.lastResults.every((r) => r.foeId === -1)).toBe(true);
     }
     expect([markets, wild]).toEqual([2, 2]);
     expect(g.log).toHaveLength(11);
   });
 
-  it('brings both bosses in every run, in an order that varies', () => {
+  it('brings three different bosses in a run that seeks them out, in an order that varies', () => {
     const firsts = new Set<string>();
     for (let seed = 0; seed < 40; seed++) {
-      const seen = WILD_ROUNDS.map((r) => wildRound(seed, r)!);
-      expect(new Set(seen.filter(isBoss)).size).toBe(2);
+      const wild = Object.keys(FULL.wild).map(Number);
+      const seen = wild.map((r) => wildRound({ seed }, r)!);
+      expect(new Set(seen.filter(isBoss)).size).toBe(3);
       firsts.add(seen.find(isBoss)!);
-      for (let r = 1; r <= 30; r++) expect(Boolean(wildRound(seed, r))).toBe(WILD_ROUNDS.includes(r));
+      for (let r = 1; r <= 30; r++) expect(Boolean(wildRound({ seed }, r))).toBe(wild.includes(r));
     }
-    expect(firsts.size).toBe(2);
+    expect(firsts.size).toBe(4);
+  });
+
+  it('forks: a boss or one of two easier ways, and the run goes where it was sent', () => {
+    for (let seed = 1; seed < 30; seed++) {
+      const g = newGame(seed, 'program');
+      g.round = 9;
+      const ways = waysOn(g, 10);
+      expect(new Set(ways).size).toBe(3);
+      expect(ways.filter(isBoss)).toHaveLength(1);
+      expect(takeWay(g, 0)).toBeNull();
+      for (const [i, way] of ways.entries()) {
+        g.fork = { round: 10, ways };
+        expect(takeWay(g, i)).toBe(way);
+        expect(g.fork).toBeNull();
+        expect(wildRound(g, 10)).toBe(way === 'market' ? null : way);
+        expect(marketAfter(g, 9)).toBe(way === 'market');
+        // The other fork, and the boss at the end, stay as they were.
+        expect(isBoss(wildRound(g, 20))).toBe(true);
+      }
+    }
+  });
+
+  it('asks which way to go before each fork, and only the human', () => {
+    const g = newGame(31, 'auto');
+    const asked: number[] = [];
+    while (g.phase !== 'over' && g.round < 17) {
+      g.players[0].hp = 100;
+      if (g.fork) asked.push(g.fork.round);
+      takeWay(g, 1);
+      choose(g);
+      resolveRound(g, beginBattles(g));
+    }
+    expect(asked).toEqual([10, 16]);
   });
 
   it('keeps the last battle, and it plays out the same again', () => {

@@ -7,7 +7,8 @@ type Fx = { obj: THREE.Object3D; age: number; life: number; update: (k: number, 
 function canvasTexture(size: number, draw: (g: CanvasRenderingContext2D, s: number) => void) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
-  draw(c.getContext('2d')!, size);
+  // Drawn without the graphics card: starting it up for these few takes far longer than the drawing.
+  draw(c.getContext('2d', { willReadFrequently: true })!, size);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -85,6 +86,9 @@ const hexShape = (r: number) => {
 
 export class FxLayer {
   readonly group = new THREE.Group();
+  /** Fewer and softer flashes, for anyone they bother. */
+  gentle = false;
+  private lastPop = 0;
   private live: Fx[] = [];
   private readonly glow = glowTexture();
   private readonly burst = burstTexture();
@@ -173,12 +177,19 @@ export class FxLayer {
 
   /** A flash going off. */
   pop(at: THREE.Vector3, size: number, color: THREE.ColorRepresentation = '#ffffff', life = 0.26) {
-    const s = this.sprite(this.burst, color);
+    if (this.gentle) {
+      // A soft glow in place of the starburst, and never two in quick succession.
+      const now = performance.now();
+      if (now - this.lastPop < 340) return;
+      this.lastPop = now;
+    }
+    const strong = this.gentle ? 0.3 : 1;
+    const s = this.sprite(this.gentle ? this.glow : this.burst, color);
     s.position.copy(at);
     s.material.rotation = Math.random() * 3;
     this.add(s, life, (k) => {
       s.scale.setScalar(size * (0.5 + 0.7 * Math.sqrt(k)));
-      s.material.opacity = 1 - k * k;
+      s.material.opacity = strong * (1 - k * k);
     });
   }
 
@@ -196,7 +207,7 @@ export class FxLayer {
     m.position.set(at.x, 0.04, at.z);
     this.add(m, 0.34, (k) => {
       m.scale.setScalar(Math.max(0.01, radius * (0.4 + 0.6 * (1 - (1 - k) ** 3))));
-      m.material.opacity = 0.85 * (1 - k);
+      m.material.opacity = (this.gentle ? 0.3 : 0.85) * (1 - k);
     });
     this.ring(at, radius * 1.1, color, 0.42);
     this.pop(new THREE.Vector3(at.x, 0.7, at.z), 1.1 + radius * 1.3, '#ffffff', 0.3);
@@ -329,12 +340,12 @@ export class FxLayer {
   }
 
   /** A pool of light on the table, following something. */
-  spotlight(at: THREE.Vector3, radius: number, life: number, color: THREE.ColorRepresentation = '#fff3cf') {
+  spotlight(at: THREE.Vector3, radius: number, life: number, color: THREE.ColorRepresentation = '#fff3cf', rise = 7) {
     const disc = new THREE.Mesh(this.discGeo, this.basic(color));
     const glow = this.sprite(this.glow, color);
     const g = new THREE.Group().add(disc, glow);
     this.add(g, life, (k) => {
-      const on = Math.min(1, k * 7, (1 - k) * 5);
+      const on = Math.min(1, k * rise, (1 - k) * 5);
       disc.position.set(at.x, at.y + 0.028, at.z);
       disc.scale.setScalar(Math.max(0.01, radius * on));
       disc.material.opacity = 0.5 * on;

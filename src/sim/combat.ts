@@ -20,6 +20,9 @@ const MOVE_TIME = 0.42;
 const OVERTIME_AT = 25;
 const HARD_CAP = 50;
 const MAX_SPEED = 4;
+type Spot = ReturnType<typeof cellPos>;
+/** Unlike Math.hypot, a square root is the same to the last digit in every browser. Shared tables depend on that. */
+const away = (a: Spot, b: Spot) => Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
 /** Overall lethality; raises or lowers how long battles last. */
 const PACE = 1.6;
 const HP_STAR = [1, 1.8, 3.24];
@@ -57,6 +60,8 @@ export interface Scene {
   rule?: string | null;
   features?: readonly Feature[];
   sides?: readonly [Side, Side];
+  /** Multiplies every hit. */
+  harm?: number;
 }
 
 export interface Stats {
@@ -85,6 +90,8 @@ export interface Buff {
   dodge?: number;
   /** Extra damage taken, from anyone. */
   mark?: number;
+  /** Misses whatever it attacks. */
+  blind?: boolean;
 }
 
 /** Stats from the camera, its stars and its kit, before any traits. */
@@ -126,6 +133,14 @@ export function baseStats(def: UnitDef, star: Star, items: readonly string[]): S
     else if (it === 'luckystrap') { atk += 0.35; s.crit += 0.3; }
     else if (it === 'monopod') { s.hp += 350; atk += 0.2; }
     else if (it === 'backupdrive') { s.startMana += 30; s.hp += 200; }
+    else if (it === 'mirrorbox') s.hp += 200;
+    else if (it === 'digiback') atk += 0.15;
+    else if (it === 'helmet') { s.armor += 25; s.coat += 25; }
+    else if (it === 'propellers') haste += 0.15;
+    else if (it === 'cinecage') s.power += 0.15;
+    else if (it === 'instantback') s.hp += 150;
+    else if (it === 'reddot') atk += 0.1;
+    else if (it === 'leakytape') s.crit += 0.1;
   }
   s.speed *= haste;
   s.atk = Math.round(s.atk * atk);
@@ -226,7 +241,7 @@ export class Fighter {
     this.star = spec.star;
     this.team = team;
     this.items = spec.items;
-    this.traits = traitIds(spec.id, perks);
+    this.traits = traitIds(spec.id, perks, spec.items);
     this.cell = team === 0 ? spec.cell : rotateCell(spec.cell);
     const s = baseStats(this.def, spec.star, spec.items);
     this.hp = this.maxHp = s.hp;
@@ -241,7 +256,7 @@ export class Fighter {
     this.mana = s.startMana;
     this.maxMana = s.mana;
     const n = (id: string) => countOf(spec.items, id);
-    this.stunImmune = n('tripod') + n('carbontripod') + n('sandbag') > 0 || this.def.id === 'sinnar' || this.def.id === 'obscura';
+    this.stunImmune = n('tripod') + n('carbontripod') + n('sandbag') > 0 || (this.def.big ?? 1) > 1.5;
     this.lifesteal = 0.2 * n('strap') + 0.35 * n('luckystrap');
     this.regenPerSec = 0.025 * n('cloth') + 0.03 * n('sandbag');
     this.lastStand = n('sandbag') > 0;
@@ -252,7 +267,7 @@ export class Fighter {
     this.reflectFlash = Math.min(0.7, 0.35 * n('polariser'));
     this.spareLife = n('monopod') ? 0.35 : 0;
     this.castHeal = 0.07 * n('backupdrive');
-    this.leaps = this.def.classes.includes('rangefinder');
+    this.leaps = this.has('rangefinder');
   }
 
   has(trait: TraitId): boolean {
@@ -310,6 +325,10 @@ export class Combat {
   time = 0;
   over = false;
   winner: Team | null = null;
+  /** How the battle went: the health each side had left every half second, and who fell when. */
+  readonly course: { at: number; left: [number, number] }[] = [];
+  readonly falls: { at: number; uid: number; by: number }[] = [];
+  private steps = 0;
   readonly fighters: Fighter[] = [];
   readonly rng: Rng;
   private readonly grid: (Fighter | null)[] = new Array(CELLS).fill(null);
@@ -325,28 +344,36 @@ export class Combat {
   private takeAmp = 1;
   private abilityAmp = 1;
   private attackAmp = 1;
+  /** Who has yet to get back up after a first knockout, in an encore. */
+  private readonly encore: [boolean, boolean] = [false, false];
   readonly rule: string | null;
   readonly features = new Map<number, FeatureKind>();
   readonly traits: [ActiveTrait[], ActiveTrait[]] = [[], []];
   readonly pairs: [PairDef[], PairDef[]] = [[], []];
 
-  constructor(a: readonly FighterSpec[], b: readonly FighterSpec[], seed: number, scene: Scene = {}) {
+  /**
+   * `flip` shows the same battle from the other side of the table: the first team is number 1 and stands on the right.
+   * Blow for blow nothing else is different, so that two people can each see their own team on the left.
+   */
+  constructor(a: readonly FighterSpec[], b: readonly FighterSpec[], seed: number, scene: Scene = {}, flip = false) {
     this.rng = new Rng(seed);
     this.rule = scene.rule ?? null;
+    this.takeAmp = scene.harm ?? 1;
     for (const { cell, kind } of scene.features ?? []) {
       this.features.set(cell, kind);
       this.features.set(rotateCell(cell), kind);
     }
-    for (const [team, specs] of [[0, a], [1, b]] as const) {
+    const teams: readonly Team[] = flip ? [1, 0] : [0, 1];
+    for (const [i, specs] of [a, b].entries()) {
       for (const spec of specs) {
-        const f = new Fighter(spec, team, scene.sides?.[team].perks);
+        const f = new Fighter(spec, teams[i], scene.sides?.[i].perks);
         if (this.grid[f.cell]) throw new Error(`Two cameras share cell ${f.cell}`);
         this.grid[f.cell] = f;
         this.fighters.push(f);
       }
     }
-    for (const team of [0, 1] as const) {
-      const side = scene.sides?.[team] ?? {};
+    for (const [i, team] of teams.entries()) {
+      const side = scene.sides?.[i] ?? {};
       this.applyTraits(team, side.perks ?? []);
       this.applyPerks(team, side);
       this.applyPairs(team);
@@ -363,30 +390,30 @@ export class Combat {
 
   private applyTraits(team: Team, perks: readonly string[]) {
     const mine = this.fighters.filter((f) => f.team === team);
-    this.traits[team] = traitsOf(mine.map((f) => f.def.id), perks);
+    this.traits[team] = traitsOf(mine.map((f) => ({ id: f.def.id, items: f.items })), perks);
     for (const { id, level } of this.traits[team]) {
       if (!level) continue;
       const at = <T>(...v: T[]) => v[Math.min(level, v.length) - 1];
       const own = mine.filter((f) => f.has(id));
       switch (id) {
-        case 'cannon': own.forEach((f) => (f.splash = at(0.4, 1))); break;
-        case 'nikkon': own.forEach((f) => (f.pierce = at(0.35, 0.75))); break;
+        case 'cannon': own.forEach((f) => (f.splash = at(0.4, 1, 1.7))); break;
+        case 'nikkon': own.forEach((f) => { f.pierce = at(0.35, 0.75, 1); if (level > 2) f.damageAmp *= 1.4; }); break;
         case 'sonny': own.forEach((f) => { f.trackPerHit = at(0.05, 0.13, 0.32); f.trackCap = at(10, 10, 99); }); break;
         case 'fudgifilm': own.forEach((f) => (f.power += at(0.25, 0.9, 2))); break;
-        case 'leeka': own.forEach((f) => (f.damageAmp *= at(1.2, 1.75))); break;
+        case 'leeka': own.forEach((f) => (f.damageAmp *= at(1.3, 1.75))); break;
         case 'hassleblad': own.forEach((f) => (f.mana += at(45, 999))); break;
         case 'polaroyd': this.healAmp[team] += at(0.4, 0.9); break;
         case 'gobro': own.forEach((f) => { f.reflect = at(0.2, 0.35); f.stunImmune = true; }); break;
         case 'redd': own.forEach((f) => { f.maxHp += 300; f.hp = f.maxHp; f.power += 0.3; }); break;
-        case 'pentacks': own.forEach((f) => (f.brick = 0.5)); break;
+        case 'pentacks': own.forEach((f) => (f.brick = at(0.5, 1.2))); break;
         case 'olympuss':
           mine.forEach((f) => { const n = f.has('olympuss') ? at(40, 90) : at(15, 30); f.armor += n; f.coat += n; });
           break;
-        case 'slr': own.forEach((f) => { f.grow(1 + at(0.25, 0.65, 1.5), 1); if (level > 2) f.stunImmune = true; }); break;
-        case 'mirrorless': own.forEach((f) => (f.speed *= 1 + at(0.3, 0.75))); break;
+        case 'slr': own.forEach((f) => { f.grow(1 + at(0.25, 0.65, 1.7), 1); if (level > 2) f.stunImmune = true; }); break;
+        case 'mirrorless': own.forEach((f) => (f.speed *= 1 + at(0.4, 0.75, 1.25))); break;
         case 'compact': own.forEach((f) => (f.dodge = at(0.3, 0.5, 0.7))); break;
         case 'rangefinder':
-          own.forEach((f) => { f.crit += at(0.2, 0.4, 0.6); f.critDmg += at(0, 0.25, 0.75); });
+          own.forEach((f) => { f.crit += at(0.3, 0.5, 0.7); f.critDmg += at(0, 0.4, 0.9); });
           break;
         case 'medium':
           own.forEach((f) => { f.atk *= 1 + at(0.25, 0.6, 1.1); f.power += at(0.25, 0.6, 1.1); });
@@ -402,12 +429,12 @@ export class Combat {
         }
         case 'action': own.forEach((f) => (f.reduce = at(0.15, 0.3, 0.42))); break;
         case 'cinema': own.forEach((f) => (f.manaPerSec = at(7, 15, 21))); break;
-        case 'kodakk': this.filmPop[team] = at(0.18, 0.4); break;
+        case 'kodakk': this.filmPop[team] = at(0.18, 0.32); break;
         case 'djeye': own.forEach((f) => (f.mark = at(0.12, 0.28))); break;
-        case 'loggitek': own.forEach((f) => (f.drain = 8)); break;
-        case 'drone': own.forEach((f) => { f.meleeGuard = at(0.2, 0.4, 0.7); if (level > 2) f.speed *= 1.4; }); break;
-        case 'toy': own.forEach((f) => (f.lightLeak = at(0.2, 0.4))); break;
-        case 'webcam': own.forEach((f) => (f.gift = at(8, 18))); break;
+        case 'loggitek': own.forEach((f) => (f.drain = at(8, 20))); break;
+        case 'drone': own.forEach((f) => { f.meleeGuard = at(0.2, 0.4, 0.7); f.speed *= at(1, 1.2, 1.5); }); break;
+        case 'toy': own.forEach((f) => (f.lightLeak = at(0.2, 0.4, 0.65))); break;
+        case 'webcam': own.forEach((f) => (f.gift = at(8, 14, 22))); break;
       }
     }
   }
@@ -457,7 +484,7 @@ export class Combat {
   private applyRule() {
     const all = this.fighters;
     switch (this.rule) {
-      case 'golden': all.forEach((f) => (f.charge = 1.5)); this.takeAmp = 1.15; break;
+      case 'golden': all.forEach((f) => (f.charge = 1.5)); this.takeAmp *= 1.15; break;
       case 'rain': all.forEach((f) => { f.armor += 40; f.grow(1.1, 1); }); break;
       case 'battery': all.forEach((f) => { f.speed *= 0.7; f.atk *= 1.45; }); break;
       case 'carpet': all.forEach((f) => f.def.cost >= 4 && f.grow(1.2)); break;
@@ -467,6 +494,18 @@ export class Combat {
       case 'museum': this.abilityAmp = 0.65; this.attackAmp = 1.2; break;
       case 'exposure': this.abilityAmp = 1.3; this.overtimeAt = 14; break;
       case 'lowgrav': all.forEach((f) => (f.leaps = true)); break;
+      case 'encore': this.encore.fill(true); break;
+      case 'soundcheck': {
+        const drop = () => {
+          this.emit({ t: 'beat' });
+          for (const f of this.fighters) if (f.alive) f.buffs.push({ until: this.time + 2, haste: 0.7 });
+          this.after(6, drop);
+        };
+        this.after(6, drop);
+        break;
+      }
+      case 'bigfive': all.forEach((f) => f.star > 1 && f.grow(1.2)); break;
+      case 'waterhole': all.forEach((f) => (f.regenPerSec += 0.02)); break;
       case 'schoolrun': all.forEach((f) => f.star === 1 && f.grow(1.35)); break;
     }
   }
@@ -505,6 +544,28 @@ export class Combat {
       f.busyUntil = Math.max(f.busyUntil, this.time + dur);
       if (from !== f.cell) this.emit({ t: 'leap', uid: f.uid, from, to: f.cell, dur });
     });
+  }
+
+  /** Jump to the free cell beside a target that is nearest to where it came from. False if there is none. */
+  jump(f: Fighter, target: Fighter, dur: number): boolean {
+    const spots = NEIGHBOURS[target.cell].filter((c) => !this.grid[c] || c === f.cell);
+    if (f.team === 1) spots.reverse();
+    const to = spots.sort((p, q) => dist(p, f.cell) - dist(q, f.cell))[0];
+    if (to === undefined) return false;
+    const from = f.cell;
+    if (to !== from) {
+      this.relocate(f, to);
+      this.emit({ t: 'leap', uid: f.uid, from, to, dur });
+    }
+    f.target = target;
+    f.busyUntil = this.time + dur + 0.1;
+    return true;
+  }
+
+  /** Enlarge a camera in the middle of a battle. */
+  enlarge(f: Fighter, by: number) {
+    f.grow(by);
+    this.emit({ t: 'grow', uid: f.uid, by });
   }
 
   // ------------------------------------------------------------ queries used by abilities
@@ -548,7 +609,7 @@ export class Combat {
   enemiesInLine(f: Fighter, through: number, length = 20): Fighter[] {
     const o = cellPos(f.cell);
     const p = cellPos(through);
-    const len = Math.hypot(p.x - o.x, p.z - o.z) || 1;
+    const len = away(p, o) || 1;
     const dx = (p.x - o.x) / len;
     const dz = (p.z - o.z) / len;
     return this.enemiesOf(f).filter((e) => {
@@ -601,6 +662,12 @@ export class Combat {
     if (dst.hp <= 0 && dst.spareLife) {
       dst.hp = dst.maxHp * dst.spareLife;
       dst.spareLife = 0;
+      this.emit({ t: 'save', uid: dst.uid });
+      return false;
+    }
+    if (dst.hp <= 0 && this.encore[dst.team]) {
+      this.encore[dst.team] = false;
+      dst.hp = dst.maxHp * 0.6;
       this.emit({ t: 'save', uid: dst.uid });
       return false;
     }
@@ -662,6 +729,7 @@ export class Combat {
     this.grid[f.cell] = null;
     if (by.team !== f.team) by.kills++;
     this.emit({ t: 'death', uid: f.uid, src: by.uid });
+    this.falls.push({ at: this.time, uid: f.uid, by: by.uid });
     const pop = this.filmPop[f.team];
     if (pop && f.has('kodakk')) for (const a of this.fighters) if (a.alive && a.team === f.team) a.speed *= 1 + pop;
   }
@@ -678,6 +746,7 @@ export class Combat {
   step(): CombatEvent[] {
     this.events = [];
     if (this.over) return this.events;
+    if (this.steps++ % 10 === 0) this.note();
     const before = this.time;
     this.time += DT;
     if (before <= this.overtimeAt && this.time > this.overtimeAt) this.emit({ t: 'overtime' });
@@ -705,6 +774,12 @@ export class Combat {
   }
 
   /** Run to the end without a view. */
+  private note() {
+    const left: [number, number] = [0, 0];
+    for (const f of this.fighters) if (f.alive) left[f.team] += f.hp + f.shield;
+    this.course.push({ at: this.time, left });
+  }
+
   finish(): this {
     while (!this.over) this.step();
     return this;
@@ -749,7 +824,7 @@ export class Combat {
       if (!e.alive || e.team === f.team) continue;
       const a = cellPos(f.cell);
       const b = cellPos(e.cell);
-      const key = dist(f.cell, e.cell) * 100 + Math.hypot(a.x - b.x, a.z - b.z);
+      const key = dist(f.cell, e.cell) * 100 + away(a, b);
       if (key < bestKey) {
         bestKey = key;
         best = e;
@@ -775,7 +850,7 @@ export class Combat {
   private land(f: Fighter, target: Fighter) {
     if (!target.alive || (!f.alive && f.range <= 1)) return;
     const dodge = Math.min(0.8, target.dodge + target.buffSum('dodge'));
-    if (dodge && this.rng.next() < dodge) {
+    if (f.buffs.some((b) => b.blind) || (dodge && this.rng.next() < dodge)) {
       this.emit({ t: 'dodge', uid: target.uid });
       return;
     }
@@ -847,6 +922,7 @@ export class Combat {
     else if (!alive[0]) this.winner = 1;
     else if (!alive[1]) this.winner = 0;
     else this.winner = share[0] === share[1] ? null : share[0] > share[1] ? 0 : 1;
+    this.note();
     this.emit({ t: 'end', winner: this.winner });
   }
 }

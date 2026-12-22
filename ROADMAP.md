@@ -138,3 +138,69 @@ Asked for on 2026-12-22, all 50. Same rule: tick one only when it is built, test
 - [x] 48. Installable and playable offline, with an icon and link preview
 - [x] 49. Automated headless playthroughs in the test suite
 - [x] 50. Version control, and a smaller main file
+
+# Third round
+
+Asked for on 2026-12-22, all 48. Same rule: tick one only when it is built, tested and seen working.
+
+## Problems found
+- [x] 1. Knockouts come sooner, so the middle of a run isn't slow
+- [x] 2. Auto is kind enough for a first run
+- [x] 3. "Nothing to flip" is worth building
+- [x] 4. Side panels never cover the fight
+- [x] 5. Ability names and other labels don't pile up
+- [x] 6. Rival names aren't cut off in the battle list
+- [x] 7. A smoother first opening
+- [x] 8. The third Drone is worth having
+- [x] 9. An error in mid-run is reported, with a way back to the last save
+- [x] 10. The grid can be seen on dark paper
+- [x] 11. Empty pages say and show something
+
+## Battles
+- [x] 12. Teams make an entrance and face off
+- [x] 13. A view that follows the action, with an off switch
+- [x] 14. Heavy hits push, tip and slide cameras
+- [x] 15. Bigger ability props for three-star cameras
+- [x] 16. Damage taken and healing in the report
+- [x] 17. A turning point chart after each battle
+
+## Variety
+- [x] 18. More cameras at 4 and 5 gold
+- [x] 19. Kit that gives a camera another brand or type
+- [x] 20. A third and fourth boss
+- [x] 21. Two new sets, each with its own tune
+- [x] 22. A choice of what comes next
+- [x] 23. A quick mode
+- [x] 24. Puzzle battles
+- [x] 25. Runs with a twist
+
+## Characters and looks
+- [x] 26. Rival photographers at the table
+- [x] 27. Cameras that react to each other
+- [x] 28. A scene for losing
+- [x] 29. Photo mode
+- [x] 30. Pictures on perk and assignment cards
+- [x] 31. Weather
+- [x] 32. A team-wide look for the rarest trait levels
+
+## Reasons to come back
+- [x] 33. Run history
+- [x] 34. Mastery for each camera
+- [x] 35. Share a result as a picture
+- [x] 36. Share a battle as a code
+- [x] 37. Live games with friends (hosting is the user's decision)
+- [x] 38. Daily leaderboard (hosting is the user's decision)
+
+## Learning and comfort
+- [x] 39. A searchable "how it works" page
+- [x] 40. A nudge about unused kit
+- [x] 41. Fewer flashes
+- [x] 42. Changeable keys and controller buttons
+- [x] 43. Shop and battles for screen readers
+- [x] 44. Other languages: German, Spanish and French
+
+## Quality and release
+- [x] 45. Automatic picture comparison
+- [x] 46. A long-play test
+- [ ] 47. Real people playing (needs the user). Prepared: `PLAYTEST.md`, and "Save notes for the maker" in the settings
+- [ ] 48. Putting it online (needs the user). Prepared: `RELEASE.md` and `npm run release`

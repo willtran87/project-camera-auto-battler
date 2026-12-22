@@ -136,7 +136,12 @@ describe('combat', () => {
     for (const a of ASSIGNMENTS) {
       // This one is about the shop, not the battle.
       if (a.id === 'budget') expect(play({ rule: a.id }).log).toBe(plain);
-      else expect(play({ rule: a.id }).log, a.id).not.toBe(plain);
+      else if (a.id === 'bigfive') {
+        // Only for cameras with more than one star.
+        const grown = teamA.map((s) => ({ ...s, star: 2 as const }));
+        expect(play({ rule: a.id }).log).toBe(plain);
+        expect(play({ rule: a.id }, grown).log).not.toBe(play({}, grown).log);
+      } else expect(play({ rule: a.id }).log, a.id).not.toBe(plain);
     }
   });
 

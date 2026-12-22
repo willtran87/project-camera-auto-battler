@@ -8,17 +8,19 @@ import { baseStats } from '../sim/combat';
 import type { FeatureKind, Fighter } from '../sim/combat';
 import { STATUS, traitIcon } from './icons';
 import { statusOf } from './status';
+import { tr } from './words';
 
 const round = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 /** Ability text with every star level shown and the current one picked out. */
 export function abilityText(id: string, star: Star): string {
   const { text, values } = unitDef(id).ability;
-  return text.replace(/\{(\w+)\}/g, (_, key: string) => {
+  // Translated here, as a whole: on the page the numbers cut it into pieces.
+  return `<span translate="no">${tr(text).replace(/\{(\w+)\}/g, (_, key: string) => {
     const v = values[key];
-    if (v[0] === v[1] && v[1] === v[2]) return `<b>${round(v[0])}</b>`;
-    return `<span class="per-star">${v.map((n, i) => (i === star - 1 ? `<b>${round(n)}</b>` : round(n))).join('/')}</span>`;
-  });
+    if (v[0] === v[1] && v[1] === v[2]) return `<b>${tr(round(v[0]))}</b>`;
+    return `<span class="per-star">${v.map((n, i) => (i === star - 1 ? `<b>${tr(round(n))}</b>` : tr(round(n)))).join('/')}</span>`;
+  })}</span>`;
 }
 
 export const stars = (n: number) => `<span class="stars s${n}" role="img" aria-label="${n} star">${'★'.repeat(n)}</span>`;
@@ -61,10 +63,19 @@ export function unitCard(u: { id: string; star: Star; items: string[] }, action 
     ${action}`;
 }
 
+const barText = (now: number, max: number, shield: number) => (shield > 0 ? `${now}/${max} and ${shield} shield` : `${now}/${max}`);
+
+/** What a camera would do for one of your traits. */
+function goesTo({ id, now, then, need, on }: Outlook['traits'][number]): string {
+  const { name, levels } = TRAITS[id];
+  if (on) return `${name} goes from ${now} to ${then}, which switches on ${levels.find((l) => l.need === then)!.text}`;
+  return need > then ? `${name} goes from ${now} to ${then}, ${need} needed` : `${name} goes from ${now} to ${then}`;
+}
+
 /** A camera's numbers while it fights. */
 export function liveCard(f: Fighter, time: number): string {
   const d = f.def;
-  const bar = (label: string, now: number, max: number, cls: string, extra = 0) => `<div class="${cls}"><dt>${label}</dt><dd><i style="--d:${Math.max(0, Math.min(1, now / max)) * 100}%"></i><b>${Math.min(Math.ceil(now), Math.round(max))}/${Math.round(max)}${extra > 0 ? ` and ${Math.round(extra)} shield` : ''}</b></dd></div>`;
+  const bar = (label: string, now: number, max: number, cls: string, extra = 0) => `<div class="${cls}"><dt>${label}</dt><dd><i style="--d:${Math.max(0, Math.min(1, now / max)) * 100}%"></i><b>${barText(Math.min(Math.ceil(now), Math.round(max)), Math.round(max), Math.round(extra))}</b></dd></div>`;
   const list = statusOf(f, time, false);
   const t = f.target?.alive ? f.target : null;
   return `
@@ -80,14 +91,14 @@ export function liveCard(f: Fighter, time: number): string {
 }
 
 const outlookLines = ({ traits, left, all, owned }: Outlook) => `<section class="outlook">
-    ${traits.length ? `<ul>${traits.map((t) => `<li class="${t.on ? 'on' : ''}">${traitIcon(t.id)}<span>${TRAITS[t.id].name} goes from ${t.now} to ${t.then}${t.on ? `, which switches on ${TRAITS[t.id].levels.find((l) => l.need === t.then)!.text}` : t.need > t.then ? `, ${t.need} needed` : ''}</span></li>`).join('')}</ul>`
+    ${traits.length ? `<ul>${traits.map((t) => `<li class="${t.on ? 'on' : ''}">${traitIcon(t.id)}<span>${goesTo(t)}</span></li>`).join('')}</ul>`
     : '<p>Already on the table, so no new traits.</p>'}
     <p>${left} of ${all} copies left to find.${owned ? ` You have ${owned}.` : ''}</p></section>`;
 
 /** Chances of each price for a new slide, now and one level up. */
 export const oddsCard = (level: number, now: readonly number[], next?: readonly number[]) => `<header class="plain"><div><h3>What new slides cost</h3></div></header>
   <section><table class="chances"><tr><td></td>${now.map((_, i) => `<th class="cost-${i + 1}"><b>${i + 1}</b></th>`).join('')}</tr>
-  ${([[level, now], ...(next ? [[level + 1, next]] : [])] as [number, readonly number[]][]).map(([l, odds], i) => `<tr><th>Level ${l}${i ? '' : ', now'}</th>${odds.map((n) => `<td>${n ? `${n}%` : ''}</td>`).join('')}</tr>`).join('')}</table>
+  ${([[level, now], ...(next ? [[level + 1, next]] : [])] as [number, readonly number[]][]).map(([l, odds], i) => `<tr><th>${i ? `Level ${l}` : `Level ${l}, now`}</th>${odds.map((n) => `<td>${n ? `${n}%` : ''}</td>`).join('')}</tr>`).join('')}</table>
   <p>Buy experience to reach the dearer cameras sooner.</p></section>`;
 
 export function traitCard(id: TraitId, level: number, count: number, owned: Set<string>, members: { id: string }[]): string {

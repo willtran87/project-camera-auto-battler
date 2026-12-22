@@ -5,6 +5,8 @@ export interface Table {
   /** The camera whose details are open. */
   selected: number | null;
   readonly canAct: boolean;
+  /** Whether a camera is there to be looked at, not moved. */
+  fixed?(uid: number): boolean;
   unit(uid: number): OwnedUnit | undefined;
   unitAt(spot: Spot): OwnedUnit | undefined;
   spots(): Spot[];

@@ -10,6 +10,8 @@ export type FxEvent = (
   | { t: 'fx'; kind: 'dive'; from: number; cell: number; dur: number }
   /** Something large lands on a cell. */
   | { t: 'fx'; kind: 'drop'; cell: number; dur: number }
+  /** Someone is fenced off. */
+  | { t: 'fx'; kind: 'fence'; to: number; dur: number }
   /** Something is about to happen on a cell. */
   | { t: 'fx'; kind: 'aim'; cell: number; dur: number }
   | { t: 'fx'; kind: 'cut' }
@@ -30,6 +32,10 @@ export type CombatEvent =
   | { t: 'death'; uid: number; src: number }
   /** Knocked out, but not for good. */
   | { t: 'save'; uid: number }
+  /** Becomes this many times as strong, and as large as that calls for. */
+  | { t: 'grow'; uid: number; by: number }
+  /** The bass drops: everyone is faster for a moment. */
+  | { t: 'beat' }
   /** From now on everything hits harder and harder. */
   | { t: 'overtime' }
   | { t: 'end'; winner: 0 | 1 | null }

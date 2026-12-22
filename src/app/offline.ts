@@ -23,4 +23,6 @@ export function renew() {
   if (!waiting) return location.reload();
   navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
   waiting.postMessage('switch');
+  // Normally that takes a moment. If nothing comes of it, start again all the same.
+  setTimeout(() => location.reload(), 5000);
 }

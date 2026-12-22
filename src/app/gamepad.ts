@@ -1,4 +1,6 @@
 import { buzzPad } from './buzz';
+import { ACTIONS, buttonFor } from './keys';
+import type { Action, Buttons } from './keys';
 
 /**
  * Controller support. The left stick moves a pointer that acts as a mouse, so everything in the
@@ -10,7 +12,7 @@ const SPEED = 1.05;
 /** PlayStation controllers, by name or by the maker's number. They have shapes on their buttons. */
 const SONY = /054c|dualsense|dualshock|playstation/i;
 /** Standard mapping: button number to the key it stands for. */
-const KEYS: Record<number, string> = { 1: 'Escape', 2: 'e', 3: 'd', 4: 'z', 5: 'f', 9: ' ' };
+const keysOf = (pad: Buttons): [number, string][] => [[1, 'Escape'], ...ACTIONS.flatMap((a): [number, string][] => { const b = buttonFor(a, pad); return b === null ? [] : [[b, a.id]]; })];
 
 /** A curve that is gentle near the middle, for aiming, and quick at the edge. */
 export function tilt(x: number, y: number): [number, number] {
@@ -28,6 +30,11 @@ export class Pad {
   private over: Element | null = null;
   private pressed: Element | null = null;
   private active = false;
+  private keys = keysOf({});
+  /** A button that does something in the game has been pressed. */
+  onAction: (what: Action) => void = () => {};
+  /** Takes the next button pressed, if it wants it. */
+  listening: ((button: number) => boolean) | null = null;
 
   constructor() {
     this.dot = document.createElement('div');
@@ -35,7 +42,12 @@ export class Pad {
     this.dot.hidden = true;
     document.body.append(this.dot);
     addEventListener('pointermove', (e) => e.isTrusted && this.show(false));
-    addEventListener('gamepaddisconnected', () => this.show(false));
+    // Asking about controllers wakes up a part of the browser that takes its time, so not while the game is starting.
+    setTimeout(() => addEventListener('gamepaddisconnected', () => this.show(false)), 4000);
+  }
+
+  use(pad: Buttons) {
+    this.keys = keysOf(pad);
   }
 
   private show(on: boolean, pad: Gamepad | null = null) {
@@ -84,7 +96,17 @@ export class Pad {
       if (same) this.send('click', at, { button: 0 });
       this.pressed = null;
     }
-    for (const [i, key] of Object.entries(KEYS)) if (now[+i] && !this.was[+i]) dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    // Waiting to hear which button something should be on.
+    if (this.listening) {
+      const i = now.findIndex((p, n) => p && !this.was[n]);
+      if (i >= 0 && this.listening(i)) this.listening = null;
+      return void (this.was = now);
+    }
+    for (const [i, what] of this.keys) {
+      if (!now[i] || this.was[i]) continue;
+      if (what === 'Escape') dispatchEvent(new KeyboardEvent('keydown', { key: what, bubbles: true }));
+      else this.onAction(what as Action);
+    }
     this.was = now;
   }
 }

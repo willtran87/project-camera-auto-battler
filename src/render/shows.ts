@@ -78,6 +78,8 @@ export interface Moment {
   me: UnitView;
   them: UnitView;
   play(life: number, size: number, step: Step, stays?: () => boolean): void;
+  /** How often it had been used before. */
+  turn?: number;
 }
 
 export interface Look {
@@ -96,6 +98,8 @@ export interface Look {
   line?(s: Moment, from: THREE.Vector3, dir: THREE.Vector3, dur: number): void;
   /** On every camera its damage reaches. */
   hit?(s: Moment, on: UnitView): void;
+  /** Round a camera that can't get out. */
+  fence?(s: Moment, on: UnitView, dur: number): void;
 }
 
 const v = new THREE.Vector3();
@@ -147,6 +151,18 @@ const beside = (at: THREE.Vector3) => new THREE.Vector3(at.x, at.y, at.z + 0.98)
 const wobble = (speed: number, by: number): Step => (o, t) => void (o.rotation.z = Math.sin(t * speed) * by);
 const wheel = (speed: number): Step => (o, t) => void (o.rotation.z = -t * speed);
 const twirl = (speed: number): Step => (o, t) => void (o.rotation.y = t * speed);
+
+/** One slide after another: the volcano, the family, the dog. `turn` counts them, starting with 0. */
+const slides = (s: Moment) => {
+  const now = (s.turn ?? 0) % 3;
+  s.play(1.9, 1.9, (o, t, nodes) => {
+    up(o, s.me, 1.25);
+    o.rotation.set(LEAN, 0, 0);
+    // The one before is still in the gate until the tray has moved on.
+    const on = t < 0.28 ? (now + 2) % 3 : now;
+    for (const i of [0, 1, 2]) nodes[`Slide${i + 1}`].scale.setScalar(i === on ? 1 : 0.0001);
+  }, here(s.me));
+};
 
 /** What every camera's ability looks like. The props are called fx_<camera id>. */
 export const LOOKS: Record<string, Look> = {
@@ -322,6 +338,45 @@ export const LOOKS: Record<string, Look> = {
     }),
   },
 
+  six45: {
+    light: '#ffd9a0',
+    // The mirror hangs over it, trembling, and slams down when the wait is over.
+    ring: (s) => s.play(3, 1.7, (o, t, nodes) => {
+      up(o, s.me, 1);
+      const shut = Math.max(0, Math.min(1, (t - 2.38) / 0.12));
+      o.rotation.set(LEAN, 0, t > 1.6 && t < 2.4 ? Math.sin(t * 60) * 0.03 : 0);
+      nodes.Arm.rotation.x = -1.25 * (1 - shut ** 3);
+    }, here(s.me)),
+  },
+  meetupp: {
+    light: '#7fd0ff', lit: true,
+    thrown: (s, to) => s.play(1.5, 1.05, (o, t, nodes) => {
+      up(o, to, 0.95 + Math.sin(t * 5) * 0.04);
+      o.rotation.set(LEAN, 0, 0);
+      // An hour a second. It only feels longer.
+      nodes.Hand.rotation.z = -t * 6.28;
+    }, here(to)),
+  },
+  nikkonoss: {
+    light: '#6fd6ff',
+    aim: (s, at, dur) => s.play(dur, 1.45, (o, t, nodes) => {
+      lay(o, at, 0.02);
+      nodes.Fish.rotation.y = -t * 1.7;
+      nodes.Fish.position.y = Math.max(0, Math.sin(t * 3.3)) * 0.34;
+      return 0.4 + 0.6 * (1 - (1 - Math.min(1, t / 0.4)) ** 3);
+    }),
+  },
+  wundx: { light: '#ffcf5a', cast: over(1.5, 1.35, wobble(8, 0.26)) },
+  karousel: { light: '#ffe6b0', cast: (s) => slides(s) },
+  mewtwo: {
+    light: '#ffffff',
+    cast: (s) => s.play(0.95, 1.7, (o, t) => {
+      up(o, s.me, 1.1);
+      o.rotation.set(LEAN, 0, Math.sin(t * 40) * 0.05 * Math.max(0, 0.4 - t));
+      return t < 0.3 ? 0.55 + t * 0.5 : 1 + 0.5 * Math.exp((0.3 - t) * 9);
+    }),
+  },
+
   // Never for sale
   sinnar: {
     light: '#ffe08a',
@@ -338,5 +393,21 @@ export const LOOKS: Record<string, Look> = {
       const k = Math.max(0, Math.min(1, (t - 0.35) / 0.55));
       o.rotation.set(LEAN, 0, Math.PI * k * k * (3 - 2 * k));
     }),
+  },
+  durzt: {
+    light: '#ff6a4a',
+    cast: (s) => s.play(1.9, 2.3, (o, t) => {
+      up(o, s.me, 1.2);
+      o.rotation.set(LEAN, 0, 0);
+      // The picture on the paper grows with whoever it is of.
+      return 0.55 + 0.65 * Math.max(0, Math.min(1, (t - 0.5) / 0.6)) ** 0.6;
+    }),
+  },
+  panopticam: {
+    light: '#ffd23c',
+    fence: (s, on, dur) => s.play(dur, 1.02 * on.size, (o, t) => {
+      lay(o, on.root.position, Math.max(0, 1 - t * 6) * 2.4);
+      o.rotation.y = 0.5;
+    }, here(on)),
   },
 };

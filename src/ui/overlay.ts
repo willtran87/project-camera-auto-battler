@@ -5,6 +5,7 @@ import { itemUrl } from '../render/assets';
 import * as THREE from 'three';
 import { STATUS } from './icons';
 import type { Status } from './icons';
+import { tr } from './words';
 
 export interface PlateInfo {
   star: number;
@@ -161,16 +162,52 @@ export class Overlay {
     for (const uid of [...this.plates.keys()]) if (!uids.has(uid)) this.remove(uid);
   }
 
-  float(at: THREE.Vector3, text: string, kind: string) {
+  /** Words that are up just now, with the room they take and until when. */
+  private words: { x: number; y: number; w: number; until: number }[] = [];
+  /** When each camera last had something said about it that isn't worth repeating at once. */
+  private readonly said = new Map<string, number>();
+
+  /** Nearest free height for a line of words, or null if everything around is taken. */
+  private room(x: number, y: number, w: number): number | null {
+    const now = performance.now();
+    const line = 1.45 * this.rem;
+    this.words = this.words.filter((o) => o.until > now);
+    const plates = [...this.plates.values()].map(({ box: b }) => ({ x: b.x + b.dx, y: b.y + b.dy - b.h / 2, w: b.w, h: b.h }));
+    for (const step of [0, 1, -1, 2, -2, 3]) {
+      const at = y + step * line;
+      const hit = this.words.some((o) => Math.abs(o.y - at) < line * 0.95 && Math.abs(o.x - x) < (o.w + w) / 2)
+        || plates.some((p) => Math.abs(p.y - at) < (p.h + line) / 2 - 2 && Math.abs(p.x - x) < (p.w + w) / 2 - 4);
+      if (!hit) return at;
+    }
+    return null;
+  }
+
+  /** `about` is whose words they are, so that the same thing isn't said twice in a row. */
+  float(at: THREE.Vector3, text: string, kind: string, about?: number) {
     if (this.active > 45) return;
+    text = tr(text);
     const s = this.stage.toScreen(at);
+    if (kind.startsWith('name') || kind === 'miss') {
+      const now = performance.now();
+      const key = `${about}${text}`;
+      if (about !== undefined && now - (this.said.get(key) ?? -1e9) < 900) return;
+      const w = (text.length * 0.56 + 1) * 1.2 * this.rem;
+      const y = this.room(s.x, s.y, w);
+      if (y === null) {
+        // A name is worth a squeeze. A miss is not.
+        if (kind === 'miss') return;
+      } else s.y = y;
+      this.words.push({ x: s.x, y: s.y, w, until: now + (kind === 'miss' ? 450 : 1050) });
+      if (about !== undefined) this.said.set(key, now);
+    }
     const el = this.spare.pop() ?? document.createElement('span');
+    el.translate = false;
     el.className = `float ${kind}`;
     el.textContent = text;
     this.root.append(el);
     this.active++;
     const name = kind.startsWith('name');
-    const dx = name ? 0 : (Math.random() - 0.5) * 46;
+    const dx = name || kind === 'miss' ? 0 : (Math.random() - 0.5) * 46;
     const rise = name ? 10 : 46;
     const base = `translate(${s.x + dx * 0.4}px,${s.y}px) translate(-50%,-50%)`;
     const done = () => {

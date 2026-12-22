@@ -22,15 +22,19 @@ from mathutils import Matrix, Vector  # noqa: E402
 import extras  # noqa: E402
 import lib  # noqa: E402
 from build_sets import boat, taxi  # noqa: E402
-from extras import blob, low_glass, rod, sheet  # noqa: E402
+from extras import blob, low_glass, ribbon, rod, sectors, sheet  # noqa: E402
 from lib import Kit, LEG_H, ROOT, euler  # noqa: E402
 
 lib.PALETTE.update({
     'trophy': ('#ffc531', 0.3, 0.26, {}),
-    'coat': ('#c9a06a', 0.0, 0.8, {}),
-    'skin': ('#e8b48c', 0.0, 0.7, {}),
     'fur': ('#e58a3c', 0.0, 0.9, {}),
     'fur_light': ('#fbe3c4', 0.0, 0.9, {}),
+    'hair_brown_bird': ('#4a3527', 0.0, 0.9, {}),
+    'cardboard': ('#b98a56', 0.0, 0.95, {}),
+    'raindrop': ('#dcecf6', 0.0, 0.12, {'emit': ('#cfe6f5', 0.35)}),
+    'puddle': ('#5e7383', 0.1, 0.05, {}),
+    'firefly': ('#fff3a8', 0.0, 0.5, {'emit': ('#ffe86b', 2.4)}),
+    'mote': ('#fff6e4', 0.0, 0.8, {'emit': ('#fff1d6', 0.7)}),
     'carpet': ('#b3141f', 0.0, 0.95, {}),
     'focus': ('#ffffff', 0.0, 0.5, {'emit': ('#ffffff', 0.9)}),
     'bulb': ('#ffe9b0', 0.0, 0.4, {'emit': ('#ffd98a', 2.2)}),
@@ -559,6 +563,356 @@ def win_cannon(k):
             mat_ids=[0, 0, 0, 0, 0, 0, 1, 1])
     for z in (-.12, .2):
         k.torus(.19, .018, (0, 0, z), 'red', 'Z', 20, 5)
+    k.xf = Matrix.Identity(4)
+
+
+# --------------------------------------------------------------- the concert
+
+def jumper(k, shirt, skin, hair, glow):
+    """One of the front row. Faces -Y, towards the stage. Kit is the body; Arms go up on their own."""
+    k.lathe([(0, 0), (.27, 0), (.25, .5), (.29, .82), (.13, 1.0), (0, 1.02)], (0, 0, 0), shirt, 'Z', 14)
+    k.box((.26, .02, .2), (0, -.262, .62), 'white', .004, 1, (-3, 0, 0))
+    k.text('F/8', .13, (0, -.276, .62), 'black', f='wide', spacing=.86, depth=.002)
+    blob(k, .17, (0, 0, 1.17), skin, 1.06, 14, 8)
+    k.lathe([(.18, -.03), (.175, .08), (.11, .16), (0, .19)], (0, .02, 1.19), hair, 'Z', 14)
+    for s in (-1, 1):
+        blob(k, .02, (s * .06, -.158, 1.19), 'black', 1, 8, 4)
+    blob(k, .035, (0, -.158, 1.1), 'black', .7, 8, 5)
+    arms = part(k, 'Arms', (0, -.02, .86))
+    for s in (-1, 1):
+        rod(arms, .05, .56, (s * .38, 0, .24), skin, n=8, rot=(0, s * 24, 0))
+        blob(arms, .062, (s * .5, 0, .52), skin, 1, 8, 5)
+    rod(arms, .028, .36, (.53, -.02, .72), glow, n=8, rot=(0, 10, 0))
+
+
+@prop('move_fan', yaw=-14)
+def move_fan(k):
+    jumper(k, 'crowd_teal', 'skin_mid', 'black', 'gel_pink')
+
+
+@prop('move_fan2', yaw=-14)
+def move_fan2(k):
+    jumper(k, 'crowd_red', 'skin', 'hair_fair', 'signal_green')
+
+
+@prop('move_surfer', yaw=-60)
+def move_surfer(k):
+    """Being passed along over everybody's heads, still taking pictures. Lies along x, head at +x."""
+    k.lathe([(0, -.42), (.2, -.42), (.27, 0), (.25, .3), (.12, .46), (0, .47)], (0, 0, .24), 'yellow', 'X', 16)
+    blob(k, .17, (.63, 0, .3), 'skin', 1, 14, 8)
+    k.lathe([(.18, -.03), (.175, .08), (.11, .16), (0, .19)], (.66, 0, .3), 'hair_fair', 'X', 14)
+    for s in (-1, 1):
+        rod(k, .075, .5, (-.6, s * .13, .24 + s * .05), 'blue', 'X', 9)
+        k.box((.1, .13, .22), (-.88, s * .13, .3 + s * .05), 'black', .03, 1)
+    rod(k, .045, .4, (.32, .26, .42), 'skin', n=8, rot=(-40, 20, 0))
+    arm = part(k, 'Arm', (.3, -.16, .36))
+    rod(arm, .045, .42, (.06, -.03, .2), 'skin', n=8, rot=(8, 16, 0))
+    arm.box((.26, .12, .18), (.12, -.06, .48), 'black', .02, 1)
+    rod(arm, .065, .08, (.12, -.15, .48), 'satin', '-Y', 14)
+    rod(arm, .05, .012, (.12, -.195, .48), 'glass_blue', '-Y', 12)
+
+
+@prop('move_ball', yaw=0)
+def move_ball(k):
+    r = .46
+    prof = [(r * math.sin(math.pi * i / 10), r * math.cos(math.pi * i / 10)) for i in range(11)]
+    prof[0], prof[-1] = (0, r), (0, -r)
+    sectors(k, prof, (0, 0, 0), ('gel_pink', 'white', 'gel_blue', 'white', 'gel_amber', 'white'), 18, 3)
+
+
+# --------------------------------------------------------------- the safari
+
+@prop('move_elephant', yaw=-50, pitch=10)
+def move_elephant(k):
+    """Faces -Y. Four legs, a Head that nods with its trunk, two ears and a tail."""
+    m = 'elephant'
+    blob(k, .82, (0, .28, 1.42), m, .92, 20, 11)
+    blob(k, .72, (0, -.28, 1.44), m, .9, 20, 11)
+    for name, sx, sy in (('LegsAL', 1, -1), ('LegsAR', -1, 1), ('LegsBL', 1, 1), ('LegsBR', -1, -1)):
+        leg = part(k, name, (sx * .4, sy * .52, .95))
+        rod(leg, .2, .96, (0, 0, -.47), m, n=14, r2=.25)
+        for i in range(3):
+            blob(leg, .055, (-.09 + i * .09, -.18, -.9), 'elephant_light', .8, 8, 5)
+    tail = part(k, 'Tail', (0, 1.06, 1.6))
+    rod(tail, .03, .7, (0, .05, -.34), m, n=7, rot=(-6, 0, 0))
+    blob(tail, .06, (0, .1, -.72), 'graphite', 1.5, 8, 5)
+    head = part(k, 'Head', (0, -.86, 1.78))
+    blob(head, .5, (0, -.18, .02), m, 1.02, 20, 11)
+    for s in (-1, 1):
+        blob(head, .045, (s * .33, -.52, .1), 'black', 1, 10, 6)
+        head.lathe([(.05, 0), (.055, .2), (.03, .5), (0, .62)], (s * .24, -.5, -.28), 'offwhite', '-Y', 10, (-24, 0, s * 8))
+        ear = part(k, 'EarL' if s > 0 else 'EarR', (s * .4, -.86, 1.92))
+        pts = [(0, .2), (s * .34, .34), (s * .66, .18), (s * .68, -.2), (s * .42, -.56), (s * .12, -.34)]
+        ear.extrude(pts[::-s] if s < 0 else pts, .07, (0, -.02, 0), m, 'XZ', .02, 1, (0, 0, s * 26))
+        ear.extrude([(x * .72 + s * .06, z * .72) for x, z in (pts[::-s] if s < 0 else pts)], .02, (0, -.066, 0), 'pink', 'XZ', 0, 1, (0, 0, s * 26))
+    trunk = part(k, 'Trunk', (0, -1.42, 1.66))
+    pts = [Vector((0, -.06 - .22 * math.sin(t * 2.3), -t * 1.16)) for t in (i / 7 for i in range(8))]
+    for i, (a, b) in enumerate(zip(pts, pts[1:])):
+        d = b - a
+        rod(trunk, .175 - .014 * i, d.length * 1.12, (a + b) / 2, m if i % 2 else 'elephant_light', n=12, r2=.187 - .014 * i, rot=(math.degrees(math.atan2(d.y, -d.z)), 0, 0))
+    # somebody's lens cap on its back: it never forgets
+    k.cyl(.17, .05, (.1, -.1, 2.12), 'black', n=18, bevel=.01, seg=1)
+
+
+@prop('move_meerkat', yaw=-24)
+def move_meerkat(k):
+    """Stands up in its burrow for a look. Head turns."""
+    k.lathe([(0, 0), (.13, 0), (.15, .22), (.11, .48), (.07, .58), (0, .6)], (0, 0, 0), 'giraffe', 'Z', 14)
+    k.lathe([(0, 0), (.09, .02), (.1, .2), (.06, .42), (0, .44)], (0, -.062, .04), 'fur_light', 'Z', 12)
+    for s in (-1, 1):
+        rod(k, .026, .22, (s * .09, -.1, .36), 'giraffe', n=7, rot=(38, 0, -s * 12))
+    head = part(k, 'Head', (0, 0, .6))
+    blob(head, .115, (0, 0, .06), 'giraffe', .95, 14, 8)
+    head.lathe([(.075, 0), (.045, .09), (.02, .14), (0, .145)], (0, -.07, .045), 'fur_light', '-Y', 10)
+    blob(head, .022, (0, -.215, .05), 'black', 1, 8, 5)
+    for s in (-1, 1):
+        blob(head, .038, (s * .058, -.082, .082), 'wood', 1, 8, 5)
+        blob(head, .018, (s * .06, -.114, .086), 'black', 1, 8, 5)
+        blob(head, .032, (s * .108, .02, .08), 'wood', 1, 8, 5)
+
+
+@prop('move_burrow', pitch=30)
+def move_burrow(k):
+    k.lathe([(.16, -.02), (.2, .08), (.34, .06), (.5, 0)], (0, 0, 0), 'termite', 'Z', 18)
+    rod(k, .17, .02, (0, 0, .015), 'black', n=16)
+
+
+@prop('move_vulture', yaw=-50)
+def move_vulture(k):
+    """Circling, hopefully. Wings on their own nodes."""
+    k.lathe([(0, -.3), (.08, -.22), (.14, 0), (.1, .22), (0, .3)], (0, 0, 0), 'hair_brown_bird', '-Y', 12)
+    k.extrude([(-.05, 0), (.05, 0), (.13, .28), (-.13, .28)], .02, (0, .24, 0), 'graphite', 'XY', 0)
+    rod(k, .045, .2, (0, -.34, .04), 'pink', '-Y', 8, rot=(-20, 0, 0))
+    k.torus(.07, .035, (0, -.26, .02), 'offwhite', '-Y', 12, 6)
+    blob(k, .065, (0, -.46, .08), 'pink', 1, 10, 6)
+    k.lathe([(.03, 0), (0, .1)], (0, -.5, .065), 'orange', '-Y', 6)
+    for s in (-1, 1):
+        w = part(k, 'WingL' if s > 0 else 'WingR', (s * .1, 0, .04))
+        pts = [(0, -.14), (s * .5, -.2), (s * .92, -.06), (s * .9, .04), (s * .84, .02), (s * .82, .14), (s * .72, .08), (s * .68, .2), (s * .56, .12), (s * .3, .2), (0, .14)]
+        w.extrude(pts[::s], .025, (0, 0, 0), 'hair_brown_bird', 'XY', 0)
+        w.extrude([(s * .02, -.12), (s * .46, -.17), (s * .44, -.04), (s * .02, .0)][::s], .03, (0, 0, .004), 'offwhite', 'XY', 0)
+
+
+# --------------------------------------------------------------- weather
+# Clumps of drops and the like, about 9 across, 6 deep and 5 high. The game lets a few of them fall or drift.
+
+def scatter(seed, n, w=9.0, d=6.4, h=5.0):
+    rng = random.Random(seed)
+    # one in each square of a grid, so that they never bunch up
+    nx = max(1, round(math.sqrt(n * w / d)))
+    ny = -(-n // nx)
+    for i in range(n):
+        yield rng, ((i % nx + rng.random()) / nx - .5) * w, ((i // nx + rng.random()) / ny - .5) * d, rng.random() * h
+
+
+@prop('air_rain', pitch=6)
+def air_rain(k):
+    for rng, x, y, z in scatter(3, 84):
+        ln = rng.uniform(.26, .46)
+        k.lathe([(0, 0), (.012, .03), (.0045, ln * .5), (0, ln)], (x, y, z), 'raindrop', 'Z', 5, (0, 5, 0))
+
+
+@prop('air_splash', pitch=40)
+def air_splash(k):
+    """Where drops land: little crowns, all rising together."""
+    for rng, x, y, _ in scatter(9, 34, 17.0, 10.0):
+        s = rng.uniform(.7, 1.2)
+        k.lathe([(.035 * s, .0), (.075 * s, .055 * s), (.088 * s, .06 * s), (.05 * s, 0)], (x, y, 0), 'raindrop', 'Z', 8)
+        for i in range(3):
+            a = rng.uniform(0, 6.3)
+            blob(k, .013 * s, (x + .1 * s * math.cos(a), y + .1 * s * math.sin(a), .1 * s), 'raindrop', 1, 5, 3)
+
+
+@prop('air_puddles', pitch=50)
+def air_puddles(k):
+    """Three puddles, for the corners of the paper."""
+    for cx, cy, r, seed in ((-7.5, 4.7, .85, 1), (7.4, -3.95, .8, 2), (-7.6, -3.9, .6, 3)):
+        pts = []
+        for i in range(26):
+            a = 2 * math.pi * i / 26
+            q = r * (1 + .16 * math.sin(3 * a + seed) + .09 * math.sin(5 * a + seed * 2))
+            pts.append((q * math.cos(a) * 1.15, q * math.sin(a) * .7))
+        k.extrude(pts, .016, (cx, cy, .008), 'puddle', 'XY', 0)
+
+
+@prop('air_firefly', pitch=6)
+def air_firefly(k):
+    for rng, x, y, z in scatter(5, 16, 15, 9, 2.4):
+        blob(k, rng.uniform(.026, .042), (x, y, z + .5), 'firefly', 1, 6, 4)
+
+
+@prop('air_seeds', pitch=6)
+def air_seeds(k):
+    """Grass seeds on the wind, each with a tuft."""
+    for rng, x, y, z in scatter(6, 26, 15, 9, 3.0):
+        t = (rng.uniform(-40, 40), rng.uniform(-60, 60), rng.uniform(0, 360))
+        keep = k.xf
+        k.xf = Matrix.Translation((x, y, z + .3)) @ euler(t)
+        rod(k, .006, .12, (0, 0, 0), 'straw', n=4)
+        for i in range(3):
+            k.box((.075, .008, .008), (0, 0, .06), 'print_white', 0, 1, (0, 24, i * 60))
+        k.xf = keep
+
+
+@prop('air_glitter', pitch=6)
+def air_glitter(k):
+    """What is left in the air after the last confetti cannon."""
+    for rng, x, y, z in scatter(8, 44, 15, 9, 4.6):
+        k.box((.07, .045, .006), (x, y, z), rng.choice(('gel_pink', 'gel_blue', 'gel_amber', 'signal_green', 'white')), 0, 1,
+              (rng.uniform(0, 180), rng.uniform(0, 180), rng.uniform(0, 180)))
+
+
+@prop('air_dust', pitch=6)
+def air_dust(k):
+    """Dust in the light of a studio lamp."""
+    for rng, x, y, z in scatter(12, 34, 15, 9, 3.4):
+        blob(k, rng.uniform(.007, .014), (x, y, z + .3), 'mote', 1, 5, 3)
+
+
+# --------------------------------------------------------------- the end of a run that was not won
+
+@prop('lose_case', yaw=-20, pitch=20)
+def lose_case(k):
+    """An open flight case with the sad half of the kit already inside. Stands on the table."""
+    w, d = 3.2, 1.7
+    k.box((w, d, .1), (0, 0, .13), 'graphite', .02, 1)
+    for s in (-1, 1):
+        k.box((w, .09, .8), (0, s * (d / 2 - .045), .5), 'graphite', .02, 1)
+        k.box((.09, d, .8), (s * (w / 2 - .045), 0, .5), 'graphite', .02, 1)
+        for y in (-1, 1):
+            k.box((.1, .1, .86), (s * (w / 2 - .02), y * (d / 2 - .02), .5), 'chrome', .012, 1)
+            rod(k, .1, .07, (s * w * .4, y * d * .36, .08), 'black', 'X', 12)
+    for y in (-1, 1):
+        k.box((w + .05, .04, .06), (0, y * (d / 2), .89), 'chrome', .006, 1)
+    k.box((w - .2, d - .2, .3), (0, 0, .32), 'foam_dark', .03, 1)
+    k.text('GOING HOME', .28, (0, -d / 2 - .012, .5), 'ink', f='wide', spacing=.86, depth=.004)
+    # the lid, thrown back
+    k.xf = Matrix.Translation((0, d / 2, .92)) @ euler((74, 0, 0))
+    k.box((w, d, .1), (0, d / 2, -.3), 'graphite', .02, 1)
+    for s in (-1, 1):
+        k.box((.09, d, .34), (s * (w / 2 - .045), d / 2, -.16), 'graphite', .02, 1)
+    k.box((w, .09, .34), (0, d - .045, -.16), 'graphite', .02, 1)
+    k.box((w - .24, d - .24, .08), (0, d / 2, -.24), 'foam', .02, 1)
+    k.text('BETTER LUCK', .3, (0, d * .62, -.196), 'ink', 'top', 'wide', spacing=.86, depth=.004)
+    k.text('NEXT ROLL', .3, (0, d * .38, -.196), 'ink', 'top', 'wide', spacing=.86, depth=.004)
+    k.xf = Matrix.Identity(4)
+    # an umbrella, a rolled backdrop and a thermos sticking out
+    k.cyl(.11, 1.7, (-.95, .2, 1.05), 'pink', n=18, bevel=.01, seg=1, rot=(-10, -20, 0))
+    k.cyl(.07, 1.74, (-.95, .2, 1.05), 'wood_light', n=14, bevel=0, rot=(-10, -20, 0))
+    k.cyl(.13, .62, (1.05, .1, .82), 'shop_teal', n=18, bevel=.02, seg=1, rot=(4, 12, 0))
+    k.cyl(.11, .16, (1.13, .08, 1.2), 'satin', n=18, bevel=.02, seg=1, rot=(4, 12, 0))
+
+
+@prop('lose_lamp', yaw=-20)
+def lose_lamp(k):
+    """The one lamp nobody has switched off yet. Shade is what swings."""
+    for a in (30, 150, 270):
+        k.xf = euler((0, 0, a))
+        rod(k, .03, 1.0, (.34, 0, .34), 'black', n=8, rot=(0, -42, 0))
+    k.xf = Matrix.Identity(4)
+    rod(k, .04, 3.3, (0, 0, 1.75), 'black', n=10)
+    rod(k, .03, 1.1, (.5, 0, 3.38), 'black', 'X', 8)
+    shade = part(k, 'Shade', (1.02, 0, 3.38))
+    rod(shade, .012, .5, (0, 0, -.25), 'black', n=6)
+    shade.lathe([(.05, .0), (.14, -.04), (.4, -.32), (.42, -.32), (.42, -.35), (.38, -.35), (.12, -.08)], (0, 0, -.45), 'shop_teal', 'Z', 22)
+    blob(shade, .11, (0, 0, -.7), 'bulb', 1.1, 14, 8)
+
+
+@prop('lose_film', yaw=-30, pitch=30)
+def lose_film(k):
+    """A roll that opened in the light, all over the floor."""
+    k.xf = Matrix.Translation((0, 0, .3)) @ euler((0, 90, 24))
+    k.cyl(.3, .84, (0, 0, 0), 'yellow', n=26, bevel=.01, seg=1)
+    for s in (-1, 1):
+        k.cyl(.315, .05, (0, 0, s * .42), 'black', n=26, bevel=.01, seg=1)
+    k.xf = Matrix.Identity(4)
+    pts = []
+    n = 44
+    for i in range(n + 1):
+        t = i / n
+        pts.append(Vector((.2 + 2.9 * t + .34 * math.sin(t * 15), -.25 - 1.0 * t + .5 * math.sin(t * 8.4), .05 + .26 * abs(math.sin(t * 15 + .6)) * (1 - t * .5))))
+    ribbon(k, pts, [(.3, 1, 0)] * (n + 1), .36, .014, ('film',))
+    for i in range(1, n):
+        a = pts[i + 1] - pts[i - 1]
+        w = Vector((.3, 1, 0)).normalized()
+        for s in (-1, 1):
+            p = pts[i] + w * s * .145
+            k.box((.045, .03, .02), (p.x, p.y, p.z + .006), 'offwhite', 0, 1, (0, -math.degrees(math.atan2(a.z, a.x)), 17))
+
+
+@prop('lose_box', yaw=-24, pitch=20)
+def lose_box(k):
+    """A cardboard box, with a sign."""
+    w, d, h = 1.5, 1.1, .8
+    for s in (-1, 1):
+        k.box((w, .04, h), (0, s * d / 2, h / 2), 'cardboard', 0)
+        k.box((.04, d, h), (s * w / 2, 0, h / 2), 'cardboard', 0)
+        k.box((w, .5, .035), (0, s * (d / 2 + .2), h + .02), 'cardboard', 0, 1, (s * 26, 0, 0))
+        k.box((.42, d, .035), (s * (w / 2 + .16), 0, h - .06), 'cardboard', 0, 1, (0, s * 44, 0))
+    k.box((w, d, .04), (0, 0, .03), 'cardboard', 0)
+    k.box((1.24, .03, .56), (0, -d / 2 - .03, .4), 'print_white', .004, 1, (0, 3, 0))
+    k.text('FREE TO A', .15, (0, -d / 2 - .05, .52), 'black', f='script', rot=-3, depth=.003)
+    k.text('GOOD HOME', .17, (0, -d / 2 - .05, .3), 'red', f='script', rot=-3, depth=.003)
+    k.box((.5, .3, .42), (-.3, .05, .72), 'graphite', .04, 1, (0, 14, 10))
+    rod(k, .07, .9, (.36, .1, .84), 'black', n=12, rot=(-8, 24, 0))
+    blob(k, .22, (.12, .22, .82), 'yellow', .8, 14, 7)
+
+
+@prop('lose_second', yaw=-20, pitch=14)
+def lose_second(k):
+    """A cup made of what was lying around: a paper cup on a film can. The label says which place it is for."""
+    k.cyl(.34, .3, (0, 0, .15), 'black', n=28, bevel=.02, seg=1)
+    k.cyl(.35, .05, (0, 0, .28), 'graphite', n=28, bevel=.01, seg=1)
+    k.lathe([(0, 0), (.19, 0), (.3, .62), (.32, .62), (.32, .66), (.28, .66), (.18, .06), (0, .06)], (0, 0, .3), 'print_white', 'Z', 26)
+    k.lathe([(.222, .16), (.262, .4), (.268, .4), (.228, .16)], (0, 0, .3), 'red', 'Z', 26)
+    for s in (-1, 1):
+        k.torus(.14, .026, (s * .34, 0, .66), 'tape', '-Y', 18, 6)
+    k.text('WELL TRIED', .066, (0, -.345, .15), 'ink', f='wide', spacing=.84, depth=.003)
+
+
+# --------------------------------------------------------------- for the rarest trait levels
+
+@prop('rare_plate', pitch=34)
+def rare_plate(k):
+    """A gold plinth under every member. Lies on the table; the camera stands on it. Rim turns."""
+    k.lathe([(0, .035), (.5, .035), (.53, .03), (.56, 0)], (0, 0, 0), 'black', 'Z', 36)
+    rim = part(k, 'Rim', (0, 0, 0))
+    rim.torus(.6, .024, (0, 0, .024), 'trophy', 'Z', 40, 6)
+    for i in range(8):
+        a = 45 * i
+        c = math.radians(a)
+        rim.extrude([(-.09, -.02), (.09, -.02), (0, .13)], .03, (.62 * math.cos(c), .62 * math.sin(c), .02), 'trophy', 'XY', 0, 1, (0, 0, a - 90))
+        blob(rim, .026, (.6 * math.cos(c + .39), .6 * math.sin(c + .39), .045), 'glint', 1, 8, 5)
+
+
+@prop('rare_banner', yaw=-16, pitch=8)
+def rare_banner(k):
+    """A standard carried in for a whole team. Cloth waves; its colour is the trait's, so it is white here."""
+    k.cyl(.26, .08, (0, 0, .04), 'black', n=22, bevel=.02, seg=1)
+    rod(k, .035, 3.1, (0, 0, 1.58), 'trophy', n=10)
+    k.lathe([(0, 0), (.09, .06), (.03, .16), (.07, .24), (0, .42)], (0, 0, 3.12), 'trophy', 'Z', 12)
+    rod(k, .028, 1.16, (0, -.03, 2.92), 'trophy', 'X', 8)
+    for s in (-1, 1):
+        blob(k, .05, (s * .6, -.03, 2.92), 'trophy', 1, 10, 6)
+        rod(k, .008, .5, (s * .56, -.05, 2.66), 'trophy', n=5)
+        blob(k, .04, (s * .56, -.05, 2.4), 'trophy', 1.3, 8, 5)
+
+
+@prop('rare_cloth', yaw=-16, pitch=8)
+def rare_cloth(k):
+    """The cloth of the standard, tinted by the game. Origin in the middle of its top edge."""
+    n = 10
+    for i in range(n):
+        x0, x1 = -.5 + i / n, -.5 + (i + 1) / n
+        y0, y1 = (.05 * math.sin(x * 9) for x in (x0, x1))
+        low = [-1.5 - .22 * (1 - abs(x) * 2) if abs(x) < .5 else -1.5 for x in (x0, x1)]
+        k.extrude([(x0, 0), (x1, 0), (x1, low[1]), (x0, low[0])], .02, (0, (y0 + y1) / 2 - .06, 0), 'white', 'XZ', 0, 1)
+    k.torus(.2, .024, (0, -.12, -.7), 'offwhite', '-Y', 26, 6)
+    k.torus(.3, .02, (0, -.12, -.7), 'offwhite', '-Y', 30, 6)
+    for i in range(6):
+        a = 60 * i
+        k.xf = Matrix.Translation((0, -.12, -.7)) @ euler((0, a, 0))
+        k.box((.16, .02, .03), (.09, 0, .1), 'offwhite', 0, 1, (0, 30, 0))
     k.xf = Matrix.Identity(4)
 
 

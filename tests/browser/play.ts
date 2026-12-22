@@ -16,12 +16,14 @@ interface Options extends BrowserContextOptions {
   prefs?: Record<string, unknown>;
   /** Run timers and animations this many times faster. */
   fast?: number;
+  /** The same dice and the same date every time, so that the same scene gives the same picture. */
+  same?: boolean;
   /** Things in the browser's storage beforehand. */
   stored?: Record<string, unknown>;
 }
 
 /** A fresh visitor with the game loaded. The test fails if anything is logged as an error or warning. */
-export async function open(t: TestContext, { prefs = {}, fast = 1, stored = {}, ...options }: Options = {}): Promise<Page> {
+export async function open(t: TestContext, { prefs = {}, fast = 1, stored = {}, same = false, ...options }: Options = {}): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, ...options });
   const wrong: string[] = [];
   t.onTestFinished(async () => {
@@ -40,6 +42,13 @@ export async function open(t: TestContext, { prefs = {}, fast = 1, stored = {}, 
       return animate.call(this, frames, typeof o === 'number' ? o / k : { ...o, duration: Number(o?.duration ?? 0) / k, delay: Number(o?.delay ?? 0) / k });
     };
   }, { keep: { 'autofocus.prefs': { coached: true, muted: true, ...prefs }, ...stored }, k: fast });
+  if (same) await ctx.addInitScript(() => {
+    let s = 1;
+    window.reseed = (n) => { s = n; };
+    Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const day = Date.UTC(2026, 11, 21, 12);
+    Date.now = () => day;
+  });
   const page = await ctx.newPage();
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && wrong.push(m.text().slice(0, 400)));
   page.on('pageerror', (e) => wrong.push(e.stack?.slice(0, 600) ?? e.message));

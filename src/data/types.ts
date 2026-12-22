@@ -58,6 +58,8 @@ export interface ItemDef {
   text: string;
   /** The two pieces it is made from, if it can't be found on its own. */
   from?: [string, string];
+  /** A trait the camera wearing it counts towards from then on. */
+  gives?: TraitId;
 }
 
 /** Something chosen from three: a perk for the run, or an assignment for the next rounds. */

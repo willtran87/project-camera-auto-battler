@@ -2,14 +2,15 @@ import type * as THREE from 'three';
 import { listenTo } from '../ambience';
 import { sound } from '../audio';
 import { ASSIGNMENT_BY_ID } from '../data/choices';
-import { TRAITS, traitsOf } from '../data/traits';
+import { ITEM_BY_ID } from '../data/items';
+import { TRAITS, traitIds, traitsOf } from '../data/traits';
 import type { TraitId } from '../data/types';
 import { unitDef } from '../data/units';
 import { pickMarket } from '../game/ai';
 import { featuresFor } from '../game/schedule';
 import {
-  BENCH_SIZE, POOL_SIZE, boardUnits, buy, buyXp, canTrade, copiesIn, copiesLeft, freeBench, moveUnit, playerTraits, remember, reroll, sell, sellValue, surplus, takeAssignment, takeCopy, takeKit, takePerk,
-  teamSize, tradePerk, undo,
+  BENCH_SIZE, POOL_SIZE, boardUnits, buy, buyXp, canTrade, copiesIn, copiesLeft, foeName, freeBench, moveUnit, playerTraits, remember, reroll, sell, sellValue, kitTrouble, surplus, takeAssignment, takeCopy, takeKit, takePerk,
+  takeWay, teamSize, tradePerk, undo,
 } from '../game/state';
 import type { OwnedUnit, Spot, Undo } from '../game/state';
 import { music } from '../music';
@@ -21,7 +22,8 @@ import { CELLS, isHomeCell } from '../sim/hex';
 import { unitCard } from '../ui/cards';
 import type { Outlook } from '../ui/cards';
 import { isBrand } from '../ui/icons';
-import type { KeptRow } from '../ui/report';
+import type { KeptRow, Story } from '../ui/report';
+import { storyPage } from '../ui/story';
 import * as sheets from '../ui/sheets';
 import { kbd } from '../ui/text';
 import { say } from '../voices';
@@ -39,7 +41,7 @@ export class Shop implements Table {
   /** When it opened. Someone hurrying past a result shouldn't start the next battle by accident. */
   opened = 0;
   traitLevels = new Map<TraitId, number>();
-  kept: { rows: KeptRow[]; open: boolean; why: string } | null = null;
+  kept: { rows: KeptRow[]; open: boolean; why: string; story: Story } | null = null;
 
   constructor(private readonly app: App) {}
 
@@ -47,9 +49,9 @@ export class Shop implements Table {
   outlook(id: string): Outlook {
     const g = this.app.game!;
     const p = this.app.me;
-    const ids = boardUnits(p).map((u) => u.id);
+    const team = boardUnits(p);
     const now = new Map(playerTraits(p).map((t) => [t.id, t]));
-    const then = ids.includes(id) ? [] : traitsOf([...ids, id], p.perks);
+    const then = team.some((u) => u.id === id) ? [] : traitsOf([...team, id], p.perks);
     return {
       traits: then.filter((t) => t.count > (now.get(t.id)?.count ?? 0)).map((t) => ({
         id: t.id, now: now.get(t.id)?.count ?? 0, then: t.count, on: t.level > (now.get(t.id)?.level ?? 0),
@@ -68,7 +70,21 @@ export class Shop implements Table {
     music.place(set);
     listenTo(set);
     this.app.stage.setPaper(paperFor(g.round, this.app.profile.looks.paper));
-    this.app.stage.setFeatures(featuresFor(g.seed, g.round));
+    this.app.stage.setFeatures(featuresFor(g, g.round));
+  }
+
+  /** How the last battle went, from start to finish. */
+  story() {
+    if (!this.kept || (this.app.game?.phase !== 'shop' && this.app.game?.phase !== 'over')) return;
+    this.app.hud.sheet('page story', storyPage(this.kept.story, this.kept.rows, this.kept.why));
+  }
+
+  /** Kit that somebody on the table could carry, but nobody does, in a sentence. */
+  unusedKit(): string | null {
+    const p = this.app.me;
+    const idle = p.kit.filter((i) => boardUnits(p).some((u) => kitTrouble(p, u, i) === null));
+    if (!idle.length) return null;
+    return idle.length === 1 ? `Nobody is carrying your ${ITEM_BY_ID[idle[0]].name.toLowerCase()}.` : `You have ${idle.length} pieces of kit that nobody carries.`;
   }
 
   /** `paid` drops the last round's earnings into the purse. */
@@ -78,6 +94,8 @@ export class Shop implements Table {
     this.opened = performance.now();
     this.dress();
     this.app.hud.setScreen('shop');
+    const next = g.next.find((x) => x.home === this.app.me.id);
+    this.app.company.seat(next && !next.wild ? this.app.arena.rivalOf(next.away)?.id ?? null : null, sceneFor(g.round, g.assignment).set, true);
     this.traitLevels = new Map(playerTraits(this.app.me).map((t) => [t.id, t.level]));
     this.refresh(true);
     this.app.stage.setGrid(true, false);
@@ -91,6 +109,14 @@ export class Shop implements Table {
     }
     this.app.save();
     this.nextChoice();
+    this.app.live.arrive();
+    this.app.hud.say([g.endless ? `Wave ${g.endless}.` : `Round ${g.round}.`, `You have ${this.app.me.gold} gold and ${this.app.me.hp} health.`, next ? `Next you meet ${foeName(g, next.away)}.` : '', this.offers()].filter(Boolean).join(' '));
+  }
+
+  /** The slides, read out. */
+  private offers() {
+    const list = this.app.me.shop.map((id, i) => (id ? `${i + 1}, ${unitDef(id).name} for ${unitDef(id).cost}` : '')).filter(Boolean);
+    return list.length ? `For sale: ${list.join('. ')}.` : '';
   }
 
   /** Show the next thing there is to choose, or clear the way for shopping. */
@@ -100,6 +126,7 @@ export class Shop implements Table {
     if (p.kitOffers.length) this.app.hud.sheet('choice', sheets.kitChoice(p.kitOffers[0], new Set([...p.kit, ...p.units.flatMap((u) => u.items)])), true);
     else if (p.perkOffers.length) this.app.hud.sheet('choice', sheets.perkChoice(p.perkOffers[0], canTrade(p) ? p.perks : [], p.perkOffers.length), true);
     else if (p.copyOffers.length) this.app.hud.sheet('choice', sheets.copyChoice(p.copyOffers[0]), true);
+    else if (g.fork) this.app.hud.sheet('choice', sheets.wayChoice(g), true);
     else if (g.assignmentOffer) this.app.hud.sheet('choice', sheets.jobChoice(g.assignmentOffer, this.app.hud.assignmentEnds(g)), true);
     else if (g.market) this.app.hud.sheet('choice market', sheets.marketPage(g), true);
     else this.app.hud.closeSheet();
@@ -158,9 +185,8 @@ export class Shop implements Table {
       else sound.trait(t.level);
       const color = isBrand(t.id) ? lightOf(t.id) : '#ffffff';
       for (const u of boardUnits(this.app.me)) {
-        const d = unitDef(u.id);
         const v = this.app.views.get(u.uid);
-        if (!v || (d.brand !== t.id && !(d.classes as string[]).includes(t.id))) continue;
+        if (!v || !traitIds(u.id, this.app.me.perks, u.items).includes(t.id)) continue;
         v.perform('hop');
         this.app.stage.fx.ring(v.root.position, 1.15, color, 0.55);
         if (rare) this.app.stage.fx.confetti(v.centre(), 6, [color, '#ffffff']);
@@ -220,6 +246,7 @@ export class Shop implements Table {
     this.changed();
     if (upgraded) this.celebrate(upgraded);
     else if (id) say(id, 'hello');
+    if (id) this.app.hud.say([`Bought ${unitDef(id).name}.`, upgraded ? `It now has ${upgraded.star} stars.` : '', `${this.app.me.gold} gold left.`].filter(Boolean).join(' '));
   }
 
   celebrate(u: OwnedUnit) {
@@ -230,6 +257,7 @@ export class Shop implements Table {
     this.app.stage.fx.ring(v.root.position, 1.7, '#ffffff', 0.6);
     say(u.id, 'up');
     buzz(u.star < 3 ? 'up' : 'won');
+    this.app.company.impressed(u.star > 2);
     if (u.star < 3) return sound.upgrade();
     // Three stars doesn't happen often. Stop and look at it.
     sound.fanfare();
@@ -272,6 +300,7 @@ export class Shop implements Table {
     this.changed();
     this.app.hud.dealSlides();
     this.welcomeRare([]);
+    this.app.hud.say(this.offers());
   }
 
   xp() {
@@ -281,6 +310,7 @@ export class Shop implements Table {
     if (this.app.me.level > before) sound.upgrade();
     else sound.coin();
     this.changed();
+    this.app.hud.say(`Level ${this.app.me.level}. You may field ${teamSize(this.app.me)} cameras.`);
   }
 
   sell(uid: number) {
@@ -331,6 +361,9 @@ export class Shop implements Table {
       this.changed();
       if (u && u.star > 1) this.celebrate(u);
       return this.nextChoice();
+    } else if (d.way) {
+      const way = takeWay(g, +d.way);
+      if (way) sound.clip();
     } else if (d.job) {
       const id = takeAssignment(g, +d.job);
       sound.shutter(true);

@@ -4,6 +4,7 @@ import type { Print } from '../app/photos';
 import { looksFrom, unlocked } from '../app/profile';
 import type { Profile } from '../app/profile';
 import type { Settings } from '../app/settings';
+import { ACTIONS, buttonFor, buttonName, keyFor, keyName } from '../app/keys';
 import { ACHIEVEMENTS } from '../data/achievements';
 import { ASSIGNMENT_BY_ID, PAIRS, PERK_BY_ID, PUSH, perkBase } from '../data/choices';
 import { ITEM_BY_ID } from '../data/items';
@@ -15,22 +16,25 @@ import { TEAMS } from '../data/teams';
 import { TRAITS, traitsOf } from '../data/traits';
 import type { TraitId } from '../data/types';
 import { unitDef } from '../data/units';
-import { boardUnits } from '../game/state';
+import type { Stop } from '../game/schedule';
+import { WILD_NAMES, boardUnits } from '../game/state';
 import type { Game, Mode, Player } from '../game/state';
-import { itemUrl, portraitUrl, setUrl } from '../render/assets';
+import { cardUrl, itemUrl, portraitUrl } from '../render/assets';
 import { isPro } from './cards';
 import { slideName } from './hud';
+import { masteryTab, runsTab } from './record';
 import { PENCIL_RING, traitIcon } from './icons';
-import { escape, kbd, ordinal } from './text';
+import { escape, kbd, nice, ordinal } from './text';
+import { LANGUAGES } from './words';
 
 export const MODES: { id: Mode; name: string; text: string }[] = [
-  { id: 'auto', name: 'Auto', text: 'Relaxed. Rivals level late and buy odd things, and losing costs you a third less health.' },
+  { id: 'auto', name: 'Auto', text: 'Relaxed. Rivals level late and buy odd things, and losing costs you half as much health.' },
   { id: 'program', name: 'Program', text: 'Balanced. Rivals build proper teams.' },
   { id: 'manual', name: 'Manual', text: 'Tough. Rivals plan ahead and get extra gold.' },
 ];
 
-/** Something that would throw away the run you are in the middle of. */
-export type Asking = 'new' | 'daily' | null;
+/** Something that would throw away the run you are in the middle of, as the button that does it would say it. */
+export type Asking = { label: string; go: () => void } | null;
 
 export function titlePage(s: Settings, saved: Game | null, p: Profile, dailyDone: number | null, asking: Asking = null): string {
   const at = saved && (saved.endless ? `wave ${saved.endless}` : `round ${saved.round}`);
@@ -38,43 +42,37 @@ export function titlePage(s: Settings, saved: Game | null, p: Profile, dailyDone
   const pushing = s.mode === 'manual' && p.push > 0;
   const push = Math.min(s.push, p.push);
   return `
-    <h1>Autofocus</h1>
+    <h1><span>Autofocus</span></h1>
     <p class="pitch">Build a team of cameras, set them on the paper and let them settle it.</p>
     <div class="start">
       <div class="mode" data-mode="${s.mode}">
         <div class="dial" aria-hidden="true"><i></i></div>
         <div role="radiogroup" aria-label="Difficulty">${MODES.map((x) => `<button role="radio" aria-checked="${x.id === s.mode}" data-set-mode="${x.id}">${x.name}</button>`).join('')}</div>
-        <div class="about"><p>${pushing && push ? PUSH.slice(0, push).map((x) => x.text).join(' ') : m.text}</p>
+        <div class="about"><div class="length" role="radiogroup" aria-label="Length of a run"><button role="radio" aria-checked="${!s.quick}" data-length="full">Full run</button><button role="radio" aria-checked="${s.quick}" data-length="quick">Quick run</button></div><p>${s.quick ? 'About 10 rounds instead of 20. Everything comes sooner. ' : ''}${pushing && push ? PUSH.slice(0, push).map((x) => x.text).join(' ') : m.text}</p>
           ${pushing ? `<div class="push" role="radiogroup" aria-label="Exposure compensation, for harder rivals">${Array.from({ length: p.push + 1 }, (_, i) => `<button role="radio" aria-checked="${i === push}" data-push="${i}">${i ? `+${i}` : '0'}</button>`).join('')}</div>` : ''}</div>
       </div>
       <div class="ways">
         <div class="go">
-          ${asking && saved ? `<p class="ask" role="alert">That ends the run you are in, at ${at}.</p><button class="primary" data-act="title-back">Keep it</button><button data-act="${asking}-now">${asking === 'new' ? 'Start a new game' : 'Start the daily shoot'}</button></div>`
+          ${asking && saved ? `<p class="ask" role="alert">That ends the run you are in, at ${at}.</p><button class="primary" data-act="title-back">Keep it</button><button data-act="ask-now">${asking.label}</button></div>`
           : `${saved ? `<button class="primary" data-act="continue">Continue ${at}</button><button data-act="new">New game</button>` : '<button class="primary" data-act="new">New game</button>'}
           <button data-act="daily">Daily shoot${dailyDone ? ` <small>best ${ordinal(dailyDone)}</small>` : ''}</button>
         </div>`}
         <nav>
-          <button data-act="friend">Play a friend's team</button>
+          <button data-act="special">Special runs</button>
+          <button data-act="puzzles">Puzzles</button>
+          <button data-act="live">Play with friends</button>
           <button data-act="album">Album</button>
           <button data-act="guide">Meet the cameras</button>
           <button data-act="test">Try out teams</button>
+          <button data-act="howto">How it works</button>
           <button data-act="menu">Settings</button>
         </nav>
       </div>
     </div>`;
 }
 
-const page = (title: string, body: string, extra = '') =>
+export const page = (title: string, body: string, extra = '') =>
   `<header><h2>${title}</h2>${extra}<button data-act="close-page">Back</button></header>${body}`;
-
-export const friendPage = (problem = '') => page("Play a friend's team", `
-  <form class="friend" data-form="friend">
-    <p>Ask your friend for a team code. They get one at the end of a run. Their team then takes a seat at your table and plays that run again, round by round.</p>
-    <label for="code">Team code</label>
-    <textarea id="code" name="code" rows="4" spellcheck="false" autocomplete="off" placeholder="AF1."></textarea>
-    ${problem ? `<p class="problem" role="alert">${problem}</p>` : ''}
-    <button class="primary">Start with this team</button>
-  </form>`);
 
 // ------------------------------------------------------------------ choices during a run
 
@@ -90,7 +88,7 @@ export const kitChoice = (offer: string[], have: ReadonlySet<string>) => `<h2>Ch
 export const perkChoice = (offer: string[], trade: readonly string[] = [], picks = 1) => `<h2>${picks > 1 ? 'Pick two perks for the rest of the run' : 'Pick a perk for the rest of the run'}</h2><div class="offers perks">${offer.map((id, i) => {
   const { name, text, also } = PERK_BY_ID[id];
   const two = perkBase(id) !== id;
-  return `<button data-perk="${i}" class="${two ? 'two' : ''}">${also ? `<span class="swap">${traitIcon(also[0])}${traitIcon(also[1])}</span>` : ''}<b>${name}</b><span>${text}</span>${two ? '<em>Improves the one you have</em>' : ''}</button>`;
+  return `<button data-perk="${i}" class="${two ? 'two' : ''}"><img src="${cardUrl(`perk_${perkBase(id)}`)}" alt="" />${also ? `<span class="swap">${traitIcon(also[0])}${traitIcon(also[1])}</span>` : ''}<b>${name}</b><span>${text}</span>${two ? '<em>Improves the one you have</em>' : ''}</button>`;
 }).join('')}</div>${trade.length ? `<p class="trade">Or give one up to pick two: ${trade.map((id) => `<button data-trade="${id}">${PERK_BY_ID[id].name}</button>`).join('')}</p>` : ''}${PEEK}`;
 
 export const copyChoice = (offer: string[]) => `<h2>Your double left something behind</h2><p>Keep a copy of one of these.</p><div class="offers copies">${offer.map((id, i) =>
@@ -104,25 +102,44 @@ export function goalsPage(p: Player, goal: string | null): string {
     const on = t.id === goal;
     const traits = traitsOf(t.units).filter((x) => x.level > 1 || x.count > 2).slice(0, 4);
     return `<li class="${on ? 'on' : ''}"><div><h3>${t.name}</h3><p>${t.text}</p><ul class="trait-line">${traits.map((x) => `<li>${traitIcon(x.id)}${TRAITS[x.id].name} ${x.count}</li>`).join('')}</ul></div>
-      <ol>${t.units.map((id) => `<li class="cost-${unitDef(id).cost} ${have.has(id) ? 'have' : ''}"><button data-guide="${id}"><img src="${portraitUrl(id)}" alt="${unitDef(id).name}${have.has(id) ? ', yours' : ''}" loading="lazy" /></button></li>`).join('')}</ol>
+      <ol>${t.units.map((id) => `<li class="cost-${unitDef(id).cost} ${have.has(id) ? 'have' : ''}"><button data-guide="${id}"><img src="${portraitUrl(id)}" alt="${have.has(id) ? `${unitDef(id).name}, yours` : unitDef(id).name}" loading="lazy" /></button></li>`).join('')}</ol>
       <div class="pin"><button class="${on ? '' : 'primary'}" data-goal="${on ? '' : t.id}">${on ? 'Unpin' : 'Pin this team'}</button><small>${n} of ${t.units.length} found</small></div></li>`;
   }).join('')}</ul>`);
 }
 
 export const jobChoice = (offer: string[], until: string) => `<h2>Pick the next assignment</h2><p>Everyone at the table shoots it, until the end of ${until}.</p><div class="offers jobs">${offer.map((id, i) => {
   const a = ASSIGNMENT_BY_ID[id];
-  return `<button data-job="${i}" class="mood-${a.mood}"><img src="${setUrl(a.set)}" alt="" /><b>${a.name}</b><span>${a.text}</span></button>`;
+  return `<button data-job="${i}" class="mood-${a.mood}"><img src="${cardUrl(`job_${id}`)}" alt="" /><b>${a.name}</b><span>${a.text}</span></button>`;
+}).join('')}</div>${PEEK}`;
+
+/** What each way on looks like, and what is in it for you. */
+const WAYS: Record<Stop, { picture: () => string; text: string; gain: string; tone: string }> = {
+  market: { picture: () => cardUrl('job_budget'), text: 'Everyone picks a camera from one table, whoever has the least health first. An ordinary battle follows.', gain: 'A camera with kit', tone: 'easy' },
+  treasure: { picture: () => portraitUrl('rolly'), text: 'Loose film rolls that hardly fight back. Catch as many as you can.', gain: 'Gold and a piece of kit', tone: 'easy' },
+  paparazzi: { picture: () => portraitUrl('rxhundo'), text: 'A crowd of small, quick cameras that go for the back row.', gain: '8 gold', tone: 'fair' },
+  double: { picture: () => portraitUrl('eozarr5'), text: 'Your own team, with your own kit.', gain: 'A copy of one of your cameras', tone: 'fair' },
+  sinnar: { picture: () => portraitUrl('sinnar'), text: 'A studio camera the size of a wardrobe. Slow, and very hard to stop.', gain: 'Combined kit and 4 gold', tone: 'hard' },
+  obscura: { picture: () => portraitUrl('obscura'), text: 'A dark room that turns your team upside down.', gain: 'Combined kit and 4 gold', tone: 'hard' },
+  durzt: { picture: () => portraitUrl('durzt'), text: 'A wall of weights and brackets that fences your cameras in.', gain: 'Combined kit and 4 gold', tone: 'hard' },
+  panopticam: { picture: () => portraitUrl('panopticam'), text: 'It sees everyone at once, and never looks away.', gain: 'Combined kit and 4 gold', tone: 'hard' },
+};
+/** The same when a run has no kit to win. */
+const BARE: Record<string, string> = { easy: 'Gold', hard: '16 gold' };
+const WAY_NAMES: Record<Stop, string> = { ...WILD_NAMES, market: 'Flea market' };
+export const wayChoice = (g: Game) => `<h2>What comes next?</h2><p>You decide what round ${g.fork!.round} is, for everyone at the table.</p><div class="offers jobs forks">${g.fork!.ways.map((w, i) => {
+  const { picture, text, gain, tone } = WAYS[w];
+  return `<button data-way="${i}" class="way-${tone}"><img src="${picture()}" alt="" /><b>${WAY_NAMES[w]}</b><span>${text}</span><em>${g.twist === 'barehands' && w !== 'market' ? BARE[tone] ?? gain : g.twist === 'barehands' ? 'A camera' : gain}</em></button>`;
 }).join('')}</div>${PEEK}`;
 
 export function marketPage(g: Game): string {
   const m = g.market!;
   const turn = m.order.length > 0;
-  return `<h2>Flea market</h2><p>${turn ? 'Take one camera, with the kit it comes with. Whoever has the least health went first.' : 'All sold. See you next time.'}</p>
+  return `<h2>Flea market</h2><p>${turn ? `${m.items.some((x) => x.kit) ? 'Take one camera, with the kit it comes with.' : 'Take one camera.'} Whoever has the least health went first.` : 'All sold. See you next time.'}</p>
     <div class="stall">${m.items.map((x, i) => {
       const d = unitDef(x.id);
       const by = x.by !== null ? g.players[x.by] : null;
-      return `<button class="slide cost-${d.cost} ${by ? 'taken' : ''}" data-pick="${i}" ${by || !turn ? 'disabled' : ''} aria-label="${d.name} with ${ITEM_BY_ID[x.kit].name}${by ? `, taken by ${escape(by.name)}` : ''}">
-        <span class="window"><img src="${portraitUrl(x.id)}" alt="" /><img class="with" src="${itemUrl(x.kit)}" alt="" title="${ITEM_BY_ID[x.kit].name}" />
+      return `<button class="slide cost-${d.cost} ${by ? 'taken' : ''}" data-pick="${i}" ${by || !turn ? 'disabled' : ''} aria-label="${[x.kit ? `${d.name} with ${ITEM_BY_ID[x.kit].name}` : d.name, by ? `gone to ${escape(by.name)}` : ''].filter(Boolean).join(', ')}">
+        <span class="window"><img src="${portraitUrl(x.id)}" alt="" />${x.kit ? `<img class="with" src="${itemUrl(x.kit)}" alt="" title="${ITEM_BY_ID[x.kit].name}" />` : ''}
           <span class="slide-traits">${([d.brand!, ...d.classes] as TraitId[]).map((t) => `<span>${traitIcon(t)}<span>${TRAITS[t].name}</span></span>`).join('')}</span></span>
         <span class="label"><span>${slideName(d)}</span><b>${d.cost}</b></span>
         ${by ? `<span class="sold">${escape(by.human ? 'Yours' : by.name)}</span>` : ''}</button>`;
@@ -131,7 +148,7 @@ export function marketPage(g: Game): string {
 
 // ------------------------------------------------------------------ menu
 
-const SET_NAMES: Record<SetId, string> = { studio: 'Studio', street: 'Street', beach: 'Beach', moon: 'Moon' };
+const SET_NAMES: Record<SetId, string> = { studio: 'Studio', street: 'Street', beach: 'Beach', moon: 'Moon', concert: 'Concert', safari: 'Safari' };
 const slider = (id: string, label: string, v: number) => `<label for="${id}">${label}</label><input type="range" id="${id}" data-volume="${id}" min="0" max="1" step="0.05" value="${v}" />`;
 const toggle = (id: string, label: string, on: boolean) => `<button role="switch" aria-checked="${on}" data-toggle="${id}"><span>${label}</span><i aria-hidden="true"></i></button>`;
 
@@ -139,7 +156,7 @@ const toggle = (id: string, label: string, on: boolean) => `<button role="switch
 const choice = (label: string, attr: string, now: string | number, of: readonly (readonly [string | number, string])[], note = '') => `<div class="one-of" role="radiogroup" aria-label="${label}"><span>${label}${note ? `<small>${note}</small>` : ''}</span>${of.map(([v, t]) =>
   `<button role="radio" aria-checked="${now === v}" data-${attr}="${v}">${t}</button>`).join('')}</div>`;
 
-const KEYS: [string, string][] = [['Space', 'Start battle'], ['1 to 6', 'Buy a slide'], ['D', 'New slides'], ['F', 'Buy experience'], ['E', 'Sell the camera under the pointer'], ['Arrows', 'Move over the table'], ['Enter', 'Pick up a camera, or put it down'], ['Z', 'Undo a sale'], ['M', 'Sound on or off'], ['Esc', 'This menu']];
+const KEYS: [string, string][] = [['1 to 6', 'Buy a slide'], ...ACTIONS.map((a): [string, string] => [keyName(a.key), a.name]), ['Arrows', 'Move over the table'], ['Enter', 'Pick up a camera, or put it down'], ['Esc', 'This menu']];
 
 export interface MenuState {
   inRun: boolean;
@@ -162,28 +179,47 @@ export const menuPage = (s: Settings, { inRun, passing, asking, buzz, copyFrom }
     <div class="volume">${slider('music', 'Music', s.music)}${slider('effects', 'Effects', s.effects)}${slider('around', 'Surroundings', s.around)}</div>
     ${inRun ? '' : `<div class="one-of"><span id="tunes">Hear the tune for</span>${(Object.keys(SET_NAMES) as SetId[]).map((k) => `<button data-tune="${k}" aria-pressed="false" aria-describedby="tunes">${SET_NAMES[k]}</button>`).join('')}</div>`}
     ${toggle('shake', 'Screen shake', s.shake)}
+    ${toggle('roams', 'Moving view in battles', s.roams)}
+    ${toggle('gentle', 'Fewer flashes', s.gentle)}
     ${buzz ? toggle('buzz', 'Vibration', s.buzz) : ''}
     ${toggle('safeColours', 'Colour-blind friendly colours', s.safeColours)}
+    ${inRun ? '' : choice('Language', 'language', s.language, LANGUAGES)}
     ${choice('Text size', 'text', s.text, [[1, 'Normal'], [1.15, 'Large'], [1.3, 'Largest']])}
     ${choice('Picture', 'quality', s.quality, [['auto', 'Automatic'], ['best', 'Best'], ['light', 'Lighter']], s.quality === 'auto' && s.eased.level ? 'Lighter for now, to keep it smooth' : '')}
     <button class="again" data-act="coach">Show the beginner's guide ${inRun ? 'from here' : 'in my next run'}</button>
   </div>
   <dl class="keys">${KEYS.map(([k, t]) => `<div class="${k === 'Enter' ? 'key-only' : ''}"><dt>${kbd(k)}</dt><dd>${t}</dd></div>`).join('')}<div class="pad-only"><dt>${kbd('Stick')}</dt><dd>Move the pointer</dd></div><div class="pad-only"><dt>${kbd('Enter')}</dt><dd>Press, or hold to drag</dd></div></dl>
+  <div class="run"><button data-act="keys">Change keys and buttons</button>${inRun && !passing ? '<button data-act="photo">Photo mode</button>' : ''}${inRun ? '<button data-act="howto">How it works</button>' : '<button data-act="credits">Credits</button>'}</div>
   ${inRun ? '' : `<div class="takeaway">${copyFrom ? `<p role="alert">Replace your album, achievements, settings and run with the copy from ${nice(copyFrom)}?</p><button class="primary" data-act="copy-drop">Keep what I have</button><button data-act="copy-use">Replace it all</button>`
     : '<p>Your progress is kept in this browser. Take a copy to move it somewhere else.</p><button data-act="copy-save">Save a copy</button><label class="as-button">Open a copy<input type="file" accept=".json,application/json" data-copy-file /></label>'}</div>
+  <div class="takeaway"><p>Trying the game out for somebody? This saves what you did and what the game runs on, for them to read. No names, and nothing is sent.</p><button data-act="notes">Save notes for the maker</button></div>
   <button class="primary close" data-act="close-page">Done</button>`}`;
+
+/** Which key and which button does what, each of them a button that waits for another. */
+export const keysPage = (s: Settings, waiting: { id: string; pad: boolean } | null = null, problem = '') => `
+  <h2>Keys and buttons</h2>
+  <p>${waiting ? `Press the ${waiting.pad ? 'controller button' : 'key'} you want, or Esc to leave it as it is.` : 'Choose one to change it. If it was in use, the two change places.'}</p>
+  ${problem ? `<p class="problem" role="alert">${problem}</p>` : ''}
+  <table class="bindings"><thead><tr><td></td><th>Keyboard</th><th>Controller</th></tr></thead><tbody>${ACTIONS.map((a) => {
+    const on = (pad: boolean) => waiting?.id === a.id && waiting.pad === pad;
+    return `<tr><th>${a.name}</th><td><button data-bind="${a.id}" class="${on(false) ? 'waiting' : ''}">${on(false) ? 'Press a key' : escape(keyName(keyFor(a, s.keys)))}</button></td>
+      <td><button data-bind-pad="${a.id}" class="${on(true) ? 'waiting' : ''}">${on(true) ? 'Press a button' : buttonName(buttonFor(a, s.pad))[0]}</button></td></tr>`;
+  }).join('')}</tbody></table>
+  <p class="soft">The numbers, the arrow keys, Enter and Esc always do the same, and so do A, B and the cross pad on a controller.</p>
+  <div class="run"><button class="primary" data-act="menu">Done</button><button data-act="keys-reset">Back to how they were</button></div>`;
 
 // ------------------------------------------------------------------ album
 
-export type AlbumTab = 'prints' | 'awards' | 'looks' | 'rivals' | 'pairs';
-const TABS: [AlbumTab, string][] = [['prints', 'Prints'], ['awards', 'Achievements'], ['looks', 'Looks'], ['rivals', 'Rivals'], ['pairs', 'Secret pairs']];
+export type AlbumTab = 'prints' | 'runs' | 'awards' | 'mastery' | 'looks' | 'rivals' | 'pairs';
+const TABS: [AlbumTab, string][] = [['prints', 'Prints'], ['runs', 'Runs'], ['awards', 'Achievements'], ['mastery', 'Mastery'], ['looks', 'Looks'], ['rivals', 'Rivals'], ['pairs', 'Secret pairs']];
 
-export const nice = (at: number) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export function albumPage(tab: AlbumTab, p: Profile, prints: Print[]): string {
   const body: Record<AlbumTab, () => string> = {
-    prints: () => `${runsLine(p)}${prints.length ? `<div class="prints">${prints.map((x) => `<figure class="print"><img src="${x.src}" alt="${escape(x.caption)}" loading="lazy" /><figcaption>${escape(x.caption)}<small>${nice(x.at)}</small></figcaption><button data-bin="${x.id}" aria-label="Throw away: ${escape(x.caption)}">Throw away</button></figure>`).join('')}</div>`
-      : `<p class="empty">No prints yet. The last knockout of every battle you win is photographed. Keep the ones you like when the run ends. There is room for ${ALBUM_SIZE}.</p>`}`,
+    prints: () => `${prints.length ? `<div class="prints">${prints.map((x) => `<figure class="print"><img src="${x.src}" alt="${escape(x.caption)}" loading="lazy" /><figcaption>${escape(x.caption)}<small>${nice(x.at)}</small></figcaption><button data-bin="${x.id}" aria-label="Throw away: ${escape(x.caption)}">Throw away</button></figure>`).join('')}</div>`
+      : `<p class="empty"><img src="${cardUrl('page_prints')}" alt="" />No prints yet. The last knockout of every battle you win is photographed. Keep the ones you like when the run ends, or take your own with photo mode. There is room for ${ALBUM_SIZE}. <button data-act="new">Start a run</button></p>`}`,
+    runs: () => runsTab(p),
+    mastery: () => masteryTab(p),
     awards: () => `<ul class="achievements">${ACHIEVEMENTS.map((a) => {
       const got = p.earned[a.id];
       const [n, goal] = a.progress(p, null);
@@ -217,13 +253,6 @@ function swatch(l: LookDef): string {
   return `<i class="swatch ${l.kind}" style="background:${l.colour ?? '#e6edf0'}" aria-hidden="true"></i>`;
 }
 
-function runsLine(p: Profile): string {
-  if (!p.runs.length) return '';
-  const wins = p.runs.filter((r) => r.place === 1).length;
-  const best = Math.min(...p.runs.map((r) => r.place));
-  return `<p class="lead">${p.runs.length} ${p.runs.length === 1 ? 'run' : 'runs'}, ${wins ? `${wins} won` : `best finish ${ordinal(best)}`}. ${p.battles} ${p.battles === 1 ? 'battle' : 'battles'} won.${p.wave ? ` Endless mode reached wave ${p.wave}.` : ''}</p>`;
-}
-
 // ------------------------------------------------------------------ the end of a run
 
 export interface Ending {
@@ -233,26 +262,30 @@ export interface Ending {
   kept: ReadonlySet<number>;
   /** Whether the lobby is still playing without you. */
   canWatch: boolean;
+  /** What you call yourself. */
+  name: string;
 }
 
-export function resultsPage({ g, me, prints, kept, canWatch }: Ending): string {
+export function resultsPage({ g, me, prints, kept, canWatch, name }: Ending): string {
   const place = me.place ?? 1;
   const line = g.endless ? 'Every wave was stronger than the last.' : place === 1 ? 'Every other camera is back in its case.' : place <= 4 ? 'A strong showing. The podium was close.' : 'Back to the darkroom to try another team.';
   const order = [...g.players].sort((a, b) => (a.place ?? 0) - (b.place ?? 0) || b.hp - a.hp);
   const s = g.stats;
   const star = Object.entries(s.damage).sort((a, b) => b[1] - a[1])[0];
   const facts: [string, string, string?][] = [];
-  if (star) facts.push(['Best camera', `${unitDef(star[0]).name}, ${star[1].toLocaleString('en-GB')} damage and ${s.kills[star[0]] ?? 0} knockouts`, star[0]]);
+  if (star) facts.push(['Best camera', [unitDef(star[0]).name, `${star[1].toLocaleString('en-GB')} damage`, s.kills[star[0]] === 1 ? 'one knockout' : `${s.kills[star[0]] ?? 0} knockouts`].join(', '), star[0]]);
   if (s.best) facts.push(['Biggest hit', `${s.best.n.toLocaleString('en-GB')} by ${unitDef(s.best.id).name}`, s.best.id]);
   if (s.closest) facts.push(['Closest win', `Round ${s.closest.round} against ${escape(s.closest.foe)}, with ${s.closest.left < 0.95 ? `${Math.max(1, Math.round(s.closest.left * 100))}% of one camera's health` : s.closest.left < 1.05 ? 'one camera' : `${s.closest.left.toFixed(1)} cameras' worth of health`} left`]);
   if (s.streak > 1) facts.push(['Longest streak', `${s.streak} wins in a row`]);
   const winner = place === 1;
   return `<h2>${g.endless ? `You reached wave ${g.endless}` : winner ? 'You won the shoot' : `You finished ${ordinal(place)}`}</h2><p>${line}</p>
     <div class="go">
-      ${winner && !g.endless ? '<button class="primary" data-act="endless">Keep shooting</button>' : ''}
-      <button class="${winner && !g.endless ? '' : 'primary'}" data-act="${g.daily ? 'daily' : 'new'}">${g.daily ? 'Shoot it again' : 'New game'}</button>
+      ${g.live ? '<button class="primary" data-act="live">Back to the table</button>' : `${winner && !g.endless ? '<button class="primary" data-act="endless">Keep shooting</button>' : ''}
+      <button class="${winner && !g.endless ? '' : 'primary'}" data-act="${g.daily ? 'daily' : 'new'}">${g.daily ? 'Shoot it again' : 'New game'}</button>`}
+      ${g.daily ? '<button data-act="board-send">Put it on the daily board</button>' : ''}
       ${canWatch ? '<button data-act="watch">Keep watching</button>' : ''}
       ${g.last && !g.spectating ? '<button data-act="replay">Watch the last battle again</button>' : ''}
+      <button data-act="poster">Save a picture of this run</button>
       <button data-act="title">Back to title</button>
     </div>
     ${g.log.length > 1 && !g.endless ? healthChart(g, me) : ''}
@@ -260,7 +293,7 @@ export function resultsPage({ g, me, prints, kept, canWatch }: Ending): string {
     ${prints.length ? `<h3>Click a frame to keep it in your album</h3><div class="contact">${prints.map((p) =>
       `<button data-keep="${p.id}" aria-pressed="${kept.has(p.id)}" title="${escape(p.caption)}"><img src="${p.src}" alt="${escape(p.caption)}" />${kept.has(p.id) ? PENCIL_RING : ''}</button>`).join('')}</div>` : ''}
     <div class="share">${g.daily ? '<button data-act="copy-daily">Copy your daily result</button>' : ''}
-      ${g.tape.length ? `<label for="name">Your name</label><input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="A friend" /><button data-act="copy-team">Copy a team code for a friend</button>` : ''}</div>
+      ${g.tape.length ? `<label for="name">Your name</label><input id="name" value="${escape(name)}" maxlength="16" autocomplete="off" spellcheck="false" placeholder="A friend" /><button data-act="copy-team">Copy a team code for a friend</button>` : ''}</div>
     <ol>${order.map((q) => `<li class="${q === me ? 'me' : ''}"><img src="${portraitUrl(q.avatar)}" alt="" /><span>${escape(q.name)}</span>
       <span class="mini">${boardUnits(q).map((u) => `<img src="${portraitUrl(u.id)}" alt="${unitDef(u.id).name}" title="${unitDef(u.id).name}" />`).join('')}</span>
       <b>${q.place ? ordinal(q.place) : 'Still in'}</b></li>`).join('')}</ol>`;
@@ -313,7 +346,7 @@ export function chartHover(svg: SVGSVGElement, clientX: number | null, g: Game, 
   cross.setAttribute('x2', String(at));
   cross.setAttribute('visibility', 'visible');
   const rank = 1 + l.hp.filter((h) => h > l.hp[me.id]).length;
-  out.innerHTML = `<b>Round ${l.round}</b> ${l.foe ? `${l.won ? 'Beat' : l.won === null ? 'Drew with' : 'Lost to'} ${escape(l.foe)}. ` : ''}${l.hp[me.id]} health, ${ordinal(rank)} of ${l.hp.length}.`;
+  out.innerHTML = `<b>Round ${l.round}</b> ${!l.foe ? '' : `<span>${l.won ? `Beat ${escape(l.foe)}.` : l.won === null ? `Drew with ${escape(l.foe)}.` : `Lost to ${escape(l.foe)}.`}</span> `}<span>${l.hp[me.id]} health, ${ordinal(rank)} of ${l.hp.length}.</span>`;
   out.style.left = `${Math.max(18, Math.min(82, (at / W) * 100))}%`;
   out.hidden = false;
 }

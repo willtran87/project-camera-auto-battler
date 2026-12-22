@@ -7,7 +7,7 @@ import { TEAMS, TEAM_BY_ID } from '../src/data/teams';
 import { unitDef } from '../src/data/units';
 import { chooseFor, pickMarket, playShop } from '../src/game/ai';
 import {
-  XP_COST, benchUnits, boardUnits, buy, buyXp, canBuy, combo, equip, freeBench, reroll, rerollCost, sell, suggestCell, takeAssignment, takeCopy, takeKit, takePerk, teamSize,
+  XP_COST, benchUnits, boardUnits, buy, buyXp, canBuy, combo, equip, freeBench, reroll, rerollCost, sell, suggestCell, takeAssignment, takeCopy, takeKit, takePerk, takeWay, teamSize,
 } from '../src/game/state';
 import type { Game, OwnedUnit, Player } from '../src/game/state';
 
@@ -41,6 +41,7 @@ const strength = (u: OwnedUnit) => unitDef(u.id).cost * [1, 2.2, 5][u.star - 1] 
 
 export function takeTurn(g: Game, p: Player, s: Style) {
   if (g.assignmentOffer) takeAssignment(g, 0);
+  if (g.fork) takeWay(g, (g.seed + g.round) % g.fork.ways.length);
   while (g.market?.order.length) {
     const free = g.market.items.map((x, i) => ({ ...x, i })).filter((x) => x.by === null);
     const want = free.sort((a, b) => wish(p, s, b.id) - wish(p, s, a.id))[0];
@@ -72,7 +73,9 @@ export function takeTurn(g: Game, p: Player, s: Style) {
   setOut(p, s);
   while (p.kit.length) {
     const to = boardUnits(p).filter((u) => u.items.length < 3 || combo(u.items, p.kit[0])).sort((a, b) => strength(b) - strength(a))[0];
-    if (!to || !equip(p, 0, to.uid)) break;
+    if (to && equip(p, 0, to.uid)) continue;
+    // The strongest already is that kind of camera, or is full.
+    if (!boardUnits(p).some((u) => equip(p, 0, u.uid))) break;
   }
 }
 

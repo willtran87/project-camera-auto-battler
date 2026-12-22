@@ -148,7 +148,7 @@ describe('the table without a mouse', () => {
     await p.keyboard.press('Enter');
     await shop(p);
     await settled(p);
-    const said = () => p.locator('.aloud').textContent();
+    const said = async () => (await p.locator('.aloud[role="log"] span').last().textContent())!.trim();
     await p.keyboard.press('1');
     await p.keyboard.press('2');
     const uids = await me(p, (m) => m.units.map((u: { uid: number }) => u.uid));
@@ -156,7 +156,7 @@ describe('the table without a mouse', () => {
     await p.waitForTimeout(300);
     // The frame starts on a camera, here the first one in the case.
     await p.keyboard.press('ArrowUp');
-    expect(await said()).toMatch(/^Case, place 1: .+, 1 star$/);
+    expect(await said()).toMatch(/^Case, place 1\. .+, 1 star\.$/);
     await p.keyboard.press('Enter');
     expect(await said()).toMatch(/^Picked up the /);
     await p.keyboard.press('ArrowUp');
@@ -165,7 +165,7 @@ describe('the table without a mouse', () => {
     // It is carried along above the table.
     expect(await p.evaluate((u) => window.autofocus.views.get(u).root.position.y, uids[0])).toBeGreaterThan(0.3);
     await p.keyboard.press('Enter');
-    expect(await said()).toMatch(/^Put the .+ on row \d, column \d\.$/);
+    expect(await said()).toMatch(/^Put the .+ down\. Row \d, column \d\.$/);
     const placed = await me(p, (m) => m.units[0].cell);
     expect(placed).not.toBe(null);
     // Pick it up again, but think better of it.

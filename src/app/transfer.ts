@@ -48,9 +48,29 @@ export function useCopy(copy: Copy): boolean {
 }
 
 /** Hand a file to the player. */
-export function download(name: string, text: string) {
+export const download = (name: string, text: string, type = 'application/json') => hand(name, new Blob([text], { type }));
+
+/** Save a picture, or offer it to other apps where that is how things are done. */
+export async function savePicture(c: HTMLCanvasElement, name: string): Promise<boolean> {
+  const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'));
+  if (!blob) return false;
+  const file = new File([blob], name, { type: blob.type });
+  if (matchMedia('(hover: none)').matches && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return true;
+    } catch (e) {
+      // Closing the list of apps isn't a reason to save it after all.
+      if ((e as Error).name === 'AbortError') return false;
+    }
+  }
+  hand(name, blob);
+  return true;
+}
+
+function hand(name: string, blob: Blob) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.href = URL.createObjectURL(blob);
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);

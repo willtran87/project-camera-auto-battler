@@ -19,6 +19,8 @@ const empty = () => ({ paint: { verts: 0, indices: 0 }, leather: { verts: 0, ind
 const room = empty();
 /** What moves about around the table has a batch of its own. */
 const around = empty();
+/** Weather: casts no shadows, so it has another. */
+const air = empty();
 let before = 0;
 let after = 0;
 for (const [id, glb] of glbs) {
@@ -79,7 +81,7 @@ for (const [id, glb] of glbs) {
     continue;
   }
   for (const p of header.parts) {
-    const r = (id.startsWith('move_') ? around : room)[p.leather ? 'leather' : 'paint'];
+    const r = (/^(move|rival)_/.test(id) ? around : id.startsWith('air_') ? air : room)[p.leather ? 'leather' : 'paint'];
     r.verts += p.verts;
     r.indices += p.indices;
   }
@@ -95,6 +97,6 @@ if (image) writeFileSync(join(to, 'leather.jpg'), image);
 if (!image && existsSync(join(to, 'leather.jpg'))) rmSync(join(to, 'leather.jpg'));
 writeFileSync(
   join(process.cwd(), 'src', 'render', 'models.json'),
-  `{\n"room": ${JSON.stringify(room)},\n"around": ${JSON.stringify(around)},\n"models": {\n${Object.entries(models).map(([k, v]) => `  "${k}": ${JSON.stringify(v)}`).join(',\n')}\n},\n"palette": [\n${palette.map((m) => `  ${JSON.stringify(m)}`).join(',\n')}\n]\n}\n`,
+  `{\n"room": ${JSON.stringify(room)},\n"around": ${JSON.stringify(around)},\n"air": ${JSON.stringify(air)},\n"models": {\n${Object.entries(models).map(([k, v]) => `  "${k}": ${JSON.stringify(v)}`).join(',\n')}\n},\n"palette": [\n${palette.map((m) => `  ${JSON.stringify(m)}`).join(',\n')}\n]\n}\n`,
 );
 console.log(`PACKED ${ids.length} models: ${(before / 1e6).toFixed(2)} MB to ${(after / 1e6).toFixed(2)} MB`);

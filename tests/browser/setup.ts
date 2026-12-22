@@ -8,6 +8,8 @@ declare module 'vitest' {
     /** Address of the game, and of the browser to look at it with. */
     game: string;
     browser: string;
+    /** Take new pictures to compare with, instead of comparing: `npm run pictures:new`. */
+    retake: boolean;
   }
 }
 
@@ -38,6 +40,7 @@ export default async function setup(project: TestProject) {
     const address = server.httpServer!.address() as { port: number };
     project.provide('game', `http://localhost:${address.port}/`);
     project.provide('browser', browser.wsEndpoint());
+    project.provide('retake', project.config.snapshotOptions.updateSnapshot === 'all');
   } catch (e) {
     await close();
     throw e;

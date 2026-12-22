@@ -2,14 +2,17 @@ import * as THREE from 'three';
 import { ITEM_BY_ID } from '../data/items';
 import { LOOK_BY_ID } from '../data/looks';
 import type { LookKind } from '../data/looks';
+import { OWN_FINISHES } from '../data/mastery';
 import { bodyOf } from './assets';
 import type { Figure, ModelBatch } from './batch';
 
-export type Looks = Record<LookKind, string>;
+/** What the team wears, and the finish of single cameras. */
+export type Looks = Record<LookKind, string> & { own?: Record<string, string> };
 
-type Side = 'top' | 'left' | 'right' | 'corner' | 'back' | 'around';
+type Side = 'top' | 'left' | 'right' | 'corner' | 'front' | 'back' | 'around';
 const SIDE: Record<string, Side> = {
   speedlight: 'top', raincover: 'top', cloth: 'top', tele: 'left', nifty: 'left', grip: 'right', sdcard: 'right', uvfilter: 'corner', tripod: 'back', strap: 'around',
+  mirrorbox: 'top', helmet: 'top', propellers: 'top', digiback: 'back', instantback: 'back', cinecage: 'right', leakytape: 'left', reddot: 'front',
 };
 /** Order along the top: the middle first, then the shoulders. */
 const SHELF = [1, 0, 2];
@@ -55,6 +58,8 @@ export class Gear {
             // Turned about the lens, so the glass still faces forwards.
             o.rotation.z = Math.PI;
             break;
+          // High up on the side of the shutter button, where such things are worn.
+          case 'front': o.position.set(-wide * 0.7, top * 0.76, 0.19); break;
           case 'right': o.position.set(right - 0.03, top * (n ? 0.74 : 0.4), 0); break;
           case 'corner': o.position.set(right * 0.72, shelf[2] - 0.02, 0.1); break;
           case 'back': o.position.set(0, top * 0.5, Math.max(back, -0.5) + 0.02); break;
@@ -96,4 +101,5 @@ export class Gear {
   }
 }
 
-export const finishOf = (looks?: Looks) => (looks && LOOK_BY_ID[looks.finish]?.colour) ?? '#ffffff';
+/** A camera you know well can have a finish of its own. Otherwise it wears what the whole team wears. */
+export const finishOf = (looks?: Looks, id = '') => OWN_FINISHES[looks?.own?.[id] ?? '']?.colour ?? (looks && LOOK_BY_ID[looks.finish]?.colour) ?? '#ffffff';

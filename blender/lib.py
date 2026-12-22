@@ -53,6 +53,7 @@ PALETTE = {
     'pink': ('#f3b6c3', 0.0, 0.38, {}),
     'wood': ('#8a4f27', 0.0, 0.42, {}),
     'wood_light': ('#c79a63', 0.0, 0.6, {}),
+    'champagne': ('#c9b48f', 0.35, 0.34, {}),
     'print_white': ('#fbfbf8', 0.0, 0.6, {}),
     'print_photo': ('#4f8fb8', 0.0, 0.3, {}),
     'print_sun': ('#f6b13c', 0.0, 0.3, {}),

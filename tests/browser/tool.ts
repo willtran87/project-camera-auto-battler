@@ -1,25 +1,34 @@
 /** Loaded into the page by play.ts. Shares the game's own modules, so it can jump ahead in a run. */
+import * as choices from '../../src/data/choices';
 import * as items from '../../src/data/items';
+import * as rivals from '../../src/data/rivals';
+import * as traits from '../../src/data/traits';
 import * as units from '../../src/data/units';
 import * as ai from '../../src/game/ai';
+import * as live from '../../src/game/live';
 import * as round from '../../src/game/round';
 import * as schedule from '../../src/game/schedule';
 import * as state from '../../src/game/state';
 import type { Game, Mode, RunOptions } from '../../src/game/state';
+import { Vector3 } from 'three';
 import { boardPos } from '../../src/render/stage';
+import * as cards from '../../src/ui/cards';
+import * as words from '../../src/ui/words';
+import { UnitView } from '../../src/render/unitView';
 import { Combat } from '../../src/sim/combat';
 import type { FighterSpec } from '../../src/sim/combat';
 
 interface Jump { seed?: number; mode?: Mode; opts?: RunOptions; hp?: number; clear?: boolean }
 
 const tool = {
-  state, ai, round, schedule, units, items,
+  state, ai, round, schedule, units, items, live, choices, rivals, traits, cards, words,
 
   /** Do a rival's shopping from the player's seat. */
   choose(g: Game) {
-    const p = g.players[0];
+    const p = g.players.find((x) => x.human)!;
     while (g.market?.order.length) ai.pickMarket(g, p, g.market.items.findIndex((x) => x.by === null));
     g.market = null;
+    if (g.fork) state.takeWay(g, 0);
     if (g.assignmentOffer) state.takeAssignment(g, 0);
     ai.chooseFor(g, p);
     p.human = false;
@@ -36,6 +45,7 @@ const tool = {
       round.resolveRound(g, round.beginBattles(g));
     }
     if (clear) {
+      if (g.fork) state.takeWay(g, 0);
       Object.assign(g.players[0], { kitOffers: [], perkOffers: [], copyOffers: [] });
       Object.assign(g, { market: null, assignmentOffer: null });
     }
@@ -61,6 +71,23 @@ const tool = {
     stage.frame(hud.insets(), 'battle', true);
     arena.show(0);
     return combat;
+  },
+
+  /** Set cameras out in rows for a group picture, with nothing in front of them. */
+  parade(ids: string[], gap = 1.55) {
+    const perRow = Math.min(9, ids.length);
+    const app = window.autofocus;
+    app.toTitle();
+    app.title.clear();
+    app.title.lineup = ids.map((id, i) => {
+      const v = new UnitView(id, app.stage.cameras, 1);
+      v.put(new Vector3((i % perRow - (perRow - 1) / 2) * gap, 0, Math.floor(i / perRow) * 2.3 - 2.6));
+      v.face(0, true);
+      return v;
+    });
+    app.title.stuntIn = 1e9;
+    app.stage.frame({ left: 0, right: 0, top: 0, bottom: 0 }, 'shop', true);
+    app.hud.root.style.visibility = 'hidden';
   },
 
   /** Have one camera use its ability on three others, with two friends beside it, and stop `after` seconds later. */
@@ -103,6 +130,8 @@ declare global {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     autofocus: any;
     tool: Tool;
+    /** Start the dice from a known point. Only there for visitors opened with `same`. */
+    reseed: (n: number) => void;
   }
 }
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { SetId } from '../data/choices';
+import { SCORES } from '../scores';
 import type { Figure, ModelBatch } from './batch';
 import type { FxLayer } from './fx';
 
@@ -85,7 +86,8 @@ const swing = (w: Walker, legs: THREE.Object3D[], pace: number, reach: number, d
 
 /**
  * What goes on around the table while nobody is looking: traffic and sightseers in the street, waves
- * and a crab on the beach, someone out for a walk on the moon, a cat in the studio. All of them are
+ * and a crab on the beach, someone out for a walk on the moon, a cat in the studio, a front row that
+ * knows all the words, an elephant with a thirst. All of them are
  * modelled in Blender by blender/build_life.py. Turned off for anyone who prefers less motion.
  */
 export class Life {
@@ -104,7 +106,8 @@ export class Life {
   show(set: SetId | null, low: boolean) {
     const key = set && `${set}${low ? ' low' : ''}`;
     if (key === this.place) return;
-    const ids = { studio: ['move_cat', 'move_plane'], street: ['move_taxi', 'move_van', 'move_tourist', 'move_tourist2', 'move_pigeon'], beach: ['move_wave', 'move_gull', 'move_crab', 'move_boat'], moon: ['move_astro', 'move_ufo', 'move_sat', 'move_dust'] };
+    const ids = { studio: ['move_cat', 'move_plane'], street: ['move_taxi', 'move_van', 'move_tourist', 'move_tourist2', 'move_pigeon'], beach: ['move_wave', 'move_gull', 'move_crab', 'move_boat'], moon: ['move_astro', 'move_ufo', 'move_sat', 'move_dust'],
+      concert: ['move_fan', 'move_fan2', 'move_surfer', 'move_ball'], safari: ['move_elephant', 'move_meerkat', 'move_burrow', 'move_vulture'] };
     // Not everything may have been downloaded yet. Ask again next time.
     if (set && !ids[set].every((id) => this.batch.has(id))) return;
     this.clear();
@@ -413,5 +416,114 @@ export class Life {
     } });
     this.steps.push((dt) => void (ufo.nodes.Lamps.rotation.y += dt * 2.4));
     this.crossing('move_sat', { size: 1, every: [10, 20], speed: 0.8, from: [-17, 5.6, -11.5], way: 1, path: (s, _, k) => s.rotation.set(0.5, k * 0.25, 0.3) });
+  }
+
+  // ---------------------------------------------------------- the concert
+
+  private concert() {
+    const beat = SCORES.concert.bpm / 60;
+    let t = 0;
+    /** Seconds of going wild left, and where the crowd surfer is just now. */
+    let wild = 0;
+    let over = 99;
+    this.scared.push((loud) => { if (loud > 0.2) wild = max(wild, 1.2 + loud * 2); });
+    this.steps.push((dt) => {
+      t += dt;
+      wild = max(0, wild - dt);
+    });
+    for (let i = 0; i < 11; i++) {
+      const f = this.spawn(i % 3 === 1 ? 'move_fan2' : 'move_fan');
+      const x = -6.6 + i * 1.32 + sin(i * 5) * 0.16;
+      const z = -7.95 - (i % 2) * 0.42;
+      const [size, late] = [0.9 + (i * 0.37 % 1) * 0.16, (i * 0.61) % 1];
+      let up = 0;
+      f.root.scale.setScalar(size);
+      this.steps.push((dt) => {
+        // Arms in the air for the good bits, for a loud noise, and for anyone passing overhead.
+        const keen = wild > 0 || abs(over - x) < 1.5 || sin(t * 0.35 + i * 1.9) > 0.15;
+        up += ((keen ? 1 : 0) - up) * min(1, dt * 6);
+        const hop = abs(sin((t * beat + late * 0.12) * PI));
+        f.root.position.set(x, GROUND + hop * (0.05 + 0.15 * up + (wild > 0 ? 0.12 : 0)), z);
+        f.root.rotation.set(0, sin(t * 0.8 + i) * 0.12, sin(t * beat * PI * 0.5 + i * 0.7) * 0.07);
+        f.nodes.Arms.rotation.x = 2.7 * (1 - up) + sin(t * beat * PI) * 0.14 * up;
+      });
+    }
+    const surfer = this.crossing('move_surfer', { size: 1, every: [9, 22], speed: 0.85, from: [-10.5, 1.5, -8.2], way: 1, path: (o, x, s) => {
+      over = x;
+      o.position.y = 1.52 + sin(s * 4.2) * 0.09;
+      o.rotation.set(sin(s * 1.9) * 0.16, sin(s * 0.7) * 0.2, sin(s * 3.1) * 0.08);
+    } });
+    this.steps.push(() => {
+      surfer.nodes.Arm.rotation.z = sin(t * 7) * 0.4;
+      if (!surfer.root.visible) over = 99;
+    });
+    this.crossing('move_ball', { size: 1, every: [12, 28], speed: 1.9, from: [11, 2.2, -8.6], way: -1, path: (o, _, s) => {
+      o.position.y = 2.05 + abs(sin(s * 1.9)) * 1.25;
+      o.rotation.set(s * 1.4, s * 0.8, s * 2.1);
+    } });
+  }
+
+  // ---------------------------------------------------------- the safari
+
+  private safari() {
+    let t = 0;
+    this.steps.push((dt) => void (t += dt));
+    const big = this.spawn('move_elephant');
+    const { LegsAL, LegsAR, LegsBL, LegsBR, Tail, Head, EarL, EarR, Trunk } = big.nodes;
+    big.root.scale.setScalar(0.86);
+    const [headZ, trunkZ] = [Head.position.clone(), Trunk.position.clone()];
+    let drink = 0;
+    const hole: [number, number] = [2.6, -9.6];
+    const w = new Walker(big.root, [
+      { x: -17, z: -7.15, jump: true, wait: chance(2, 7) }, { x: -3.2, z: -7.15, wait: 3.4, face: [0, 6] }, { x: 1.5, z: -7.2, wait: 9, face: hole, act: (k) => (drink = smooth(min(1, k * 6, (1 - k) * 6))) },
+      { x: -17, z: -7.15, wait: chance(16, 30) },
+    ], 0.85);
+    this.steps.push((dt) => {
+      w.step(dt);
+      swing(w, [LegsAL, LegsAR], 3.1, 0.34, dt);
+      swing(w, [LegsBL, LegsBR], 3.1, 0.34, dt);
+      const nod = w.moving ? sin(w.stride * 6.2) * 0.05 : sin(t * 0.9) * 0.03;
+      Head.rotation.x = nod + drink * 0.24;
+      Head.position.copy(headZ).setY(headZ.y - drink * 0.16);
+      Trunk.position.copy(trunkZ).setY(trunkZ.y - drink * 0.24);
+      // Down for a drink and up for a shower, by turns.
+      Trunk.rotation.x = nod * 2 + sin(t * 1.3) * 0.1 - drink * (0.35 + 1.5 * max(0, sin(t * 1.05)) ** 2);
+      EarL.rotation.y = -max(0, sin(t * 1.9)) * 0.55;
+      EarR.rotation.y = max(0, sin(t * 1.9)) * 0.55;
+      Tail.rotation.z = sin(t * 2.6) * 0.35;
+      if (w.moving) drink = 0;
+    });
+    // Lookouts. Whatever happens, one of them always sees it first.
+    for (const [i, [x, z]] of ([[-9.35, -4.7], [9.1, -5.5], [-9.4, 1.7], [9.5, 0.6]] as const).entries()) {
+      const home = this.spawn('move_burrow').root;
+      home.position.set(x, GROUND, z);
+      const f = this.spawn('move_meerkat');
+      let [up, goal, next] = [0, 0, chance(0.5, 4)];
+      f.root.position.set(x, -1, z);
+      f.root.rotation.y = -Math.sign(x) * 0.5;
+      this.scared.push((loud) => { if (Math.random() < loud * 1.6) [goal, next] = [0, chance(1.5, 4)]; });
+      this.steps.push((dt) => {
+        if ((next -= dt) < 0) [goal, next] = goal ? [0, chance(2, 5)] : [1, chance(5, 13)];
+        // Gone in a flash, back with caution.
+        up += Math.sign(goal - up) * min(abs(goal - up), dt * (goal ? 1.7 : 6));
+        f.root.visible = up > 0.02;
+        f.root.position.y = GROUND - 0.8 * (1 - smooth(up));
+        f.nodes.Head.rotation.y = Math.round(sin(t * 0.7 + i * 2)) * 0.7 + sin(t * 0.7 + i * 2) * 0.2;
+      });
+    }
+    for (let i = 0; i < 2; i++) {
+      const g = this.spawn('move_vulture');
+      const { WingL, WingR } = g.nodes;
+      let a = i * 2.7;
+      this.steps.push((dt) => {
+        a += dt * 0.26;
+        const r = 2.9 + i * 1.5;
+        g.root.position.set(-1.5 + cos(a) * r * 1.6, 3.1 + i * 0.6 + sin(a * 2) * 0.2, -9 + sin(a) * r * 0.5);
+        g.root.rotation.set(0, Math.atan2(-sin(a) * r * 1.6, cos(a) * r * 0.5), -0.3, 'YXZ');
+        const flap = sin(a * 3) > 0.86 ? sin(t * 8) * 0.4 : 0.16;
+        WingL.rotation.z = flap;
+        WingR.rotation.z = -flap;
+      });
+    }
   }
 }

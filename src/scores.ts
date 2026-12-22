@@ -1,8 +1,8 @@
-/** Four tunes for the same small band, one for each place a round can be shot in. */
+/** Six tunes for the same small band, one for each place a round can be shot in. */
 import type { SetId } from './data/choices';
 
 export interface Score {
-  /** Evens out how loud the four are, measured from recordings. */
+  /** Evens out how loud they are, measured from recordings. */
   level: number;
   bpm: number;
   /** How late the off-beat sixteenths come, as a share of one. */
@@ -22,6 +22,8 @@ export interface Score {
 const [F, Dm, Gm, C, Bb, Am] = [[53, 57, 60, 64], [50, 57, 60, 65], [55, 58, 62, 65], [48, 55, 58, 64], [46, 53, 57, 62], [45, 52, 55, 60]];
 const [Dm9, G13, Em7b5, A7, Fmaj] = [[50, 57, 60, 64], [55, 59, 64, 65], [52, 58, 62, 67], [45, 55, 61, 64], [53, 57, 60, 64]];
 const [G, Em, Cadd, D, Bm, Am7] = [[55, 59, 62, 67], [52, 59, 62, 67], [48, 55, 62, 64], [50, 57, 62, 66], [47, 54, 57, 62], [45, 55, 60, 64]];
+const [Em5, G5, D5, A5, C5, B7] = [[52, 59, 64, 67], [55, 59, 62, 67], [50, 57, 62, 66], [45, 52, 57, 61], [48, 55, 60, 64], [47, 54, 57, 63]];
+const [Bb6, F6, Eb, Cm] = [[46, 53, 58, 62], [53, 57, 60, 65], [51, 55, 58, 63], [48, 55, 60, 63]];
 const [E9, Clyd, A9, B4, Fsharp] = [[52, 59, 62, 66], [48, 55, 59, 66], [45, 52, 59, 60], [47, 54, 57, 64], [54, 57, 61, 64]];
 
 export const SCORES: Record<SetId, Score> = {
@@ -60,6 +62,24 @@ export const SCORES: Record<SetId, Score> = {
     tune: { wave: 'sine', ring: 1.5, over: [2, 0.08], slide: true, steps: [0, 6, 10], fewer: 0.25 },
     drums: { kick: [0], snare: [8], hat: (s) => (s === 4 || s === 14 ? 0.14 : 0), hatAt: 6200 },
     pulse: { wave: 'sine', every: 1, gain: 0.07 },
+  },
+  // Three chords and the truth, played louder than the room is large.
+  concert: {
+    level: 0.92, bpm: 134, swing: 0, song: [Em5, Em5, C5, D5, Em5, Em5, C5, D5, G5, D5, A5, C5, G5, D5, C5, B7],
+    keys: { on: [0, 3, 6, 8, 11, 14], long: 0.2, short: 0.15, wave: 'sawtooth' },
+    bass: { on: [[0, 0], [2, 0], [4, 0], [6, 0], [8, 0], [10, 0], [12, 0], [14, 7]], long: 0.17, wave: 'sawtooth' },
+    tune: { wave: 'sawtooth', ring: 0.6, over: [2, 0.2], slide: true, steps: [0, 3, 4, 6, 8, 11, 12, 14], fewer: 0.4 },
+    drums: { kick: [0, 6, 8, 10], snare: [4, 12], hat: (s) => (s % 2 ? 0 : s % 4 === 0 ? 0.2 : 0.13), hatAt: 7800 },
+    pulse: { wave: 'sawtooth', every: 1, gain: 0.03 },
+  },
+  // Something like a marimba, in threes against the fours.
+  safari: {
+    level: 1.15, bpm: 116, swing: 0.1, song: [Bb6, Bb6, Eb, F6, Bb6, Cm, Eb, F6, Eb, Bb6, Cm, F6, Eb, Eb, F6, F6],
+    keys: { on: [0, 3, 6, 9, 12, 14], long: 0.2, short: 0.16, wave: 'triangle' },
+    bass: { on: [[0, 0], [3, 7], [8, 0], [11, 12], [14, 7]], long: 0.3, wave: 'sine' },
+    tune: { wave: 'sine', ring: 0.34, over: [4, 0.34], steps: [0, 1, 3, 4, 6, 8, 9, 11, 12, 14], fewer: 0.34 },
+    drums: { kick: [0, 3, 8, 11], snare: [6, 14], hat: (s) => (s % 2 ? 0.05 : s % 4 === 2 ? 0.16 : 0.1), hatAt: 4600 },
+    pulse: { wave: 'triangle', every: 3, gain: 0.08 },
   },
 };
 

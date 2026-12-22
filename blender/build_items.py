@@ -332,6 +332,159 @@ def backupdrive(k):
     k.box((.1, .014, .025), (-.06, -.318, .15), 'gold', .003, 1)
 
 
+# --------------------------------------------------------------- pieces that make a camera count as something else
+
+@item('mirrorbox', yaw=-32, pitch=14)
+def mirrorbox(k):
+    w = .74
+    for s in (-1, 1):
+        k.box((.09, .7, .74), (s * w / 2, 0, .4), 'black', .03, 3)
+    k.box((w, .7, .09), (0, 0, .07), 'black', .03, 3)
+    k.box((w + .06, .09, .82), (0, .36, .42), 'black_soft', .03, 3)
+    k.box((w - .1, .02, .6), (0, .31, .42), 'graphite', .01, 1)
+    # the mirror, halfway up
+    k.box((w - .1, .66, .03), (0, -.03, .42), 'chrome', .008, 2, (42, 0, 0))
+    k.box((w - .16, .58, .012), (0, -.045, .437), 'glass_blue', .004, 1, (42, 0, 0))
+    # prism on top
+    k.extrude([(-.42, 0), (.42, 0), (.38, .12), (.14, .34), (-.14, .34), (-.38, .12)], .56, (0, .04, .8), 'satin', 'XZ', .03, 3)
+    k.box((.5, .02, .12), (0, -.25, .9), 'black', .01, 2)
+    k.text('SLR-ish', .13, (0, -.264, .9), 'ink', f='slab')
+    k.torus(.36, .035, (0, -.36, .42), 'satin', '-Y', 44, 8)
+
+
+@item('digiback', yaw=-26, pitch=14)
+def digiback(k):
+    k.box((.92, .26, .84), (0, 0, .46), 'black', .05, 4)
+    k.box((.98, .06, .9), (0, -.14, .46), 'satin', .03, 3)
+    k.box((.8, .03, .64), (0, -.172, .5), 'black', .012, 2)
+    k.box((.7, .02, .54), (0, -.188, .5), 'screen_sun', .006, 1)
+    k.extrude([(-.35, -.27), (.35, -.27), (.35, -.02), (.12, .1), (-.08, -.04), (-.22, .06), (-.35, -.04)], .012, (0, -.2, .5), 'green', 'XZ', .002, 1)
+    k.cyl(.07, .012, (.2, -.2, .66), 'print_white', '-Y', .002, 22)
+    for i in range(4):
+        k.box((.1, .03, .05), (-.27 + i * .18, -.178, .105), ('red', 'satin', 'satin', 'green')[i], .01, 2)
+    k.box((.26, .2, .1), (.2, .02, .92), 'orange', .025, 3)
+    k.text('100 MP', .085, (-.24, -.12, .915), 'ink', 'top', 'wide', spacing=.9)
+    for s in (-1, 1):
+        k.box((.06, .12, .2), (s * .49, .02, .5), 'chrome', .015, 2)
+
+
+@item('helmet', yaw=-34, pitch=16)
+def helmet(k):
+    dome = [(.56, 0), (.57, .1), (.53, .26), (.44, .42), (.3, .53), (.14, .59), (0, .6)]
+    k.lathe(dome, (0, 0, .2), 'yellow', 'Z', 48)
+    k.torus(.555, .045, (0, 0, .21), 'black', 'Z', 48, 10)
+    for x in (-.2, 0, .2):
+        k.torus(math.sqrt(.595 ** 2 - x * x), .024, (x, 0, .2), 'black', 'X', 40, 8, (90, 0, 0), 180)
+    # mount, arm and a stand-in for the camera
+    k.box((.26, .26, .05), (0, -.18, .8), 'graphite', .015, 2, (18, 0, 0))
+    for x in (-.05, .05):
+        k.box((.035, .1, .16), (x, -.2, .88), 'black', .02, 2)
+    k.cyl(.03, .2, (0, -.2, .93), 'red', 'X', n=18)
+    k.box((.3, .16, .24), (0, -.21, 1.06), 'black_soft', .04, 3)
+    k.cyl(.075, .05, (.05, -.3, 1.08), 'graphite', '-Y', n=24)
+    k.glass(.05, -.325, 1.08, .055, 'glass_blue')
+    # chin strap
+    for s in (-1, 1):
+        k.box((.5, .06, .025), (s * .26, -.12, .02), 'black', .008, 1, (0, -s * 40, 0))
+    k.box((.2, .08, .07), (0, -.12, -.14), 'red', .02, 2)
+
+
+@item('propellers', yaw=-24, pitch=34)
+def propellers(k):
+    k.box((.34, .42, .1), (0, 0, .2), 'orange', .04, 4)
+    k.box((.22, .28, .05), (0, 0, .27), 'black', .02, 2)
+    k.text('CLIP', .1, (0, -.03, .297), 'ink', 'top', 'wide', spacing=.9)
+    for i, (sx, sy) in enumerate(((-1, -1), (1, -1), (1, 1), (-1, 1))):
+        x, y = sx * .52, sy * .42
+        a = math.degrees(math.atan2(y - sy * .1, x - sx * .1))
+        k.box((.5, .07, .05), (x * .62, y * .62, .21), 'black', .02, 2, (0, 0, a))
+        k.cyl(.075, .13, (x, y, .24), 'graphite', n=24)
+        k.cyl(.035, .06, (x, y, .33), 'chrome', n=16)
+        for t in (0, 180):
+            k.extrude([(.02, -.02), (.12, -.065), (.33, -.05), (.36, .0), (.33, .025), (.12, .035), (.02, .02)], .016, (x, y, .345), 'black_soft' if i % 2 else 'red', 'XY', .004, 1, (8, 0, t + 24 + i * 40))
+    # the clip underneath, wide open
+    for s in (-1, 1):
+        k.box((.05, .3, .26), (s * .13, 0, .06), 'satin', .015, 2, (0, s * 16, 0))
+        k.box((.06, .3, .05), (s * .16, 0, -.07), 'rubber', .02, 2)
+
+
+@item('cinecage', yaw=-28, pitch=14)
+def cinecage(k):
+    w, h = .92, .74
+    for y in (-.2, .2):
+        for s in (-1, 1):
+            k.cyl(.045, h, (s * w / 2, y, .16 + h / 2), 'graphite', n=20)
+        for z in (.16, .16 + h):
+            k.cyl(.045, w + .06, (0, y, z), 'graphite', 'X', n=20)
+    for s in (-1, 1):
+        for z in (.16, .16 + h):
+            k.cyl(.045, .46, (s * w / 2, 0, z), 'graphite', '-Y', n=20)
+            for y in (-.2, .2):
+                k.cyl(.065, .07, (s * w / 2, y, z), 'red', 'X', n=20)
+    # top handle, rails, follow focus
+    for y in (-.13, .13):
+        k.cyl(.035, .2, (0, y, 1.0), 'satin', n=16)
+    k.cyl(.06, .52, (0, 0, 1.11), 'wood', '-Y', .025, 24)
+    for x in (-.17, .17):
+        k.cyl(.035, 1.0, (x, -.14, .06), 'chrome', '-Y', n=18)
+    k.box((.46, .14, .09), (0, -.3, .06), 'black', .025, 2)
+    k.knurl(.16, .08, (.5, -.34, .34), 'black', 'X', 26, .014)
+    k.cyl(.07, .1, (.52, -.34, .34), 'red', 'X', n=22)
+    k.box((.1, .1, .28), (.36, -.34, .2), 'graphite', .02, 2)
+    k.box((.3, .035, .19), (-.24, -.24, .82), 'black', .02, 2)
+    k.text('CAGE', .1, (-.24, -.261, .82), 'red', f='wide', spacing=.9)
+
+
+@item('instantback', yaw=-26, pitch=16)
+def instantback(k):
+    k.box((.96, .3, .86), (0, 0, .5), 'offwhite', .06, 4)
+    k.box((.84, .03, .52), (0, -.152, .62), 'black', .015, 2)
+    for i, c in enumerate(('blue', 'green', 'yellow', 'orange', 'red')):
+        k.box((.05, .02, .52), (-.1 + i * .05, -.166, .62), c, .003, 1)
+    k.box((.78, .1, .05), (0, -.15, .24), 'black', .012, 2)
+    # a picture on its way out
+    k.box((.7, .42, .016), (0, -.34, .215), 'print_white', .003, 1, (6, 0, 0))
+    k.box((.58, .25, .008), (0, -.31, .23), 'print_photo', .002, 1, (6, 0, 0))
+    k.box((.58, .08, .01), (0, -.235, .24), 'print_sun', .002, 1, (6, 0, 0))
+    k.box((.04, .34, .3), (.5, 0, .5), 'red', .015, 2)
+    for x in (-.34, .34):
+        k.cyl(.05, .05, (x, 0, .945), 'chrome', n=20)
+    k.text('peel here', .075, (.0, -.155, .3), 'black', f='script')
+
+
+@item('reddot', yaw=-18, pitch=10)
+def reddot(k):
+    # a sheet of stickers with one peeling off
+    k.box((.86, .03, 1.04), (0, .05, .55), 'print_white', .012, 2, (-6, 0, 0))
+    k.box((.86, .034, .14), (0, .002, 1.0), 'black', .006, 1, (-6, 0, 0))
+    k.text('GENUINE-ISH', .085, (0, -.018, 1.0), 'ink', f='wide', spacing=.86)
+    for i in range(2):
+        for j in range(2):
+            if (i, j) == (1, 0):
+                continue
+            k.cyl(.14, .012, (-.2 + i * .4, .025 - j * .034, .36 + j * .36 - .06), 'red', '-Y', .003, 34, rot=(-6, 0, 0))
+    k.torus(.14, .006, (.2, .06, .3), 'grey', '-Y', 34, 5)
+    k.cyl(.27, .05, (.2, -.24, .34), 'red', '-Y', .02, 52, rot=(-10, 0, -8))
+    k.text('Leeka', .19, (.2, -.285, .345), 'ink', f='script', depth=.012)
+
+
+@item('leakytape', yaw=-30, pitch=20)
+def leakytape(k):
+    k.lathe([(.26, -.13), (.5, -.13), (.5, .13), (.26, .13), (.26, -.13)], (0, 0, .5), 'orange', '-Y', 52)
+    k.lathe([(.235, -.14), (.265, -.14), (.265, .14), (.235, .14), (.235, -.14)], (0, 0, .5), 'wood_light', '-Y', 44)
+    k.torus(.38, .006, (0, -.135, .5), 'red', '-Y', 52, 5)
+    k.torus(.44, .006, (0, -.135, .5), 'red', '-Y', 52, 5)
+    # the loose end, torn, with light coming through
+    k.box((.42, .26, .014), (.33, 0, .02), 'orange', .003, 1, (0, 4, 0))
+    for i in range(4):
+        k.extrude([(0, -.032), (.07, 0), (0, .032)], .014, (.53, -.098 + i * .065, .006), 'orange', 'XY', .001, 1)
+    for i, a in enumerate((-34, -12, 10, 32)):
+        b = math.radians(90 + a)
+        k.xf = euler((0, 0, 0))
+        k.extrude([(-.02, .56), (.02, .56), (.05, .76 + .06 * (i % 2)), (-.05, .76 + .06 * (i % 2))], .02, (0, 0, .5), ('yellow', 'red')[i % 2], 'XZ', .004, 1, (0, a, 0))
+    k.text('LEAKY', .095, (.31, -.02, .034), 'black', 'top', 'wide', spacing=.86)
+
+
 if __name__ == '__main__':
     args = [a for a in sys.argv[sys.argv.index('--') + 1:]] if '--' in sys.argv else []
     ids = [a for a in args if not a.startswith('--')] or list(ITEMS)

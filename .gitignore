@@ -7,3 +7,6 @@ blender/preview
 *.blend1
 .work
 *.stackdump
+server/data
+release
+tests/pictures/new

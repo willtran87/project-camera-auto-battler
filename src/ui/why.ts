@@ -13,20 +13,20 @@ export function whyLost(c: Pick<Combat, 'fighters' | 'time'>, team: Team = 0): s
   const say = (weight: number, text: string) => why.push([weight, text]);
 
   const fewer = theirs.length - mine.length;
-  if (fewer > 0) say(0.5 + fewer * 0.5, `They had ${count(theirs.length, 'camera')} on the table, you had ${mine.length}. Experience buys room for more.`);
+  if (fewer > 0) say(0.5 + fewer * 0.5, `They had ${theirs.length} cameras on the table, you had ${mine.length}. Experience buys room for more.`);
 
   const starred = (l: readonly Fighter[]) => l.filter((f) => f.star > 1).length;
   const gap = starred(theirs) - starred(mine);
-  if (gap > 1) say(0.35 + gap * 0.4, `${starred(theirs)} of theirs had two stars or more${starred(mine) ? `, against ${starred(mine)} of yours` : ', and none of yours did'}. Three of the same camera make a stronger one.`);
+  if (gap > 1) say(0.35 + gap * 0.4, `${starred(mine) ? `${starred(theirs)} of theirs had two stars or more, against ${starred(mine)} of yours.` : `${starred(theirs)} of theirs had two stars or more, and none of yours did.`} Three of the same camera make a stronger one.`);
 
   const kit = (l: readonly Fighter[]) => sum(l, (f) => f.items.length);
   const bare = kit(theirs) - kit(mine);
-  if (bare > 2) say(0.2 + bare * 0.22, `They carried ${count(kit(theirs), 'piece')} of kit and you carried ${kit(mine) || 'none'}.`);
+  if (bare > 2) say(0.2 + bare * 0.22, kit(mine) ? `They carried ${kit(theirs)} pieces of kit and you carried ${kit(mine)}.` : `They carried ${kit(theirs)} pieces of kit and you carried none.`);
 
   const dealt = Math.max(1, sum(theirs, (f) => f.dealt));
   const top = theirs.reduce((a, b) => (b.dealt > a.dealt ? b : a));
   const share = top.dealt / dealt;
-  if (share > 0.38 && theirs.length > 2) say(share * 2.4, `Their ${top.def.name} did ${Math.round(share * 100)}% of the damage. ${top.range > 1 ? 'A Rangefinder jumps to the back and can reach it.' : 'Slow it or stun it, and it does far less.'}`);
+  if (share > 0.38 && theirs.length > 2) say(share * 2.4, `Their ${top.def.name.replace(/^The /, '')} did ${Math.round(share * 100)}% of the damage. ${top.range > 1 ? 'A Rangefinder jumps to the back and can reach it.' : 'Slow it or stun it, and it does far less.'}`);
 
   const taken = Math.max(1, sum(mine, (f) => f.taken));
   const flash = sum(mine, (f) => f.tookFlash) / taken;

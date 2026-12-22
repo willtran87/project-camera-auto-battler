@@ -1,4 +1,4 @@
-import type { ItemDef } from './types';
+import type { ItemDef, TraitId } from './types';
 
 /** Kit that is handed out. */
 export const ITEMS: ItemDef[] = [
@@ -30,7 +30,19 @@ export const PRO_ITEMS: ItemDef[] = [
   { id: 'backupdrive', name: 'Backup drive', from: ['cloth', 'sdcard'], text: '+30 starting exposure and 200 health. Using its ability heals your whole team for 7% of max health.' },
 ];
 
-export const ALL_ITEMS = [...ITEMS, ...PRO_ITEMS];
+/** Kit that makes a camera count as something it isn't. It joins up with nothing. */
+export const CONVERSIONS: ItemDef[] = [
+  { id: 'mirrorbox', name: 'Mirror box', gives: 'slr', text: 'The camera also counts as an SLR. +200 health.' },
+  { id: 'digiback', name: 'Digital back', gives: 'medium', text: 'The camera also counts as Medium format. +15% attack.' },
+  { id: 'helmet', name: 'Helmet mount', gives: 'action', text: 'The camera also counts as Action. +25 armor and coating.' },
+  { id: 'propellers', name: 'Clip-on propellers', gives: 'drone', text: 'The camera also counts as a Drone. +15% attack speed.' },
+  { id: 'cinecage', name: 'Cine cage', gives: 'cinema', text: 'The camera also counts as Cinema. +15% ability power.' },
+  { id: 'instantback', name: 'Instant back', gives: 'instant', text: 'The camera also counts as Instant. +150 health.' },
+  { id: 'reddot', name: 'Red dot sticker', gives: 'leeka', text: 'The camera also counts as a Leeka. Nobody will notice. +10% attack.' },
+  { id: 'leakytape', name: 'Leaky tape', gives: 'toy', text: 'The camera also counts as a Toy. +10% crit chance.' },
+];
+
+export const ALL_ITEMS = [...ITEMS, ...PRO_ITEMS, ...CONVERSIONS];
 export const ITEM_BY_ID: Record<string, ItemDef> = Object.fromEntries(ALL_ITEMS.map((i) => [i.id, i]));
 export const MAX_ITEMS = 3;
 
@@ -38,6 +50,9 @@ export const MAX_ITEMS = 3;
 export function recipe(a: string, b: string): string | null {
   return PRO_ITEMS.find(({ from }) => (from![0] === a && from![1] === b) || (from![0] === b && from![1] === a))?.id ?? null;
 }
+
+/** What a piece turns the camera wearing it into, if anything. */
+export const givenBy = (items: readonly string[]): TraitId[] => items.flatMap((i) => ITEM_BY_ID[i]?.gives ?? []);
 
 /** Everything a piece can be part of, as [other piece, result]. */
 export const recipesWith = (id: string) =>

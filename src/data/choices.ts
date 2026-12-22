@@ -1,7 +1,7 @@
 import type { ChoiceDef, ClassId, TraitId } from './types';
 
 /**
- * Assignments: jobs that change the rules for everyone at the table for three rounds. You choose
+ * Assignments: jobs that change the rules for everyone at the table for as long as a roll of paper lasts. You choose
  * which one the lobby shoots, so pick the one that suits your team better than theirs.
  */
 export interface AssignmentDef extends ChoiceDef {
@@ -11,8 +11,8 @@ export interface AssignmentDef extends ChoiceDef {
   set: SetId;
   mood: MoodId;
 }
-export type SetId = 'studio' | 'street' | 'beach' | 'moon';
-export type MoodId = 'day' | 'golden' | 'dusk' | 'night' | 'storm' | 'space';
+export type SetId = 'studio' | 'street' | 'beach' | 'moon' | 'concert' | 'safari';
+export type MoodId = 'day' | 'golden' | 'dusk' | 'night' | 'storm' | 'space' | 'gig' | 'savanna';
 
 export const ASSIGNMENTS: AssignmentDef[] = [
   { id: 'golden', name: 'Golden hour', short: '50% faster exposure, 15% more damage taken', set: 'beach', mood: 'golden', text: 'Everyone gains exposure 50% faster, and takes 15% more damage.' },
@@ -27,10 +27,12 @@ export const ASSIGNMENTS: AssignmentDef[] = [
   { id: 'exposure', name: 'Long exposure', short: 'Abilities +30%, early overtime', set: 'moon', mood: 'space', text: 'Abilities deal 30% more damage. Overtime starts after 14 seconds.' },
   { id: 'lowgrav', name: 'Moon landing', short: 'Everyone leaps at the start', set: 'moon', mood: 'space', text: 'Every camera leaps into the enemy half when the battle starts.' },
   { id: 'schoolrun', name: 'School photos', short: 'One-star cameras +35%', set: 'studio', mood: 'golden', text: 'One-star cameras have 35% more health and attack.' },
+  { id: 'encore', name: 'Encore', short: 'First one down gets back up', set: 'concert', mood: 'gig', text: 'The first camera knocked out on each side gets back up with 60% of its health.' },
+  { id: 'soundcheck', name: 'Sound check', short: 'The bass drops every 6 seconds', set: 'concert', mood: 'gig', text: 'Every 6 seconds the bass drops, and everyone attacks 70% faster for 2 seconds.' },
+  { id: 'bigfive', name: 'The big five', short: 'Two and three stars +20%', set: 'safari', mood: 'savanna', text: 'Cameras with two or three stars have 20% more health and attack.' },
+  { id: 'waterhole', name: 'Watering hole', short: 'Everyone heals 2% a second', set: 'safari', mood: 'savanna', text: 'Every camera heals 2% of its max health a second.' },
 ];
 export const ASSIGNMENT_BY_ID: Record<string, AssignmentDef> = Object.fromEntries(ASSIGNMENTS.map((a) => [a.id, a]));
-/** An assignment lasts as long as a roll of paper. */
-export const ASSIGNMENT_ROUNDS = 3;
 
 /** Perks: three big choices that last the whole run and belong to one photographer. */
 export interface PerkDef extends ChoiceDef {

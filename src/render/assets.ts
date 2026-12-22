@@ -8,11 +8,15 @@ import { breathe } from './pace';
 const base = import.meta.env.BASE_URL;
 export const portraitUrl = (id: string) => `${base}portraits/${id}.webp`;
 export const setUrl = (id: string) => `${base}sets/${id}.webp`;
+/** Pictures for perks and assignments. */
+export const cardUrl = (id: string) => `${base}cards/${id}.webp`;
 export const itemUrl = (id: string) => `${base}items/${id}.webp`;
 
 const models = data.models as unknown as Record<string, { v: string; height: number; box?: number[]; shelf?: number[]; lens?: [number, number, number, number] }>;
 /** Everything besides the table and the cameras: kit, pins, straps, gold parts, bits that fly off, what abilities bring on, passers-by and the podium. */
 export const PROPS = Object.keys(models).filter((id) => /^(kit|sticker|bit|fx|star|move|table|title|win)_|^(applebox|lookstrap)$/.test(id));
+/** What a run can start without: the other photographers, what is in the air, the rarest honours and the end of a lost run. */
+export const LATE = Object.keys(models).filter((id) => /^(rival|air|rare|lose)_/.test(id));
 /** The props the title screen needs. */
 const EARLY = PROPS.filter((id) => id.startsWith('title_'));
 /** How far a camera's body reaches: left, right, bottom, top, back, front, and how high it is at three points along the top. */
@@ -60,6 +64,8 @@ export class Assets {
   share = 0;
   private readonly places = new Map<string, Promise<Model>>();
   private readonly total: number;
+  /** What has been unpacked already. */
+  private readonly here = new Set<string>();
   private done = 0;
 
   constructor(
@@ -72,14 +78,18 @@ export class Assets {
     this.total = ids.length + props.length + 1;
   }
 
-  private async wave(ids: readonly string[], priority: RequestPriority, onProgress?: (share: number) => void) {
+  /** `quiet` holds back the unpacking, but not the downloads. */
+  private async wave(wanted: readonly string[], priority: RequestPriority, onProgress?: (share: number) => void, quiet?: Promise<void>) {
+    const ids = wanted.filter((id) => !this.here.has(id));
     const files = ids.map((id) => this.from.model(id, priority));
     // A failure is reported by the loop below; this stops the ones behind it from counting as unhandled.
     for (const f of files) f.catch(() => {});
+    await quiet;
     let n = 0;
     for (let i = 0; i < ids.length; i++) {
       this.define(ids[i], decodeModel(await files[i]));
-      this.share = ++this.done / this.total;
+      this.here.add(ids[i]);
+      this.share = Math.min(1, ++this.done / this.total);
       onProgress?.(++n / ids.length);
       await breathe();
     }
@@ -94,8 +104,13 @@ export class Assets {
   }
 
   /** Every other camera. */
-  async rest(shown: readonly string[], onProgress?: (share: number) => void) {
-    await this.wave([...this.props.filter((id) => !EARLY.includes(id)), ...this.ids.filter((id) => !shown.includes(id))], 'low', onProgress);
+  async rest(shown: readonly string[], quiet?: Promise<void>, onProgress?: (share: number) => void) {
+    await this.wave([...this.props.filter((id) => !EARLY.includes(id)), ...this.ids.filter((id) => !shown.includes(id))], 'low', onProgress, quiet);
+  }
+
+  /** What nobody has to wait for. */
+  async last(ids: readonly string[] = LATE) {
+    await this.wave(ids, 'low');
   }
 
   /** One of the places to shoot in, fetched the first time a run goes there. */

@@ -10,7 +10,7 @@ import { kbd } from './text';
 const teamPart = (side: 0 | 1, count: number, saved: boolean) => {
   const name = side ? 'right' : 'left';
   return `<div class="team side${side}">
-    <select data-team="${side}" data-key="team-${side}" aria-label="Choose the ${name} team"><option value="">${side ? 'Right' : 'Left'} team, ${count} ${count === 1 ? 'camera' : 'cameras'}</option>
+    <select data-team="${side}" data-key="team-${side}" aria-label="Choose the ${name} team"><option value="">${[side ? 'Right team' : 'Left team', count === 1 ? '1 camera' : `${count} cameras`].join(', ')}</option>
       <option value="none">Nobody</option><option value="copy">Same as the other side</option>${saved ? '<option value="run">My team from the run I saved</option>' : ''}
       <optgroup label="Teams to build">${TEAMS.map((t) => `<option value="${t.id}">${t.name}</option>`).join('')}</optgroup></select>
     <div role="group" aria-label="Stars for the whole ${name} team">${[1, 2, 3].map((n) => `<button data-everyone="${side}${n}" data-key="all-${side}${n}">${stars(n)}</button>`).join('')}</div>

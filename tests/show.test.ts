@@ -50,7 +50,7 @@ describe('music', () => {
         expect(line.some((n) => n !== null), `${place}, bar ${bar}`).toBe(true);
       }
     }
-    expect(new Set(Object.values(SCORES).map((s) => JSON.stringify([s.bpm, s.song]))).size).toBe(4);
+    expect(new Set(Object.values(SCORES).map((s) => JSON.stringify([s.bpm, s.song]))).size).toBe(Object.keys(SCORES).length);
   });
 
   it('adds drums to a battle and drops the melody when you are close to losing', () => {
@@ -199,7 +199,7 @@ describe('pages', () => {
   it('writes every page of the album and the end of a run without gaps', () => {
     const g = newGame(8, 'program');
     for (let i = 0; i < 4; i++) resolveRound(g, beginBattles(g));
-    const pages = [...(['prints', 'awards', 'looks', 'rivals', 'pairs'] as const).map((t) => albumPage(t, freshProfile(), [])), resultsPage({ g, me: g.players[0], prints: [], kept: new Set(), canWatch: true })];
+    const pages = [...(['prints', 'awards', 'looks', 'rivals', 'pairs'] as const).map((t) => albumPage(t, freshProfile(), [])), resultsPage({ g, me: g.players[0], prints: [], kept: new Set(), canWatch: true, name: '' })];
     for (const p of pages) expect(p).not.toMatch(/undefined|NaN|\[object/);
   });
 });

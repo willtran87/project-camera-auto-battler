@@ -80,11 +80,11 @@ export const UNITS: UnitDef[] = [
   },
   {
     id: 'alfa7', name: 'Sonny Alfa 7', brand: 'sonny', classes: ['mirrorless'], cost: 2,
-    hp: 610, atk: 54, speed: 0.75, range: 4, armor: 20, coat: 20, mana: 60, startMana: 0,
+    hp: 640, atk: 58, speed: 0.75, range: 4, armor: 20, coat: 20, mana: 60, startMana: 0,
     ability: {
       name: 'Eye autofocus',
       text: 'For 4 seconds its attacks always crit and deal {bonus} extra flash damage.',
-      values: { bonus: [36, 54, 88] },
+      values: { bonus: [48, 72, 116] },
     },
   },
   {
@@ -158,7 +158,7 @@ export const UNITS: UnitDef[] = [
     ability: {
       name: '100 megapickles',
       text: 'Exposes everything in a line across the whole board for {dmg} flash damage.',
-      values: { dmg: [340, 510, 820] },
+      values: { dmg: [390, 585, 940] },
     },
   },
   {
@@ -196,7 +196,7 @@ export const UNITS: UnitDef[] = [
     ability: {
       name: '8K until it overheats',
       text: 'Attacks 100% faster for 5 seconds with {bonus} extra flash damage per hit. Then it overheats and shuts down for 1 second.',
-      values: { bonus: [44, 66, 150] },
+      values: { bonus: [56, 84, 190] },
     },
   },
   {
@@ -262,7 +262,7 @@ export const UNITS: UnitDef[] = [
     ability: {
       name: "You're on mute",
       text: 'Hits its target for {dmg} flash damage. The target gains no exposure for 3 seconds.',
-      values: { dmg: [175, 262, 420] },
+      values: { dmg: [155, 232, 375] },
     },
   },
   {
@@ -307,7 +307,7 @@ export const UNITS: UnitDef[] = [
     ability: {
       name: 'Mint condition',
       text: 'Hands a print to the ally with the highest attack. It attacks {haste}% faster for 4 seconds.',
-      values: { haste: [60, 85, 130] },
+      values: { haste: [75, 105, 160] },
     },
   },
   {
@@ -343,7 +343,7 @@ export const UNITS: UnitDef[] = [
     ability: {
       name: 'Screen share',
       text: 'Gives your whole team a {shield} shield for 4 seconds.',
-      values: { shield: [130, 195, 315] },
+      values: { shield: [115, 172, 280] },
     },
   },
   {
@@ -382,6 +382,61 @@ export const UNITS: UnitDef[] = [
       values: { dmg: [280, 420, 1400], heal: [130, 195, 600] },
     },
   },
+  // ---------------------------------------------------------------- the expensive shelf
+  {
+    id: 'six45', name: 'Pentacks Six45-Zee', brand: 'pentacks', classes: ['slr', 'medium'], cost: 4,
+    hp: 1020, atk: 74, speed: 0.6, range: MELEE, armor: 50, coat: 40, mana: 85, startMana: 25,
+    ability: {
+      name: 'Mirror lock-up',
+      text: 'Braces for 2.5 seconds, taking 40% less damage. Then the mirror comes down: {dmg} shot damage to everyone beside it, plus half of what it soaked up.',
+      values: { dmg: [240, 360, 850] },
+    },
+  },
+  {
+    id: 'meetupp', name: 'Loggitek MeetUpp', brand: 'loggitek', classes: ['webcam'], cost: 4,
+    hp: 860, atk: 66, speed: 0.7, range: 4, armor: 35, coat: 40, mana: 95, startMana: 30,
+    ability: {
+      name: 'This could have been an email',
+      text: 'Calls the {n} nearest enemies into a meeting. They sit there for {stun} seconds, lose 30 exposure and take {dmg} flash damage.',
+      values: { n: [2, 3, 5], stun: [1.4, 1.7, 3], dmg: [180, 270, 700] },
+    },
+  },
+  {
+    id: 'nikkonoss', name: 'Nikkon Nikkonoss V', brand: 'nikkon', classes: ['action'], cost: 4,
+    hp: 1000, atk: 72, speed: 0.7, range: MELEE, armor: 50, coat: 45, mana: 80, startMana: 20,
+    ability: {
+      name: 'Fifty metres down',
+      text: 'Floods the hexes around it for 4 seconds. Enemies in the water take {dmg} flash damage a second and attack 40% slower, and it heals {heal}.',
+      values: { dmg: [85, 128, 330], heal: [240, 360, 900] },
+    },
+  },
+  {
+    id: 'wundx', name: 'Cannon EOZ Wun-DeeEx', brand: 'cannon', classes: ['slr'], cost: 5,
+    hp: 1180, atk: 92, speed: 0.75, range: MELEE, armor: 60, coat: 50, mana: 90, startMana: 30,
+    ability: {
+      name: 'Press pass',
+      text: 'Barges over to the enemy with the highest attack, dealing {dmg} shot damage to everyone it lands beside and shielding itself for {shield}.',
+      values: { dmg: [300, 450, 1500], shield: [280, 420, 1200] },
+    },
+  },
+  {
+    id: 'karousel', name: 'Kodakk Karousel', brand: 'kodakk', classes: ['toy'], cost: 5,
+    hp: 980, atk: 74, speed: 0.65, range: 4, armor: 40, coat: 45, mana: 85, startMana: 30, big: 1.08,
+    ability: {
+      name: 'Next slide, please',
+      text: 'Shows one slide after another. The volcano: {dmg} flash damage to every enemy. The family: heals your team for {heal}. The dog: your team attacks 45% faster for 4 seconds.',
+      values: { dmg: [165, 248, 1100], heal: [140, 210, 700] },
+    },
+  },
+  {
+    id: 'mewtwo', name: 'Olympuss Mew-II', brand: 'olympuss', classes: ['compact'], cost: 5,
+    hp: 900, atk: 80, speed: 0.9, range: 3, armor: 35, coat: 35, mana: 85, startMana: 20,
+    ability: {
+      name: 'Everyone wants one',
+      text: 'Flashes the whole table: {dmg} flash damage to every enemy, who miss every attack for {blind} seconds.',
+      values: { dmg: [170, 255, 1000], blind: [1.6, 2, 4] },
+    },
+  },
 ];
 
 /** Things you meet in special rounds. They are never for sale. */
@@ -411,6 +466,24 @@ export const WILD: UnitDef[] = [
       name: 'Upside down',
       text: 'Turns the enemy team back to front, so the last row stands first, and deals {dmg} flash damage to all of them.',
       values: { dmg: [110, 190, 320] },
+    },
+  },
+  {
+    id: 'durzt', name: 'The Durzt 138', brand: null, classes: [], cost: 5,
+    hp: 4600, atk: 115, speed: 0.55, range: 3, armor: 50, coat: 40, mana: 85, startMana: 35, big: 1.9,
+    ability: {
+      name: 'Blow-up',
+      text: 'Shines through one of its own and enlarges it: fully healed, with twice the health and attack. With nobody left it enlarges itself a little. Enemies near it take {dmg} flash damage.',
+      values: { dmg: [90, 160, 280] },
+    },
+  },
+  {
+    id: 'panopticam', name: 'The Panopticam', brand: null, classes: [], cost: 5,
+    hp: 4400, atk: 130, speed: 0.65, range: 5, armor: 40, coat: 40, mana: 80, startMana: 20, big: 1.9,
+    ability: {
+      name: 'Area closed',
+      text: 'Fences off the {n} enemies that have dealt the most damage for {stun} seconds, empties their exposure, and hits them for {dmg} flash damage.',
+      values: { n: [2, 3, 3], dmg: [160, 270, 450], stun: [2.4, 2.8, 3.2] },
     },
   },
 ];

@@ -340,6 +340,104 @@ const CASTS: Record<string, Cast> = {
       for (const a of c.alliesOf(f)) c.heal(f, a, f.pow('heal'));
     });
   },
+  six45(c, f) {
+    const before = f.taken;
+    f.buffs.push({ until: c.time + 2.5, reduce: 0.4 });
+    f.manaLockUntil = c.time + 2.5;
+    c.emit({ t: 'fx', kind: 'ring', from: f.uid, radius: 0.9 });
+    c.after(2.5, () => {
+      if (!f.alive) return;
+      c.emit({ t: 'fx', kind: 'blast', cell: f.cell, radius: 1.3 });
+      const n = f.pow('dmg') + (f.taken - before) / 2;
+      for (const e of c.enemiesNear(f, f.cell, 1)) shot(c, f, e, n);
+    });
+  },
+  meetupp(c, f) {
+    const called = c.enemiesOf(f).sort(byNearest(f)).slice(0, f.val('n'));
+    called.forEach((e, i) => launch(c, f, e, 'bolt', 0.25, () => {
+      flash(c, f, e, f.pow('dmg'));
+      c.stun(e, f.val('stun'));
+      e.mana = Math.max(0, e.mana - 30);
+    }, 0.1 + i * 0.06));
+  },
+  nikkonoss(c, f) {
+    const cell = f.cell;
+    c.emit({ t: 'fx', kind: 'zone', cell, radius: 1, dur: 4 });
+    for (let i = 1; i <= 8; i++) {
+      c.after(i * 0.5, () => {
+        c.heal(f, f, f.pow('heal') / 8);
+        for (const e of c.enemiesNear(f, cell, 1)) {
+          flash(c, f, e, f.pow('dmg') / 2);
+          e.buffs.push({ until: c.time + 0.55, haste: -0.4 });
+        }
+      });
+    }
+  },
+  wundx(c, f) {
+    const star = c.enemiesOf(f).sort((a, b) => b.atk - a.atk || a.uid - b.uid)[0];
+    c.shield(f, f, f.pow('shield'), 4);
+    if (!c.jump(f, star, 0.45)) f.busyUntil = c.time + 0.5;
+    c.after(0.45, () => {
+      if (!f.alive) return;
+      c.emit({ t: 'fx', kind: 'blast', cell: f.cell, radius: 1.3 });
+      for (const e of c.enemiesNear(f, f.cell, 1)) shot(c, f, e, f.pow('dmg'));
+    });
+  },
+  karousel(c, f) {
+    const slide = (f.casts - 1) % 3;
+    c.after(0.4, () => {
+      if (slide === 0) {
+        c.emit({ t: 'fx', kind: 'cut' });
+        for (const e of c.enemiesOf(f)) flash(c, f, e, f.pow('dmg'));
+      } else {
+        c.emit({ t: 'fx', kind: 'ring', from: f.uid, radius: 2.4 });
+        for (const a of c.alliesOf(f)) {
+          if (slide === 1) c.heal(f, a, f.pow('heal'));
+          else a.buffs.push({ until: c.time + 4, haste: 0.45 });
+        }
+      }
+    });
+  },
+  mewtwo(c, f) {
+    c.after(0.3, () => {
+      if (!f.alive) return;
+      c.emit({ t: 'fx', kind: 'cut' });
+      for (const e of c.enemiesOf(f)) {
+        flash(c, f, e, f.pow('dmg'));
+        if (e.alive) e.buffs.push({ until: c.time + f.val('blind'), blind: true });
+      }
+    });
+  },
+  durzt(c, f) {
+    f.busyUntil = c.time + 1;
+    c.after(0.6, () => {
+      if (!f.alive) return;
+      const own = c.alliesOf(f).filter((a) => a !== f).sort((a, b) => a.maxHp - b.maxHp || a.uid - b.uid)[0];
+      c.emit({ t: 'fx', kind: 'beam', from: f.uid, cell: (own ?? f.target ?? f).cell, dur: 0.6 });
+      if (own) c.enlarge(own, 2);
+      else {
+        // It keeps the wounds it has.
+        const share = f.hp / f.maxHp;
+        c.enlarge(f, 1.12);
+        f.hp = f.maxHp * share;
+      }
+      for (const e of c.enemiesNear(f, f.cell, 3)) flash(c, f, e, f.pow('dmg'));
+    });
+  },
+  panopticam(c, f) {
+    f.busyUntil = c.time + 0.9;
+    const seen = c.enemiesOf(f).sort((a, b) => b.dealt - a.dealt || a.uid - b.uid).slice(0, f.val('n'));
+    c.after(0.5, () => {
+      if (!f.alive) return;
+      for (const e of seen) {
+        if (!e.alive) continue;
+        c.emit({ t: 'fx', kind: 'fence', to: e.uid, dur: f.val('stun') });
+        e.mana = 0;
+        c.stun(e, f.val('stun'));
+        flash(c, f, e, f.pow('dmg'));
+      }
+    });
+  },
   rolly(c, f, t) {
     launch(c, f, t, 'bolt', 0.2, () => flash(c, f, t, f.pow('dmg')), 0.1);
   },

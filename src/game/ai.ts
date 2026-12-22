@@ -4,14 +4,13 @@ import { PERK_BY_ID, perkBase, perkRank } from '../data/choices';
 import { RIVAL_BY_ID } from '../data/rivals';
 import type { TraitId } from '../data/types';
 import { UNITS, unitDef } from '../data/units';
-import { ITEMS, MAX_ITEMS } from '../data/items';
+import { ITEMS, ITEM_BY_ID, MAX_ITEMS } from '../data/items';
 import { CELLS, cellOf, colOf, dist, isHomeCell, rowOf } from '../sim/hex';
 import { Rng } from '../sim/rng';
-import { featuresFor } from './schedule';
+import { featuresFor, pace } from './schedule';
 import {
-  BENCH_SIZE, XP_COST, alivePlayers, benchUnits, boardUnits, buy, buyXp, canBuy, combo, equip, freeBench, giveUnit, reroll, rerollCost, sell,
-  suggestCell, takeCopy, takeKit, takePerk, teamSize,
-} from './state';
+  BENCH_SIZE, XP_COST, alivePlayers, benchUnits, boardUnits, buy, buyXp, canBuy, combo, equip, freeBench, giveUnit, kitTrouble, reroll, rerollCost, sell,
+  suggestCell, takeCopy, takeKit, takePerk, teamSize, isPerson } from './state';
 import type { Game, Mode, OwnedUnit, Player, Wary } from './state';
 
 interface Skill {
@@ -23,13 +22,22 @@ interface Skill {
   lag: number;
   /** Extra gold every third round. */
   allowance: number;
+  /**
+   * How well each seat plays, so that a lobby has people to beat early and people to fear late. Regulars are
+   * dealt to seats at random, and the last seat is where a nemesis sits.
+   */
+  form: number[];
 }
 
 export const SKILL: Record<Mode, Skill> = {
-  auto: { noise: 8, rolls: 0, lag: 5, allowance: 0 },
-  program: { noise: 4, rolls: 1, lag: 2, allowance: 0 },
-  manual: { noise: 0, rolls: 2, lag: 0, allowance: 3 },
+  auto: { noise: 16, rolls: 0, lag: 8, allowance: 0, form: [0, -4, -3, -3, -2, -2, -1, 0] },
+  program: { noise: 4, rolls: 1, lag: 2, allowance: 0, form: [0, -4, -3, -2, -1, 0, 1, 2] },
+  manual: { noise: 0, rolls: 2, lag: 0, allowance: 3, form: [0, -3, -2, -1, 0, 0, 1, 1] },
 };
+
+/** What one step of form is worth: rounds behind the levelling curve, and random wobble. */
+const STEP = { lag: 2, noise: 4 };
+export const formOf = (g: Game, p: Player) => (p.human || p.tape ? 0 : SKILL[g.mode].form[p.id] ?? 0);
 
 const LEVEL_BY_ROUND: [number, number][] = [[1, 3], [2, 4], [5, 5], [7, 6], [10, 7], [14, 8], [18, 9]];
 
@@ -44,7 +52,7 @@ const unitPower = (u: OwnedUnit) => {
   return (2.2 + cost * 1.1) * [1, 1.9, 3.8][u.star - 1] * (1 + u.items.length * 0.18);
 };
 
-function traitPower(ids: string[], liked: Set<TraitId>, perks: readonly string[]): number {
+function traitPower(ids: (string | OwnedUnit)[], liked: Set<TraitId>, perks: readonly string[]): number {
   let n = 0;
   for (const t of traitsOf(ids, perks)) {
     if (!t.level) continue;
@@ -64,7 +72,7 @@ function chooseTeam(p: Player): OwnedUnit[] {
   const byPower = [...p.units].sort((a, b) => unitPower(b) - unitPower(a));
   const pool: OwnedUnit[] = [];
   for (const u of byPower) if (!pool.some((x) => x.id === u.id)) pool.push(u);
-  const score = (team: OwnedUnit[]) => team.reduce((n, u) => n + unitPower(u), 0) + traitPower(team.map((u) => u.id), liked, p.perks);
+  const score = (team: OwnedUnit[]) => team.reduce((n, u) => n + unitPower(u), 0) + traitPower(team, liked, p.perks);
 
   const team: OwnedUnit[] = [];
   while (team.length < teamSize(p) && team.length < pool.length) {
@@ -128,7 +136,7 @@ function goShopping(g: Game, p: Player, skill: Skill, jitter: () => number) {
 
 /** Shuffle a camera or two onto the marks that suit them. */
 function useMarks(g: Game, p: Player) {
-  for (const { cell, kind } of featuresFor(g.seed, g.round)) {
+  for (const { cell, kind } of featuresFor(g, g.round)) {
     const near = boardUnits(p).filter((u) => Math.abs(colOf(u.cell!) - colOf(cell)) <= 1);
     const worth = (u: OwnedUnit) => {
       const d = unitDef(u.id);
@@ -153,7 +161,7 @@ function place(p: Player) {
 // ------------------------------------------------------------------ keeping an eye on you
 
 /** Cameras whose ability hits an area. */
-const AREA = new Set(['komoodo', 'six7', 'eoz5dee', 'fxtree', 'maxx', 'geefx', 'seeem500', 'eyetoi', 'karmah', 'xpann', 'inspyre', 'twentybye', 'x2dee']);
+const AREA = new Set(['six45', 'nikkonoss', 'wundx', 'karousel', 'mewtwo', 'komoodo', 'six7', 'eoz5dee', 'fxtree', 'maxx', 'geefx', 'seeem500', 'eyetoi', 'karmah', 'xpann', 'inspyre', 'twentybye', 'x2dee']);
 
 /** What stands out about a team to someone who has to face it next. */
 export function readTeam(units: readonly { id: string }[]): Wary | null {
@@ -201,21 +209,41 @@ export function lookAround(g: Game) {
   for (const p of g.players) p.wary = null;
   if (g.mode === 'auto' || g.endless) return;
   for (const { home, away, ghost } of g.next) {
-    const [me, foe] = [g.players[home], g.players[away]];
-    if (me?.human && foe && !foe.tape && !ghost) foe.wary = readTeam(boardUnits(me));
+    if (ghost) continue;
+    // At a shared table either side can be a person.
+    for (const [a, b] of [[home, away], [away, home]]) {
+      const [me, foe] = [g.players[a], g.players[b]];
+      if (me && foe && isPerson(me) && !isPerson(foe) && !foe.tape) foe.wary = readTeam(boardUnits(me));
+    }
   }
 }
 
-const TANKY = new Set(['raincover', 'uvfilter', 'tripod', 'cloth', 'carbontripod', 'sandbag', 'housing', 'polariser', 'monopod']);
+/** Who would do most for the team with a piece that makes it something else, and how much. */
+function bestFor(p: Player, item: string): { u: OwnedUnit; gain: number } | null {
+  const team = boardUnits(p);
+  const liked = likes(p);
+  const now = traitPower(team, liked, p.perks);
+  return team.filter((u) => !kitTrouble(p, u, item))
+    .map((u) => ({ u, gain: traitPower(team.map((x) => (x === u ? { ...u, items: [...u.items, item] } : x)), liked, p.perks) - now }))
+    .sort((a, b) => b.gain - a.gain || unitPower(b.u) - unitPower(a.u))[0] ?? null;
+}
+
+const TANKY = new Set(['mirrorbox', 'helmet', 'instantback', 'raincover', 'uvfilter', 'tripod', 'cloth', 'carbontripod', 'sandbag', 'housing', 'polariser', 'monopod']);
 
 function useKit(p: Player) {
   while (p.kitOffers.length) {
     const offer = p.kitOffers[0];
     const tanky = p.kit.filter((k) => TANKY.has(k)).length;
-    const pick = offer.findIndex((id) => TANKY.has(id) === tanky < 1);
-    takeKit(p, Math.max(0, pick));
+    const turns = offer.findIndex((id) => ITEM_BY_ID[id].gives && (bestFor(p, id)?.gain ?? 0) > 2);
+    const pick = offer.findIndex((id) => !ITEM_BY_ID[id].gives && TANKY.has(id) === tanky < 1);
+    takeKit(p, turns >= 0 ? turns : Math.max(0, pick));
   }
   for (let i = p.kit.length - 1; i >= 0; i--) {
+    if (ITEM_BY_ID[p.kit[i]].gives) {
+      const best = bestFor(p, p.kit[i]);
+      if (best) equip(p, i, best.u.uid);
+      continue;
+    }
     const wantsMelee = TANKY.has(p.kit[i]);
     const target = boardUnits(p)
       .filter((u) => u.items.length < MAX_ITEMS || combo(u.items, p.kit[i]))
@@ -251,13 +279,22 @@ export function chooseFor(g: Game, p: Player) {
 export function openMarket(g: Game) {
   const alive = alivePlayers(g);
   const r = new Rng(g.rng);
-  const top = Math.min(5, 2 + Math.floor(g.round / 5));
-  const shelf = r.shuffle(UNITS.filter((u) => u.cost <= top && u.cost >= top - 2 && g.pool[u.id] > 0)).slice(0, alive.length + 1);
+  const top = Math.min(5, 2 + Math.floor(pace(g, g.round) / 5));
+  const there = r.shuffle(UNITS.filter((u) => g.pool[u.id] > 0));
+  const right = there.filter((u) => u.cost <= top && u.cost >= top - 2);
+  // Some runs don't have enough cameras at that price.
+  const shelf = [...right, ...there.filter((u) => !right.includes(u))].slice(0, alive.length + 1);
   g.market = {
-    items: shelf.map((u) => { g.pool[u.id]--; return { id: u.id, kit: r.pick(ITEMS).id, by: null }; }),
+    items: shelf.map((u) => { g.pool[u.id]--; return { id: u.id, kit: g.twist === 'barehands' ? null : r.pick(ITEMS).id, by: null }; }),
     order: [...alive].sort((a, b) => a.hp - b.hp || a.id - b.id).map((p) => p.id),
   };
   g.rng = r.state;
+  if (g.live) {
+    // Rivals go first, and then everybody has what is left to themselves: two people may walk off with the same one.
+    const people = alive.filter(isPerson);
+    g.market.order = g.market.order.filter((id) => !people.some((p) => p.id === id));
+    g.market.order.push(...people.filter((p) => p.human).map((p) => p.id));
+  }
   browse(g);
 }
 
@@ -281,7 +318,7 @@ function browse(g: Game) {
 function take(g: Game, p: Player, i: number) {
   const x = g.market!.items[i];
   x.by = p.id;
-  return giveUnit(g, p, x.id, [x.kit]);
+  return giveUnit(g, p, x.id, x.kit ? [x.kit] : []);
 }
 
 /** The human picks, then the rest do. */
@@ -306,9 +343,15 @@ export function playShop(g: Game, p: Player) {
   if (p.tape) return playTape(g, p);
   const skill = { ...SKILL[g.mode] };
   const style = p.rival ? RIVAL_BY_ID[p.rival].style : 'steady';
+  const form = formOf(g, p);
+  skill.lag -= form * STEP.lag;
+  skill.noise = Math.max(0, skill.noise - form * STEP.noise);
+  skill.rolls += Math.max(form, 0);
+  /** Where a full run would be by now. */
+  const now = pace(g, g.round);
   if (style === 'fast') skill.lag -= 1;
   // Hunting for three stars means staying where cheap cameras are common.
-  if (style === 'reroll' && g.round >= 5 && g.round <= 12) { skill.rolls += 2; skill.lag += 1; }
+  if (style === 'reroll' && now >= 5 && now <= 12) { skill.rolls += 2; skill.lag += 1; }
   // Cheap deterministic jitter that doesn't disturb the shared generator.
   let h = (g.seed ^ (p.id * 7919) ^ (g.round * 104729)) >>> 0;
   const jitter = () => {
@@ -321,8 +364,8 @@ export function playShop(g: Game, p: Player) {
   goShopping(g, p, skill, jitter);
   place(p);
 
-  const goal = targetLevel(Math.max(1, g.round - skill.lag));
-  const reserve = danger ? 0 : g.round < 5 ? 0 : Math.min([0, 40, 48][perkRank(p.perks, 'savings')] || (style === 'greedy' ? 50 : style === 'fast' ? 10 : 30), (g.round - 4) * 10);
+  const goal = targetLevel(Math.max(1, now - skill.lag));
+  const reserve = danger || now < 5 || g.twist === 'oldmoney' ? 0 : Math.min([0, 40, 48][perkRank(p.perks, 'savings')] || (style === 'greedy' ? 50 : style === 'fast' ? 10 : 30), (now - 4) * 10);
   while (p.level < goal && p.gold - XP_COST >= (p.level < goal - 1 ? 0 : reserve) && buyXp(p));
 
   let rolls = danger ? 8 : skill.rolls;

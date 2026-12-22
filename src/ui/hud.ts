@@ -1,8 +1,9 @@
-import { ASSIGNMENT_BY_ID, ASSIGNMENT_ROUNDS, PERK_BY_ID } from '../data/choices';
+import { ASSIGNMENT_BY_ID, PERK_BY_ID } from '../data/choices';
 import { ITEM_BY_ID } from '../data/items';
 import { RIVAL_BY_ID } from '../data/rivals';
+import type { PuzzleDef } from '../data/puzzles';
 import { TEAM_BY_ID } from '../data/teams';
-import { TRAITS, traitsOf } from '../data/traits';
+import { TRAITS, traitIds, traitsOf } from '../data/traits';
 import type { ActiveTrait } from '../data/traits';
 import type { TraitId, UnitDef } from '../data/types';
 import { UNITS, unitDef } from '../data/units';
@@ -18,14 +19,14 @@ import type { Combat } from '../sim/combat';
 import { CELLS, HALF, cellPos, colOf } from '../sim/hex';
 import { isPro, itemCard, oddsCard, stars, traitCard, unitCard } from './cards';
 import { PENCIL_RING, traitIcon } from './icons';
-import { reportRows } from './report';
-import type { KeptRow } from './report';
+import { measures, reportRows } from './report';
+import type { KeptRow, Measure } from './report';
 import { escape, kbd, lcd, ordinal, pad } from './text';
 
 export type Screen = 'loading' | 'title' | 'shop' | 'battle' | 'test' | 'over';
 
 const COMING: Record<Coming['what'], string> = {
-  kit: 'New kit', perk: 'A perk', market: 'Flea market', assignment: 'New assignment', ...WILD_NAMES,
+  kit: 'New kit', perk: 'A perk', market: 'Flea market', fork: 'You choose', assignment: 'New assignment', ...WILD_NAMES,
 };
 
 /** Another battle going on in the lobby, for the list you can watch from. */
@@ -43,7 +44,7 @@ export class Hud {
   private toastTimer = 0;
   private readonly shown: Record<string, string> = {};
   /** The damage list of the battle on show. Built once, then updated in place. */
-  private report: { of: Combat; rows: Map<number, { li: HTMLElement; bar: HTMLElement; total: HTMLElement }>; lists: HTMLElement[]; order: string[] } | null = null;
+  private report: { of: Combat; rows: Map<number, { li: HTMLElement; bar: HTMLElement; total: HTMLElement; was: string }>; lists: HTMLElement[]; order: string[] } | null = null;
   /** Traits that just switched on, to flash their tape once. */
   private fresh = new Set<TraitId>();
   /** Gold shown in the purse while coins are still falling in. */
@@ -64,8 +65,9 @@ export class Hud {
       <div class="payday" data-el="payday" aria-hidden="true"></div>
       <section class="playback" data-el="playback" aria-label="Battle controls"></section>
       <section class="desk" data-el="desk" aria-label="Test table"></section>
+      <section class="friends" data-el="friends" aria-label="Who is ready"></section>
       <p class="tip" data-el="tip" role="status"></p>
-      <p class="aloud" data-el="aloud" role="status"></p>
+      <p class="aloud" data-el="aloud" role="log" aria-live="polite"></p>
       <div class="sell-zone" data-el="sell" aria-hidden="true"></div>
       <div class="quip" data-el="quip" role="status"></div>
       <div class="signature" data-el="signature" aria-hidden="true"></div>
@@ -74,6 +76,7 @@ export class Hud {
       <div class="sheet" data-el="sheet"></div>
       <div class="card" data-el="card" role="dialog" aria-label="Details" hidden></div>
       <p class="toast" data-el="toast" role="alert"></p>
+      <section class="photo-bar" data-el="photo" aria-label="Photo mode"></section>
       <ol class="awards" data-el="awards" aria-live="polite"></ol>
       <div class="flash" data-el="flash" aria-hidden="true"></div>
       <div class="iris" data-el="iris" aria-hidden="true"></div>
@@ -136,7 +139,8 @@ export class Hud {
     }
     if (this.screen === 'battle') {
       if (upright) return { left: 0, right: 0, top, bottom: this.el.playback.offsetHeight + 12 * rem };
-      return { left: box('traits').width * 0.6, right: box('lobby').width * 0.8, top, bottom: this.el.playback.offsetHeight + rem };
+      // Wide enough for whichever of the lists beside the table is widest.
+      return { left: box('traits').width * 0.94, right: Math.max(box('lobby').width, box('elsewhere').width) + 0.6 * rem, top, bottom: this.el.playback.offsetHeight + rem };
     }
     if (upright) return { left: 0, right: 0, top: 0, bottom: this.el.sheet.offsetHeight };
     return { left: this.el.sheet.getBoundingClientRect().right, right: 0, top: 0, bottom: 0 };
@@ -151,7 +155,7 @@ export class Hud {
     const streak = p.streak > 1 ? `${p.streak} wins` : p.streak < -1 ? `${-p.streak} losses` : 'None';
     const next = g.next.find((x) => x.home === p.id);
     // This round's special opponent is already named as the next battle.
-    const ahead = comingUp(g.seed, g.round, 2).find((c) => c.round > g.round || !(c.what in WILD_NAMES));
+    const ahead = comingUp(g, g.round, 2).find((c) => c.round > g.round || !(c.what in WILD_NAMES));
     const nextName = next ? foeName(g, next.away) : '';
     this.fill('top', `
       <div><span>${g.endless ? 'Wave' : 'Round'}</span>${lcd(pad(g.endless || g.round))}</div>
@@ -194,11 +198,25 @@ export class Hud {
       <div class="wide"><span>Test table</span><b>Nothing here counts</b></div>
       <div><span>Right team</span>${lcd(pad(teams[1].length))}</div>
       <button class="menu-button" data-act="menu" data-key="menu">Menu</button>`);
-    const [left, right] = teams.map((t) => this.tapes(traitsOf(t.map((u) => u.id))));
+    const [left, right] = teams.map((t) => this.tapes(traitsOf(t)));
     this.fill('traits', left);
     this.fill('lobby', `<div class="theirs">${right}</div>`);
     for (const part of ['kit', 'notes', 'elsewhere']) this.fill(part, '');
     this.el.tip.textContent = '';
+  }
+
+  /** The display of a puzzle, with the kit there is to hand out and the traits you have so far. */
+  renderPuzzle(p: Player, puzzle: PuzzleDef) {
+    this.report = null;
+    this.fill('top', `
+      <div class="wide"><span>Puzzle</span><b>${puzzle.name}</b></div>
+      <div><span>On the table</span><p>${lcd(String(boardUnits(p).length))}<em>of</em>${lcd(String(puzzle.slots))}</p></div>
+      <button class="menu-button" data-act="menu" data-key="menu">Menu</button>`);
+    this.fill('traits', this.tapes(playerTraits(p)));
+    this.fill('lobby', `<div class="theirs">${this.tapes(traitsOf(puzzle.theirs))}</div>`);
+    for (const part of ['notes', 'elsewhere']) this.fill(part, '');
+    this.renderKit(p);
+    this.el.tip.textContent = p.kit.length ? 'Drag kit from the left onto a camera to equip it.' : '';
   }
 
   renderDesk(html: string) {
@@ -243,15 +261,30 @@ export class Hud {
         <img src="${portraitUrl(q.avatar)}" alt="" />
         <span class="who"><span>${escape(q.name)}</span>${tag}</span>
         <b>${g.endless && q !== me ? '' : q.place && !g.endless ? ordinal(q.place) : q.hp}</b>${g.endless && q !== me ? '' : `<i style="--hp:${Math.min(100, q.hp)}%"></i>`}</button></li>`;
-    }).join('')}</ol>${hasReport ? '<button class="flip" data-act="report" data-key="flip">Last battle\'s damage</button>' : ''}`);
+    }).join('')}</ol>${hasReport ? '<button class="flip" data-act="report" data-key="flip">Report on the last battle</button>' : ''}`);
+  }
+
+  /** Whether the bars show damage dealt, damage taken or healing. */
+  private measure: Measure = 'dealt';
+  /** Draws the last battle's bars again. */
+  private again: (() => void) | null = null;
+  measureBy(m: Measure) {
+    this.measure = m;
+    const of = this.report?.of;
+    this.report = null;
+    if (of) this.renderReport(of, this.reportNames);
+    else this.again?.();
+    this.el.lobby.querySelector<HTMLElement>(`[data-measure="${m}"]`)?.focus({ preventScroll: true });
   }
 
   private renderKept(rows: KeptRow[], why: string, again: boolean) {
     this.report = null;
-    const top = Math.max(1, ...rows.map((r) => r.dealt));
-    this.fill('lobby', `${[0, 1].map((team) => `<h3>${team ? 'Their damage' : 'Your damage'}</h3><ul class="report team${team}">${rows.filter((r) => r.team === team).map((r) =>
-      `<li title="Dealt ${r.dealt}, took ${r.taken}, healed ${r.healed}"><img src="${portraitUrl(r.id)}" alt="${unitDef(r.id).name}" /><i style="--d:${(r.dealt / top) * 100}%"></i><b>${r.dealt}</b></li>`).join('')}</ul>`).join('')}
-      ${why ? `<p class="why">${why}</p>` : ''}${again ? '<button class="flip" data-act="replay" data-key="replay">Watch it again</button>' : ''}
+    this.again = () => this.renderKept(rows, why, again);
+    const by = this.measure;
+    const top = Math.max(1, ...rows.map((r) => r[by]));
+    this.fill('lobby', `${measures(by)}${[0, 1].map((team) => `<h3>${team ? 'Their team' : 'Your team'}</h3><ul class="report team${team}">${rows.filter((r) => r.team === team).sort((a, b) => b[by] - a[by]).map((r) =>
+      `<li title="Dealt ${r.dealt}, took ${r.taken}, healed ${r.healed}"><img src="${portraitUrl(r.id)}" alt="${unitDef(r.id).name}" /><i style="--d:${(r[by] / top) * 100}%"></i><b>${r[by]}</b></li>`).join('')}</ul>`).join('')}
+      ${why ? `<p class="why">${why}</p>` : ''}<button class="flip" data-act="story" data-key="story">How it was decided</button>${again ? '<button class="flip" data-act="replay" data-key="replay">Watch it again</button>' : ''}
       <button class="flip" data-act="report" data-key="flip">Back to the photographers</button>`);
   }
 
@@ -264,7 +297,7 @@ export class Hud {
   /** Last round of the assignment that is on now, in words. */
   assignmentEnds(g: Game) {
     let r = g.round;
-    while (!newPaper(r + 1) && r < g.round + ASSIGNMENT_ROUNDS) r++;
+    while (!newPaper(g, r + 1) && r < g.round + 6) r++;
     return g.endless ? `wave ${g.endless + r - g.round}` : `round ${r}`;
   }
 
@@ -287,7 +320,7 @@ export class Hud {
       const note = ones >= 2 ? (twos >= 2 ? 'Completes 3 stars' : 'Completes 2 stars') : owned ? 'Owned' : '';
       const wanted = goal?.units.includes(id);
       return `<button class="slide cost-${d.cost} ${state === 'gold' ? 'poor' : ''}" data-buy="${i}" data-key="b-${i}" style="--i:${i}"
-          aria-label="Buy ${d.name} for ${d.cost} gold. ${note}${wanted ? ' Part of your goal.' : ''}">
+          aria-label="${[`Buy ${d.name} for ${d.cost} gold.`, note && `${note}.`, wanted ? 'Part of your goal.' : ''].filter(Boolean).join(' ')}">
         <span class="window"><img src="${portraitUrl(id)}" alt="" draggable="false" />
           <span class="slide-traits">${([d.brand!, ...d.classes] as TraitId[]).map((t) => `<span>${traitIcon(t)}<span>${TRAITS[t].name}</span></span>`).join('')}</span></span>
         <span class="label"><span>${slideName(d)}</span><b>${d.cost}</b></span>
@@ -308,11 +341,11 @@ export class Hud {
         <div class="level"><span>Level ${p.level}</span><i style="--xp:${need ? (p.xp / need) * 100 : 100}%"></i><span>${need ? `${p.xp}/${need}` : 'Max'}</span></div>
         <button data-act="reroll" data-key="reroll" ${p.gold < reroll ? 'disabled' : ''}>
           <span>New slides</span><b>${reroll || 'Free'}</b>${kbd('D')}</button>
-        <button class="odds" data-odds data-key="odds" aria-label="Chances of each price for a new slide">${SHOP_ODDS[p.level].map((n, i) => (n ? `<span class="cost-${i + 1}"><i>${i + 1}</i>${n}%</span>` : '')).join('')}</button>
+        <button class="odds" data-odds data-key="odds" aria-label="Chances of each price for a new slide">${SHOP_ODDS[p.level].map((n, i) => (n ? `<span class="cost-${i + 1}"><i>${i + 1}</i>${n}<small>%</small></span>` : '')).join('')}</button>
         <button class="lock" data-act="lock" data-key="lock" aria-pressed="${p.locked}"><span>${p.locked ? 'Kept for next round' : 'Keep these slides'}</span></button>
       </div>
       <div class="slides">${slides}</div>
-      <button class="release" data-act="fight" data-key="fight"><i aria-hidden="true"></i><span>Start battle</span>${kbd('Space')}</button>`);
+      <button class="release" data-act="fight" data-key="fight"><i aria-hidden="true"></i><span>${g.live ? 'Ready' : 'Start battle'}</span>${kbd('Space')}</button>`);
   }
 
   /** Deal the slides out again, one after another. */
@@ -399,10 +432,10 @@ export class Hud {
   }
 
   /** The display while an old battle is shown again. */
-  renderReplay(f: Fight, test: boolean) {
+  renderReplay(f: Fight, test: boolean, puzzle = '') {
     this.fill('top', `
-      ${test ? '' : `<div><span>Round</span>${lcd(pad(f.round))}</div>`}
-      <div class="wide"><span>${test ? 'Test table' : 'Playing back'}</span><b>${test ? 'Left against right' : `You and ${escape(f.foe)}`}</b></div>
+      ${test || puzzle ? '' : `<div><span>Round</span>${lcd(pad(f.round))}</div>`}
+      <div class="wide"><span>${test ? 'Test table' : puzzle ? 'Puzzle' : 'Playing back'}</span><b>${test ? 'Left against right' : puzzle || `${escape(f.you ?? 'You')} and ${escape(f.foe)}`}</b></div>
       <button class="menu-button" data-act="menu" data-key="menu">Menu</button>`);
     this.fill('traits', '');
   }
@@ -424,15 +457,17 @@ export class Hud {
   }
 
   /** Damage done so far, in place of the lobby list. */
-  renderReport(c: Combat, names: [string, string] = ['Your damage', 'Their damage']) {
-    const teams = reportRows(c);
+  private reportNames: [string, string] | undefined;
+  renderReport(c: Combat, names: [string, string] = ['Your team', 'Their team']) {
+    this.reportNames = names;
+    const teams = reportRows(c, this.measure);
     if (this.report?.of !== c) {
-      this.fill('lobby', teams.map((rows, team) => `<h3>${escape(names[team])}</h3><ul class="report team${team}">${rows.map(({ f }) =>
+      this.fill('lobby', measures(this.measure) + teams.map((rows, team) => `<h3>${escape(names[team])}</h3><ul class="report team${team}">${rows.map(({ f }) =>
         `<li data-uid="${f.uid}"><img src="${portraitUrl(f.def.id)}" alt="${f.def.name}" /><i></i><b></b></li>`).join('')}</ul>`).join(''));
       // The rows change from here on, so the text above no longer describes them.
       delete this.shown.lobby;
       const rows = new Map([...this.el.lobby.querySelectorAll<HTMLElement>('li')].map((li) =>
-        [+li.dataset.uid!, { li, bar: li.querySelector('i')!, total: li.querySelector('b')! }]));
+        [+li.dataset.uid!, { li, bar: li.querySelector('i')!, total: li.querySelector('b')!, was: '' }]));
       this.report = { of: c, rows, lists: [...this.el.lobby.querySelectorAll<HTMLElement>('ul')], order: [] };
     }
     const { rows, lists, order } = this.report;
@@ -441,12 +476,17 @@ export class Hud {
         const r = rows.get(f.uid)!;
         r.li.className = f.alive ? '' : 'out';
         r.bar.style.setProperty('--d', share);
-        if (r.total.textContent !== total) r.total.textContent = total;
+        if (r.was !== total) r.total.textContent = r.was = total;
       }
       const now = list.map(({ f }) => f.uid).join();
       if (order[team] !== now) lists[team].append(...list.map(({ f }) => rows.get(f.uid)!.li));
       order[team] = now;
     });
+  }
+
+  /** The strip under the picture in photo mode, or nothing. */
+  photo(html: string | null) {
+    this.fill('photo', html ?? '');
   }
 
   // ---------------------------------------------------------- moments
@@ -531,11 +571,14 @@ export class Hud {
 
   // ---------------------------------------------------------- cards, sheets, toasts
 
+  private live = '';
   /** A camera's numbers during a battle, out of the way at the side. */
   showLive(html: string) {
     const c = this.card;
     c.className = 'card live';
-    if (c.innerHTML !== html) c.innerHTML = html;
+    // Compared with what was written, as the page may hold it in another language.
+    if (this.live !== html) c.innerHTML = html;
+    this.live = html;
     c.hidden = false;
     c.style.left = c.style.top = '';
   }
@@ -543,6 +586,7 @@ export class Hud {
   showCard(html: string, near: DOMRect | { x: number; y: number }, prefer: 'above' | 'side' = 'side') {
     const c = this.card;
     c.className = 'card';
+    this.live = '';
     c.innerHTML = html;
     c.hidden = false;
     const w = c.offsetWidth;
@@ -570,10 +614,12 @@ export class Hud {
     return !this.card.hidden;
   }
 
-  traitCard(p: Player, id: TraitId, near: DOMRect, ids = boardUnits(p).map((u) => u.id)) {
-    const t = traitsOf(ids, p.perks).find((x) => x.id === id);
-    const members = UNITS.filter((u) => u.brand === id || (u.classes as TraitId[]).includes(id));
-    this.showCard(traitCard(id, t?.level ?? 0, t?.count ?? 0, new Set(ids), members), near);
+  traitCard(p: Player, id: TraitId, near: DOMRect, team: readonly OwnedUnit[] = boardUnits(p)) {
+    const t = traitsOf(team, p.perks).find((x) => x.id === id);
+    // Those that are made that way, and any that have it from their kit or a perk.
+    const lent = team.filter((u) => traitIds(u.id, p.perks, u.items).includes(id)).map((u) => u.id);
+    const members = UNITS.filter((u) => u.brand === id || (u.classes as TraitId[]).includes(id) || lent.includes(u.id));
+    this.showCard(traitCard(id, t?.level ?? 0, t?.count ?? 0, new Set(team.map((u) => u.id)), members), near);
   }
 
   /** Everything worth knowing about a rival: habits, record against you, and their team where it last stood. */
@@ -596,18 +642,21 @@ export class Hud {
       : '<p>Nothing on the table yet. Check again after the first battle.</p>'}</section>`, near);
   }
 
-  toast(text: string, tone: 'bad' | 'plain' = 'bad', action?: { label: string; act: string }) {
+  toast(text: string, tone: 'bad' | 'plain' = 'bad', action?: { label: string; act: string; seconds?: number }) {
     const t = this.el.toast;
     t.textContent = text;
     if (action) t.insertAdjacentHTML('beforeend', ` <button data-act="${action.act}">${action.label}</button>`);
     t.className = `toast show ${tone} ${action ? 'can-act' : ''}`;
     clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => t.classList.remove('show'), action ? 5000 : 2200);
+    this.toastTimer = window.setTimeout(() => t.classList.remove('show'), action ? (action.seconds ?? (tone === 'bad' ? 12 : 5)) * 1000 : 2200);
   }
 
-  /** For screen readers: what a sighted player sees happen. */
+  /** For screen readers: what a sighted player sees happen. Several things in a row are all read, in order. */
   say(text: string) {
-    this.el.aloud.textContent = text;
+    const line = document.createElement('span');
+    line.textContent = `${text} `;
+    this.el.aloud.append(line);
+    while (this.el.aloud.childElementCount > 5) this.el.aloud.firstElementChild!.remove();
   }
 
   hideToast() {
@@ -624,6 +673,14 @@ export class Hud {
     return part !== null && y >= this.el[part].getBoundingClientRect().top;
   }
 
+  /** Who is ready, at a shared table. */
+  seats(html: string) {
+    this.fill('friends', html);
+  }
+
+  /** Another page or choice has been opened. */
+  onSheet: (kind: string) => void = () => {};
+
   sheet(kind: string, html: string, focus = false) {
     this.hideCard();
     const el = this.el.sheet;
@@ -632,6 +689,7 @@ export class Hud {
     el.className = `sheet show ${kind}`;
     el.innerHTML = html;
     el.scrollTop = at;
+    if (!again) this.onSheet(kind);
     if (focus) el.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true });
   }
 
@@ -671,8 +729,9 @@ export class Hud {
     return this.el.notice.classList.contains('show');
   }
 
-  loading(share: number) {
-    if (this.sheetKind !== 'loading') this.sheet('loading', '<p>Unpacking the cameras</p><progress max="1" value="0"></progress>');
+  /** `next` is what comes after. A copy that nobody can see gives the browser time to work out how to draw it. */
+  loading(share: number, next = '') {
+    if (this.sheetKind !== 'loading') this.sheet('loading', `<p>Unpacking the cameras</p><progress max="1" value="0"></progress>${next ? `<div class="rehearsal title" aria-hidden="true" inert>${next}</div>` : ''}`);
     this.el.sheet.querySelector('progress')!.value = share;
   }
 
@@ -693,7 +752,7 @@ export class Hud {
 export function tooMany(p: Player): string {
   const n = boardUnits(p).length - teamSize(p);
   const what = n === 1 ? 'One camera too many on the table.' : `${n} cameras too many on the table.`;
-  if (freeBench(p) !== null) return `${what} Move ${n === 1 ? 'it' : 'them'} to your case, or sell.`;
+  if (freeBench(p) !== null) return `${what} ${n === 1 ? 'Move it to your case, or sell.' : 'Move them to your case, or sell.'}`;
   const pair = benchUnits(p).length ? ' or swap one in and sell the other' : '';
   return `${what} Your case is full, so sell one${pair} to go on.`;
 }

@@ -22,7 +22,7 @@ const thing = (...nodes: string[]): Model => ({
 }) as Model;
 const batchOf = (...ids: string[]) => {
   const b = new ModelBatch(new Paint(), { paint: { verts: 6000, indices: 6000 } }, true, 80);
-  const joints = ['Kit', 'LegL', 'LegR', 'Arm', 'ArmL', 'ArmR', 'Head', 'Tail', 'WingL', 'WingR', 'LegsA', 'LegsB', 'LegsAL', 'LegsAR', 'LegsBL', 'LegsBR', 'Lamps'];
+  const joints = ['Kit', 'LegL', 'LegR', 'Arm', 'ArmL', 'ArmR', 'Head', 'Tail', 'WingL', 'WingR', 'LegsA', 'LegsB', 'LegsAL', 'LegsAR', 'LegsBL', 'LegsBR', 'Lamps', 'Arms', 'Trunk', 'EarL', 'EarR'];
   for (const id of ids) b.define(id, id.startsWith('move_') ? thing(...joints) : id.startsWith('star_') ? thing('Kit') : thing('Body', 'LegL', 'LegR'));
   return b;
 };
@@ -105,7 +105,7 @@ describe('life around the table', () => {
     const spawn = b.spawn.bind(b);
     b.spawn = (id) => { used.add(id); return spawn(id); };
     const life = new Life(b, { pop: () => {} } as unknown as FxLayer);
-    for (const set of ['studio', 'street', 'beach', 'moon'] as SetId[]) {
+    for (const set of ['studio', 'street', 'beach', 'moon', 'concert', 'safari'] as SetId[]) {
       life.show(set, false);
       expect(life.count, set).toBeGreaterThan(1);
       for (let i = 0; i < 1800; i++) {

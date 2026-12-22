@@ -1,6 +1,7 @@
 import type { Combat } from '../sim/combat';
 import { chooseFor, lookAround, openMarket, playShop } from './ai';
-import { alivePlayers, autoFill, boardOf, combatOf, fightOf, nextShop, sell, settleRound, surplus, trimTeam } from './state';
+import { markStart } from './live';
+import { isPerson, alivePlayers, autoFill, boardOf, combatOf, fightOf, nextShop, sell, settleRound, surplus, trimTeam } from './state';
 import type { Game, Pairing } from './state';
 
 export interface Battle {
@@ -11,11 +12,11 @@ export interface Battle {
 /** Rivals take their shop turns, everyone is paired up and the battles are set. */
 export function beginBattles(g: Game): Battle[] {
   for (const p of alivePlayers(g)) {
-    if (p.human) {
+    if (isPerson(p)) {
       // Nobody fields more than they are allowed. The player is asked to sell first; this is for everyone else.
       if (!trimTeam(p)) for (const u of surplus(p)) sell(g, p, u.uid);
       autoFill(p);
-      g.tape.push(boardOf(p));
+      if (p.human) g.tape.push(boardOf(p));
     } else playShop(g, p);
   }
   g.phase = 'battle';
@@ -29,9 +30,10 @@ export function beginBattles(g: Game): Battle[] {
 /** Everything that follows once a round's results are in: income, offers, and the next pairings. */
 export function advance(g: Game) {
   const { market } = nextShop(g);
-  for (const p of alivePlayers(g)) if (!p.human) chooseFor(g, p);
+  for (const p of alivePlayers(g)) if (!isPerson(p)) chooseFor(g, p);
   if (market) openMarket(g);
   lookAround(g);
+  markStart(g);
 }
 
 /** Run every battle to its end and settle the round. */

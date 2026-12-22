@@ -57,11 +57,15 @@ export class UnitView {
   dead = false;
   held = false;
   private star = 0;
+  private grown = 1;
   /** Share of health lost, for limping. */
   hurt = 0;
   /** Drones hang in the air. */
   private readonly flies: boolean;
   private readonly props: THREE.Object3D[] = [];
+  /** A slide projector's tray, which moves on by one slide at a time. */
+  private readonly tray: THREE.Object3D | undefined;
+  private trayGoal = 0;
   private readonly big: number;
   private readonly gear: Gear;
   /** Gold parts, for cameras of two stars and up. */
@@ -72,6 +76,8 @@ export class UnitView {
   private quirk: Quirk | null = null;
   private quirkT = 0;
   private nextQuirk = 2 + Math.random() * 7;
+  /** Knocked back by something heavy: where to, how far it still is from recovering, and how fast that goes. */
+  private readonly shoved = { x: 0, z: 0, k: 0 };
   private glance = 0;
   private glanceGoal = 0;
 
@@ -92,10 +98,11 @@ export class UnitView {
     this.flies = classes.includes('drone');
     this.tricks = classes.length ? classes.flatMap((c) => QUIRKS[c]) : ['shake', 'hop'];
     for (let i = 1; i <= 4; i++) if (this.figure.nodes[`Prop${i}`]) this.props.push(this.figure.nodes[`Prop${i}`]);
+    this.tray = this.figure.nodes.Tray;
     this.root.add(this.pose);
     this.gear = new Gear(id, batch, Body);
     this.gear.wear([], looks);
-    if (looks) this.figure.tint(new THREE.Color(finishOf(looks)));
+    if (looks) this.figure.tint(new THREE.Color(finishOf(looks, id)));
     this.setStar(star, true);
   }
 
@@ -147,10 +154,17 @@ export class UnitView {
     return this.scaleGoal;
   }
 
+  /** Become larger than life. */
+  enlarge(by: number) {
+    this.grown = Math.min(1.9, this.grown * by);
+    this.scaleGoal = STAR_SCALE[this.star - 1] * this.big * this.grown;
+    this.pulse = 1;
+  }
+
   setStar(star: number, instant = false) {
     if (star === this.star) return;
     this.star = star;
-    this.scaleGoal = STAR_SCALE[star - 1] * this.big;
+    this.scaleGoal = STAR_SCALE[star - 1] * this.big * this.grown;
     this.gild(star);
     if (instant) this.scale = this.scaleGoal;
     else this.pulse = 1;
@@ -233,10 +247,19 @@ export class UnitView {
 
   cast() {
     this.pulse = 1;
+    this.trayGoal += Math.PI / 6;
   }
 
   hit(strength: number) {
     this.squash = Math.min(1, this.squash + strength);
+  }
+
+  /** Knocked back in a direction. It slides, tips, and catches itself. The heavier it is, the less. */
+  shove(dx: number, dz: number, force: number) {
+    const far = Math.hypot(dx, dz) || 1;
+    const give = Math.min(0.62, force / Math.max(1, this.big * 1.1));
+    if (give < this.shoved.k) return;
+    Object.assign(this.shoved, { x: dx / far, z: dz / far, k: give });
   }
 
   stun(seconds: number, floating: boolean) {
@@ -308,6 +331,7 @@ export class UnitView {
     const floatGoal = this.stunLeft > 0 && this.floating ? 1.1 : this.flies && this.dying < 0 ? 0.3 : 0;
     this.glance += (this.glanceGoal - this.glance) * Math.min(1, dt * 7);
     for (const p of this.props) p.rotation.y += dt * (this.stunned ? 4 : 34);
+    if (this.tray) this.tray.rotation.y += (this.trayGoal - this.tray.rotation.y) * Math.min(1, dt * 9);
     // A drone comes down in its own way.
     if (this.dying < 0 || !this.flies) this.lift += (floatGoal - this.lift) * Math.min(1, dt * (floatGoal ? 4 : 14));
 
@@ -414,6 +438,16 @@ export class UnitView {
     p.position.x += sin * ahead + cos * out.side;
     p.position.z += cos * ahead - sin * out.side;
     p.position.y += out.up * this.scale + (1 - Math.cos(out.pitch)) * middle;
+
+    if (this.shoved.k > 0.004) {
+      const { x, z, k } = this.shoved;
+      this.shoved.k *= Math.exp(-dt * 4.6);
+      p.position.x += x * k;
+      p.position.z += z * k;
+      // Leaning away from the blow, whichever way it is facing.
+      p.rotation.x += (x * sin + z * cos) * k * 0.85;
+      p.rotation.z -= (x * cos - z * sin) * k * 0.85;
+    }
 
     this.figure.sync(!this.dead, this.root);
     this.gear.sync(!this.dead);

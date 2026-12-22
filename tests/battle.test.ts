@@ -31,7 +31,7 @@ const table = () => {
   const b = new ModelBatch(new Paint(), { paint: { verts: 3000, indices: 3000 } }, true, 80);
   for (const id of casters) {
     b.define(id, thing('Body', 'LegL', 'LegR'));
-    b.define(`fx_${id}`, thing('Kit', 'Arm'));
+    b.define(`fx_${id}`, thing('Kit', 'Arm', 'Hand', 'Fish', 'Slide1', 'Slide2', 'Slide3'));
   }
   return b;
 };
@@ -69,6 +69,7 @@ describe('ability props', () => {
       l.ring?.(m, me);
       l.line?.(m, at, new THREE.Vector3(1, 0, 0), 0.5);
       l.hit?.(m, them);
+      l.fence?.(m, them, 2);
       expect(shows.count, id).toBeGreaterThan(0);
       for (let i = 0; i < 140; i++) shows.update(0.05);
       expect(shows.count, id).toBe(0);

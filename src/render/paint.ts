@@ -96,6 +96,11 @@ export class Paint {
     return m;
   }
 
+  /** The same paint for what is too far away for any haze: a painted sky. */
+  clear() {
+    return this.make({ fog: false });
+  }
+
   setGrain(image: ImageBitmap) {
     this.grain.image = image;
     this.grain.needsUpdate = true;

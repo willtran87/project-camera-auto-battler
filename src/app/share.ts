@@ -1,10 +1,12 @@
 import { ITEM_BY_ID, MAX_ITEMS } from '../data/items';
-import { PERK_BY_ID } from '../data/choices';
-import { UNITS } from '../data/units';
+import { ASSIGNMENT_BY_ID, PERK_BY_ID } from '../data/choices';
+import { UNITS, UNIT_BY_ID } from '../data/units';
 import type { Star } from '../data/types';
-import type { Board, Game } from '../game/state';
+import type { Board, Fight, Game } from '../game/state';
+import type { FeatureKind, FighterSpec, Side } from '../sim/combat';
 import { isHomeCell } from '../sim/hex';
 import { niceDate } from './daily';
+import { tr } from '../ui/words';
 
 /**
  * A run squeezed into a line of text a friend can paste. It is one board per round, in ids both
@@ -60,11 +62,63 @@ export function decodeRun(code: string): { name: string; tape: Board[] } | null 
   }
 }
 
+const FIGHT = 'AB1.';
+const plainSpec = (u: FighterSpec) => [u.uid, u.id, u.star, u.cell, ...u.items];
+
+/** One battle, with everything needed to fight it again blow for blow. */
+export function encodeFight(name: string, f: Fight): string {
+  const { rule = null, features = [], harm = 1, sides = [{}, {}] } = f.scene;
+  return FIGHT + toBase64(JSON.stringify([cleanName(name || f.you || '') || 'A friend', cleanName(f.foe), f.round, f.seed, f.a.map(plainSpec), f.b.map(plainSpec), rule, features.map((x) => [x.cell, x.kind]), harm, sides.map((s) => [s.scale ?? 1, ...(s.perks ?? [])])]));
+}
+
+/** Read somebody's battle. Null for anything that isn't one, or that couldn't have happened in this game. */
+export function decodeFight(code: string): Fight | null {
+  const text = code.trim();
+  if (!text.startsWith(FIGHT) || text.length > 12000) return null;
+  try {
+    const [you, foe, round, seed, a, b, rule, features, harm, sides] = JSON.parse(fromBase64(text.slice(FIGHT.length)));
+    const whole = (n: unknown): n is number => Number.isInteger(n) && Math.abs(n as number) < 2 ** 33;
+    const some = (n: unknown): n is number => typeof n === 'number' && n > 0 && n <= 20;
+    const uids = new Set<number>();
+    const team = (list: unknown[][]): FighterSpec[] => {
+      if (!Array.isArray(list) || !list.length || list.length > 14) throw new Error('team');
+      const cells = new Set<number>();
+      return list.map(([uid, id, star, cell, ...items]) => {
+        const ok = whole(uid) && !uids.has(uid) && typeof id === 'string' && UNIT_BY_ID[id] && [1, 2, 3].includes(star as number) && whole(cell) && cell >= 0 && isHomeCell(cell) && !cells.has(cell)
+          && items.length <= MAX_ITEMS && items.every((i) => typeof i === 'string' && ITEM_BY_ID[i]);
+        if (!ok) throw new Error('camera');
+        uids.add(uid as number);
+        cells.add(cell as number);
+        return { uid, id, star, cell, items } as FighterSpec;
+      });
+    };
+    if (!whole(round) || !whole(seed) || !some(harm) || (rule !== null && !ASSIGNMENT_BY_ID[rule])) return null;
+    const fight: Fight = {
+      you: cleanName(String(you)) || 'A friend', foe: cleanName(String(foe)) || 'the other side', round, seed, a: team(a), b: team(b),
+      scene: {
+        rule, harm,
+        features: (features as [number, FeatureKind][]).slice(0, 8).map(([cell, kind]) => {
+          if (!whole(cell) || cell < 0 || !isHomeCell(cell) || !['light', 'shade', 'box'].includes(kind)) throw new Error('mark');
+          return { cell, kind };
+        }),
+        sides: ([0, 1] as const).map((i) => {
+          const [scale, ...perks] = sides[i] as [number, ...string[]];
+          if (!some(scale) || perks.length > 6 || !perks.every((p) => PERK_BY_ID[p])) throw new Error('side');
+          return { scale, perks };
+        }) as unknown as [Side, Side],
+      },
+    };
+    return fight;
+  } catch {
+    return null;
+  }
+}
+
 /** The line to paste somewhere after a daily shoot: a square per round, without giving anything away. */
 export function dailyText(g: Game): string {
   const place = g.players.find((p) => p.human)?.place ?? 1;
   const squares = g.log.map((l) => (l.won ? '🟩' : l.won === null ? '🟨' : '🟥'));
   const rows: string[] = [];
   for (let i = 0; i < squares.length; i += 10) rows.push(squares.slice(i, i + 10).join(''));
-  return `Autofocus daily shoot, ${niceDate(g.daily!)}\nPlace ${place} of ${g.players.length} after ${g.round} rounds\n${rows.join('\n')}`;
+  return `${tr(`Autofocus daily shoot, ${niceDate(g.daily!)}`)}\n${tr(`Place ${place} of ${g.players.length} after ${g.round} rounds`)}\n${rows.join('\n')}`;
 }

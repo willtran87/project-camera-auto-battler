@@ -1,10 +1,20 @@
 import type { Mode } from '../game/state';
+import { parseButtons, parseKeys } from './keys';
+import type { Buttons, Keys } from './keys';
+import { cleanName } from './share';
+import { LANGUAGES, languageOf } from '../ui/words';
+import type { Language } from '../ui/words';
 import { drop, get, put } from './store';
 
 export interface Settings {
+  /** What others see, at a shared table or on the daily board. Only leaves this computer when you go to either. */
+  name: string;
+  language: Language;
   mode: Mode;
   /** Harder tier to play Manual at. */
   push: number;
+  /** Runs of about half the length. */
+  quick: boolean;
   speed: 1 | 2 | 4;
   /** Volumes from 0 to 1. */
   music: number;
@@ -13,6 +23,13 @@ export interface Settings {
   around: number;
   muted: boolean;
   shake: boolean;
+  /** The picture moves along with a battle. */
+  roams: boolean;
+  /** Fewer and softer flashes. */
+  gentle: boolean;
+  /** Keys and controller buttons that were changed. */
+  keys: Keys;
+  pad: Buttons;
   /** Vibration, on controllers and phones that have it. */
   buzz: boolean;
   /** How much the picture may cost: judged as you play, always the best, or as light as it goes. */
@@ -27,7 +44,7 @@ export interface Settings {
 }
 
 const KEY = 'autofocus.prefs';
-const fresh: Settings = { mode: 'program', push: 0, speed: 1, music: 0.6, effects: 0.8, around: 0.5, muted: false, shake: true, buzz: true, quality: 'auto', eased: { level: 0, at: 0, done: false }, safeColours: false, text: 1, coached: false };
+const fresh: Settings = { name: '', language: languageOf(typeof navigator === 'undefined' ? [] : navigator.languages ?? []), mode: 'auto', push: 0, quick: false, speed: 1, music: 0.6, effects: 0.8, around: 0.5, muted: false, shake: true, roams: true, gentle: false, keys: {}, pad: {}, buzz: true, quality: 'auto', eased: { level: 0, at: 0, done: false }, safeColours: false, text: 1, coached: false };
 
 const share = (v: unknown, or: number) => (typeof v === 'number' && v >= 0 && v <= 1 ? v : or);
 const flag = (v: unknown, or: boolean) => (typeof v === 'boolean' ? v : or);
@@ -47,14 +64,21 @@ export function parseSettings(text: string | null): Settings {
     p = JSON.parse(text ?? '{}') ?? {};
   } catch { /* Start from defaults. */ }
   return {
+    name: typeof p.name === 'string' ? cleanName(p.name) : fresh.name,
+    language: one(p.language, LANGUAGES.map(([id]) => id), fresh.language),
     mode: one(p.mode, ['auto', 'program', 'manual'], fresh.mode),
     push: one(p.push, [0, 1, 2, 3, 4, 5], fresh.push),
+    quick: flag(p.quick, fresh.quick),
     speed: one(p.speed, [1, 2, 4], fresh.speed),
     music: share(p.music, fresh.music),
     effects: share(p.effects, fresh.effects),
     around: share(p.around, fresh.around),
     muted: flag(p.muted, fresh.muted),
     shake: flag(p.shake, fresh.shake),
+    roams: flag(p.roams, fresh.roams),
+    gentle: flag(p.gentle, fresh.gentle),
+    keys: parseKeys(p.keys),
+    pad: parseButtons(p.pad),
     buzz: flag(p.buzz, fresh.buzz),
     quality: one(p.quality, ['auto', 'best', 'light'], fresh.quality),
     eased: easedOf(p.eased),

@@ -99,13 +99,15 @@ export class Cursor {
     const { table, hud } = this.app;
     const u = this.at && table.unitAt(this.at);
     if (this.holding === null && this.kit === null) table.select(u ? u.uid : null);
-    hud.say(`${this.where()}: ${u ? `${unitDef(u.id).name}, ${u.star} ${u.star === 1 ? 'star' : 'stars'}` : 'empty'}`);
+    hud.say([`${this.where()}.`, u ? `${unitDef(u.id).name}, ${u.star === 1 ? '1 star' : `${u.star} stars`}.` : 'Empty.'].join(' '));
   }
 
   private where() {
     const s = this.at!;
     if ('bench' in s) return `Case, place ${s.bench + 1}`;
-    return `Row ${rowOf(s.cell) + 1}, column ${(colOf(s.cell) % HALF) + 1}${this.app.test.on ? `, ${colOf(s.cell) < HALF ? 'left' : 'right'} team` : ''}`;
+    const [row, column] = [rowOf(s.cell) + 1, (colOf(s.cell) % HALF) + 1];
+    if (!this.app.test.on) return `Row ${row}, column ${column}`;
+    return colOf(s.cell) < HALF ? `Left team, row ${row}, column ${column}` : `Right team, row ${row}, column ${column}`;
   }
 
   /** Enter: pick up, put down, or hand over kit. */
@@ -136,7 +138,7 @@ export class Cursor {
     const moved = table.unit(uid)!;
     say(moved.id, 'hello');
     table.changed();
-    hud.say(`Put the ${unitDef(moved.id).name} on ${this.where().toLowerCase()}.`);
+    hud.say([`Put the ${unitDef(moved.id).name} down.`, `${this.where()}.`].join(' '));
   }
 
   private release() {

@@ -4,15 +4,20 @@ import { RIVAL_BY_ID } from '../data/rivals';
 import type { RivalDef } from '../data/rivals';
 import { beginBattles, keepWatching, resolveRound } from '../game/round';
 import type { Battle } from '../game/round';
-import { WILD_NAMES, alivePlayers, baseDamage, boardUnits, combatOf, foeName, teamSize } from '../game/state';
-import { featuresFor } from '../game/schedule';
+import { MASTERY } from '../data/mastery';
+import { unitDef } from '../data/units';
+import { sceneFor } from '../render/mood';
+import { paperFor } from '../render/stage';
+import { WILD_NAMES, alivePlayers, baseDamage, boardUnits, combatOf, foeName, newGame, teamSize } from '../game/state';
+import type { Fight, Game } from '../game/state';
+import { featuresFor, isBoss } from '../game/schedule';
 import type { Wild } from '../game/schedule';
 import { music } from '../music';
 import { BattleView } from '../render/battleView';
 import type { Combat, Team } from '../sim/combat';
 import { liveCard } from '../ui/cards';
 import { payoff } from '../ui/payoff';
-import { keepReport } from '../ui/report';
+import { keepReport, keepStory } from '../ui/report';
 import { escape } from '../ui/text';
 import { whyLost } from '../ui/why';
 import type { App } from './app';
@@ -26,6 +31,8 @@ const WILD_LINES: Record<Wild, string> = {
   treasure: 'Catch them for gold and a piece of kit.',
   sinnar: 'It has no legs to stand on. It has a monorail.',
   obscura: 'Older than film. It turns everything upside down, your front row included.',
+  durzt: 'Everything on it weighs too much, and it throws all of it.',
+  panopticam: 'It has been watching this table since round 1.',
   double: 'Your own team, with your own kit. Beat it and keep a copy of one camera.',
   paparazzi: 'Small, quick and everywhere. They pay well for a good picture.',
 };
@@ -33,6 +40,8 @@ const WILD_WON: Record<Wild, string> = {
   treasure: 'All rolls accounted for. Your gold and kit are waiting.',
   sinnar: 'The big one is down. Your kit is waiting.',
   obscura: 'Lights on. Your kit is waiting.',
+  durzt: 'The rig is in pieces. Your kit is waiting.',
+  panopticam: 'Nobody is watching now. Your kit is waiting.',
   double: 'You know yourself best. Choose a camera to copy.',
   paparazzi: 'No more pictures. That earned you 8 gold.',
 };
@@ -57,22 +66,57 @@ export class Arena {
   inspected: number | null = null;
   private inspectIn = 0;
 
+  /** Round in which something was said about kit that nobody carries. */
+  private nudged = 0;
+
   constructor(private readonly app: App) {}
 
   get mine(): Battle | undefined {
     return this.list.find((b) => b.pair.home === this.app.me.id);
   }
 
-  async fight() {
-    if (!this.app.shop.canAct) return;
+  /** Whether the team can go, and a word about it if not. */
+  private ready(g: Game): boolean {
+    const { shop, me, hud } = this.app;
+    if (!shop.canAct) return false;
+    if (!me.units.length) {
+      shop.refuse('Buy at least one camera first.');
+      return false;
+    }
+    if (boardUnits(me).length > teamSize(me)) {
+      shop.crowded();
+      return false;
+    }
+    // Once a round is enough: whoever presses again means it.
+    const idle = shop.unusedKit();
+    if (!idle || this.nudged === g.round) return true;
+    this.nudged = g.round;
+    sound.nope();
+    hud.toast(`${idle} Press again to start without it.`, 'plain', { label: 'Start anyway', act: 'fight' });
+    return false;
+  }
+
+  /** `forced` when the time at a shared table is up. */
+  /** Seconds spent in the shop before this battle. */
+  private shopped = 0;
+
+  async fight(forced = false) {
     const g = this.app.game!;
-    if (!this.app.me.units.length) return this.app.shop.refuse('Buy at least one camera first.');
-    if (boardUnits(this.app.me).length > teamSize(this.app.me)) return this.app.shop.crowded();
+    this.shopped = Math.round((performance.now() - this.app.shop.opened) / 1000);
+    if (forced) {
+      if (this.app.busy || g.phase !== 'shop') return;
+      this.app.hands.cancelDrag();
+      this.app.hud.closeSheet();
+    } else if (!this.ready(g)) return;
     this.app.shop.select(null);
     this.app.shop.twin = null;
     this.app.busy = true;
     this.app.shop.undoable = null;
     this.app.hud.hideToast();
+    if (g.live && !await this.app.live.teams()) {
+      if (this.app.game === g && !this.app.hud.stopped) this.app.busy = false;
+      return;
+    }
     sound.focus();
     sound.iris();
     await this.app.hud.wipe(() => {
@@ -103,7 +147,7 @@ export class Arena {
 
   names(b: Battle): [string, string] {
     const g = this.app.game!;
-    return [foeName(g, b.pair.home), `${foeName(g, b.pair.away)}${b.pair.ghost && !g.endless ? ' (copy)' : ''}`];
+    return [foeName(g, b.pair.home), b.pair.ghost && !g.endless ? `${foeName(g, b.pair.away)} (copy)` : foeName(g, b.pair.away)];
   }
 
   /** Put one of the round's battles on the table, from wherever it has got to. */
@@ -124,13 +168,25 @@ export class Arena {
     this.app.shop.select(null);
     const names = this.names(b);
     this.battle = new BattleView(this.app.stage, this.app.assets, this.app.overlay, b.combat, this.app.views, {
-      signature: (f) => this.app.hud.signature(f.def.id, f.def.ability.name, f.team === 1),
+      signature: (f) => {
+        this.app.hud.signature(f.def.id, f.def.ability.name, f.team === 1);
+        this.app.hud.say(f.team ? `Their ${f.def.name} uses ${f.def.ability.name}.` : `Your ${f.def.name} uses ${f.def.ability.name}.`);
+      },
       overtime: () => this.app.hud.strip('Overtime', 'Every hit lands harder and harder from now on.'),
       clutch: (on) => this.app.hud.clutch(on),
+      felt: (what, team, where) => {
+        this.app.company.felt(what, team, where);
+        if (what === 'down') this.tell(b.combat, team);
+      },
       finale: (winner, around) => {
         if (own && !this.replaying && winner === 0 && around.length) this.photo = { around, in: 0.42 };
       },
     }, own ? 0 : null, own ? this.app.profile.looks : undefined);
+    const foe = this.rivalOf(b.pair.away);
+    if (this.replaying) this.app.company.clear();
+    else this.app.company.seat(foe && !b.pair.wild ? foe.id : null, sceneFor(g.round, g.assignment).set);
+    const [a, z] = [0, 1].map((team) => b.combat.fighters.filter((f) => f.team === team && f.alive).length);
+    this.app.hud.say([`${names[0]} against ${names[1]}.`, `${a} cameras against ${z}.`].join(' '));
     // The case is put away during a battle, along with what is in it.
     for (const [uid, v] of this.app.views) {
       if (this.battle.views.has(uid)) continue;
@@ -139,7 +195,7 @@ export class Arena {
     }
     this.battle.speed = this.replaying ? 1 : this.app.settings.speed;
     this.app.hud.hideQuip();
-    if (this.replaying) this.app.hud.renderReplay(g.last!, this.app.test.on);
+    if (this.replaying) this.app.hud.renderReplay(g.last!, this.app.test.on, this.app.puzzles.on ? this.app.puzzles.now.name : '');
     else if (own) this.app.hud.render(g, this.app.me, names[1]);
     else this.app.hud.renderWatching(g, g.players[b.pair.home], names);
     if (this.replaying) this.controls();
@@ -197,17 +253,21 @@ export class Arena {
     const fielded = combat.fighters.filter((f) => f.team === 0).map((f) => f.def.id);
     resolveRound(g, this.list);
     const why = combat.winner === 1 && pair.wild !== 'treasure' ? whyLost(combat) : '';
-    this.app.shop.kept = { rows: keepReport(combat), open: false, why };
-    const { earned } = noteRound(this.app.profile, g, fielded);
+    this.app.shop.kept = { rows: keepReport(combat), open: false, why, story: keepStory(combat, foeName(g, pair.away, g.log.at(-1)!.round)) };
+    const kills: Record<string, number> = {};
+    for (const f of combat.fighters) if (f.team === 0 && f.kills) kills[f.def.id] = (kills[f.def.id] ?? 0) + f.kills;
+    const { earned, risen } = noteRound(this.app.profile, g, fielded, Date.now(), kills);
     saveProfile(this.app.profile);
     const mine = g.lastResults.find((r) => r.playerId === this.app.me.id)!;
     const foeId = pair.away;
     const foe = foeName(g, foeId, g.log.at(-1)!.round);
+    const { me } = this.app;
+    this.app.notes.add(`Round ${g.log.at(-1)!.round}: ${mine.won ? 'won' : 'lost'} against ${pair.wild ?? 'a rival'} after ${this.shopped} s in the shop. Health ${me.hp}, gold ${me.gold}, level ${me.level}, ${me.units.filter((u) => u.cell !== null).length} cameras out`);
     const print = this.developed ?? undefined;
     this.developed = null;
     buzz(mine.won ? 'won' : 'lost');
     if (mine.won) {
-      music.end(pair.wild === 'sinnar' || pair.wild === 'obscura' ? 'down' : 'won');
+      music.end(isBoss(pair.wild) ? 'down' : 'won');
       this.app.hud.banner('Nailed it', pair.wild ? WILD_WON[pair.wild] : `You beat ${escape(foe)}.`, 'won', print);
     } else {
       music.end(mine.won === null ? 'draw' : 'lost');
@@ -215,6 +275,8 @@ export class Arena {
       this.app.hud.banner(mine.won === null ? 'Double exposure' : 'Out of focus', `${what}. ${mine.hpLost ? `You lose ${mine.hpLost} health.` : ''}`, mine.won === null ? 'draw' : 'lost', undefined, why);
     }
     this.app.award(earned);
+    for (const { id, level } of risen) this.app.hud.award(`${unitDef(id).name}: ${MASTERY[level - 1].name.toLowerCase()}`, `You know it well enough now for a finish of its own, ${MASTERY[level - 1].finish.name.toLowerCase()}. It is in your album, under Mastery.`, 'secret');
+    this.app.hud.say([mine.won ? `You won against ${foe}.` : mine.won === null ? `You and ${foe} drew.` : `You lost to ${foe}.`, mine.hpLost ? `You lose ${mine.hpLost} health.` : '', `You have ${this.app.me.hp} health left.`].filter(Boolean).join(' '));
     // Longer when there is something to read. A click moves on.
     await this.linger(print ? 2100 : why ? 1500 + why.length * 28 : 1300);
     this.app.hud.clearBanner();
@@ -241,7 +303,7 @@ export class Arena {
     if (!taken || won === null) return;
     const loser = mine ? this.app.me : g.players[foeId];
     const quip = rival && (mine ? pick(rival.win) : loser.hp <= 0 ? rival.out : pick(rival.lose));
-    const base = Math.min(taken, baseDamage(g.log.at(-1)!.round));
+    const base = Math.min(taken, baseDamage(g, g.log.at(-1)!.round));
     const guns = this.battle!.combat.fighters.filter((f) => f.alive && f.team === (mine ? 1 : 0));
     const hits = [{ x: innerWidth / 2, y: innerHeight / 2, n: base }];
     let left = taken - base;
@@ -263,6 +325,26 @@ export class Arena {
     this.hurry = show.skip;
     await show.done;
     this.app.hud.hideQuip();
+  }
+
+  /** For whoever listens: how it stands after a knockout. */
+  private tell(c: Combat, team: Team | null) {
+    const left = ([0, 1] as const).map((t) => c.fighters.filter((f) => f.alive && f.team === t).length);
+    const last = c.falls.at(-1);
+    const who = c.fighters.find((f) => f.uid === last?.uid);
+    if (who) this.app.hud.say([team ? `Their ${who.def.name} is out.` : `Your ${who.def.name} is out.`, `${left[0]} against ${left[1]}.`].join(' '));
+  }
+
+  /** Watch a battle that somebody sent. */
+  async watchSent(f: Fight) {
+    if (this.app.busy || this.app.game || !await this.app.unpacked()) return;
+    const g = newGame(1, 'program');
+    g.phase = 'watch';
+    g.last = f;
+    g.assignment = f.scene.rule ?? null;
+    this.app.game = g;
+    this.app.stage.setPaper(paperFor(f.round, 'paper-studio'));
+    await this.replay();
   }
 
   /** Look at one camera's numbers while it fights, or stop looking. */
@@ -350,7 +432,9 @@ export class Arena {
       this.app.busy = false;
       if (g.phase === 'over') return this.app.showResults();
       if (g.phase === 'test') return this.app.test.done();
-      this.app.stage.setFeatures(featuresFor(g.seed, g.round));
+      if (g.phase === 'puzzle') return this.app.puzzles.done();
+      if (g.phase === 'watch') return this.app.toTitle();
+      this.app.stage.setFeatures(featuresFor(g, g.round));
       this.app.shop.toShop(false);
     });
   }
@@ -366,6 +450,8 @@ export class Arena {
 
   async nextWatchedRound() {
     const g = this.app.game!;
+    // The others have to hand in their teams first.
+    if (g.live && !await this.app.live.teams()) return;
     sound.iris();
     await this.app.hud.wipe(() => {
       this.app.clearTable();
@@ -437,6 +523,8 @@ export class Arena {
       if (!this.battle!.paused) {
         this.battle!.paused = true;
         this.controls();
+        // A puzzle wants to be told whether that was it.
+        if (this.app.puzzles.on) setTimeout(() => this.app.puzzles.on && this.battle?.finished && void this.endReplay(), 1100);
       }
       return;
     }

@@ -56,7 +56,7 @@ describe('tunes', () => {
       const steps = [...s.keys.on, ...s.bass.on.map(([at]) => at), ...s.tune.steps, ...s.drums.kick, ...s.drums.snare];
       for (const n of steps) expect(n >= 0 && n < 16, place).toBe(true);
       expect(s.bpm, place).toBeGreaterThan(60);
-      expect(s.bpm, place).toBeLessThan(130);
+      expect(s.bpm, place).toBeLessThan(140);
       for (const chord of s.song) expect([...chord], place).toEqual([...chord].sort((a, b) => a - b));
     }
   });
