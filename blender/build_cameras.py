@@ -1351,6 +1351,87 @@ def sinnar(k):
     k.muzzle = (0, y, z)
 
 
+@cam('obscura', boot='wood', sock='gold', stance=.34, yaw=-32)
+def obscura(k):
+    """A camera from before film: a garden hut with a lens in the wall and the world upside down inside."""
+    w, d, h = 1.14, .96, .86
+    k.box((w + .1, d + .1, .09), (0, 0, .045), 'black_soft', .02, 2)
+    k.box((w - .05, d - .05, h), (0, 0, .07 + h / 2), 'black', .01, 1)
+    # weatherboards, each leaning out over the one below
+    n = 7
+    for i in range(n):
+        z = .13 + (i + .5) * (h - .06) / n
+        m = 'wood' if i % 2 else 'wood_light'
+        for s in (-1, 1):
+            k.box((w - .02, .035, .128), (0, s * (d / 2 - .012), z), m, .008, 1, (s * 7, 0, 0))
+            k.box((.035, d - .02, .128), (s * (w / 2 - .012), 0, z), m, .008, 1, (0, s * -7, 0))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            k.box((.1, .1, h + .02), (sx * w / 2, sy * d / 2, .07 + h / 2), 'wood', .018, 2)
+    top = .07 + h
+    # gables and a slate roof with a brass ridge
+    rise = .4
+    for s in (-1, 1):
+        k.extrude([(-w / 2, 0), (w / 2, 0), (0, rise - .02)], .06, (0, s * (d / 2 - .03), top), 'wood', 'XZ', .008, 1)
+    slope = math.atan2(rise, w / 2 + .02)
+    run = math.hypot(rise, w / 2 + .1) + .07
+    for s in (-1, 1):
+        for i in range(5):
+            t = (i + .5) / 5
+            x = s * run * t * math.cos(slope)
+            z = top + rise + .035 - run * t * math.sin(slope)
+            k.box((run / 5 + .05, d + .22, .035), (x, 0, z + .012), 'graphite' if i % 2 else 'black_soft', .008, 1,
+                  (0, math.degrees(slope) * s + s * -4, 0))
+    k.cyl(.034, d + .24, (0, 0, top + rise + .03), 'gold', '-Y', n=20)
+    # the turret that looks around by itself, with its slanted mirror
+    ty, tz = .16, top + rise
+    k.cyl(.17, .16, (0, ty, tz + .06), 'black_soft', n=32)
+    k.knurl(.185, .05, (0, ty, tz + .13), 'gold', 'Z', 26)
+    k.cyl(.13, .2, (0, ty, tz + .24), 'gold', n=32)
+    k.box((.27, .27, .2), (0, ty, tz + .41), 'wood', .025, 3)
+    k.box((.31, .33, .03), (0, ty + .01, tz + .53), 'gold', .01, 2, (-14, 0, 0))
+    k.lens(0, ty - .12, tz + .41, [(.1, .05, 'gold', ''), (.09, .06, 'black', '')], 'glass_blue', .068, recess=.025)
+    # name board under the gable
+    f = -d / 2
+    k.box((.74, .04, .15), (0, f - .05, top + .05), 'black', .015, 2)
+    k.text('OBSCURA', .115, (0, f - .073, top + .05), 'gold', f='wide')
+    k.text('est. 1021', .058, (0, f - .068, top + .17), 'ink', f='slab')
+    # the eye: a brass porthole with a lens far too good for a shed
+    z = .56
+    k.box((.76, .05, .72), (0, f - .02, z - .02), 'wood', .03, 2)
+    for i in range(8):
+        a = math.radians(22.5 + i * 45)
+        k.cyl(.022, .03, (.325 * math.cos(a), f - .055, z + .325 * math.sin(a)), 'chrome', '-Y', n=12)
+    y = k.lens(0, f - .035, z, [
+        (.36, .035, 'gold', ''), (.29, .1, 'gold', ''), (.305, .07, 'black', 'knurl'), (.27, .09, 'gold', ''),
+        (.29, .07, 'gold', '')], 'glass_amber', .228, recess=.05)
+    # shutters thrown open beside it, tilted like brows
+    for s in (-1, 1):
+        k.box((.3, .035, .1), (s * .18, y + .05, z + .3), 'black_soft', .012, 2, (0, s * 20, 0))
+        k.box((.1, .05, .5), (s * .47, f - .06, z - .02), 'wood', .012, 1, (0, 0, s * 28))
+        for i in range(4):
+            k.box((.085, .02, .03), (s * .475, f - .092, z - .17 + i * .1), 'wood_light', .004, 1, (24, 0, s * 28))
+    # what it sees, the wrong way up, on the screen at the back
+    b = d / 2 + .03
+    k.box((.86, .05, .66), (0, b, .53), 'gold', .02, 2)
+    k.box((.78, .03, .58), (0, b + .02, .53), 'print_photo', .006, 1)
+    k.box((.78, .03, .2), (0, b + .024, .72), 'green', .004, 1)
+    k.cyl(.075, .03, (-.22, b + .03, .36), 'print_sun', '+Y', n=24)
+    k.box((.05, .03, .2), (.16, b + .028, .56), 'wood', .004, 1)
+    k.cyl(.13, .03, (.16, b + .03, .43), 'mint', '+Y', n=20)
+    # a black curtain on rings, hitched up at one side
+    k.cyl(.018, 1.02, (0, b + .09, .93), 'gold', 'X', n=12)
+    for i in range(7):
+        k.cyl(.05, .74 if i < 3 else .4, (-.47 + i * .062, b + .09, .56 if i < 3 else .72), 'foam_dark', n=12, r2=.036)
+    # a door in the side, with a lamp that says someone is in
+    for s in (-1, 1):
+        x = s * (w / 2 + .02)
+        k.box((.04, .4, .66), (x, .12, .42), 'wood' if s > 0 else 'black_soft', .015, 2)
+        k.cyl(.028, .05, (x + s * .035, -.02, .42), 'gold', 'X' if s > 0 else '-X', n=16)
+        k.box((.05, .1, .07), (x + s * .02, .12, .84), 'led_red', .015, 2)
+    k.muzzle = (0, y, z)
+
+
 @cam('rolly', boot='red', sock='yellow', stance=.15, yaw=-20)
 def rolly(k):
     r, b, h = .34, .02, .72

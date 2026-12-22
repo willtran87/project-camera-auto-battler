@@ -92,12 +92,16 @@ button:disabled { cursor: default; }
 input, textarea { font: inherit; color: inherit; user-select: text; -webkit-user-select: text; }
 :focus-visible { outline: 0.2rem solid #1665d8; outline-offset: 0.15rem; }
 kbd {
-  font: 600 0.8rem/1 'Barlow Semi Condensed', sans-serif;
-  padding: 0.2rem 0.4rem;
+  font: 600 1rem/1 'Barlow Semi Condensed', sans-serif;
+  padding: 0.15rem 0.4rem 0.2rem;
   border-radius: 0.25rem;
   border: 1px solid currentColor;
-  opacity: 0.6;
+  opacity: 0.75;
 }
+/* With a controller in hand, the same hints name its buttons. */
+body.pad kbd[data-pad] { font-size: 0; }
+body.pad kbd[data-pad]::after { content: attr(data-pad); font-size: 1rem; }
+body.pad.ps kbd[data-ps]::after { content: attr(data-ps); }
 
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 #plates { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
@@ -145,7 +149,7 @@ body.pad, body.pad * { cursor: none !important; }
   padding: 0.55rem 1.3rem;
 }
 .lcd > div { display: flex; flex-direction: column; justify-content: space-between; gap: 0.25rem; }
-.lcd div > span:first-child, .lcd.small > span:first-child { font-weight: 500; font-size: 0.95rem; line-height: 1; white-space: nowrap; }
+.lcd div > span:first-child, .lcd.small > span:first-child { font-weight: 500; font-size: 1.02rem; line-height: 1; white-space: nowrap; }
 .lcd .wide { min-width: 5.5rem; }
 .lcd .wide b { font-size: 1.35rem; font-weight: 600; line-height: 1.1; white-space: nowrap; max-width: 17rem; overflow: hidden; text-overflow: ellipsis; }
 .lcd .both b { max-width: 34rem; }
@@ -203,7 +207,7 @@ body.pad, body.pad * { cursor: none !important; }
 .glyph { width: 1.55em; height: 1.55em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 
 /* ------------------------------------------------------------ lobby, notes, damage report */
-#hud > .side { position: absolute; right: 0.9rem; top: 5.6rem; width: 14.5rem; display: flex; flex-direction: column; gap: 0.7rem; }
+#hud > .side { position: absolute; right: 0.9rem; top: 5.6rem; width: 15.6rem; display: flex; flex-direction: column; gap: 0.7rem; }
 #hud > .side > * { pointer-events: auto; }
 .lobby ol { display: flex; flex-direction: column; gap: 0.3rem; }
 .lobby li button {
@@ -211,9 +215,9 @@ body.pad, body.pad * { cursor: none !important; }
   display: grid;
   grid-template-columns: 2.3rem 1fr auto;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.45rem;
   width: 100%;
-  padding: 0.18rem 0.7rem 0.42rem 0.3rem;
+  padding: 0.18rem 0.6rem 0.42rem 0.3rem;
   text-align: left;
   color: #fff;
   background: var(--panel);
@@ -225,7 +229,10 @@ body.pad, body.pad * { cursor: none !important; }
 .lobby .who { display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-weight: 500; font-size: 1.08rem; white-space: nowrap; }
 .lobby .who span { overflow: hidden; text-overflow: ellipsis; }
 .lobby .who em { flex: none; font-style: normal; font-weight: 600; color: #ff9d8f; }
-.lobby .who em.next { color: var(--ink); background: var(--tape-hot); padding: 0 0.35rem; border-radius: 0.2rem; font-size: 0.98rem; }
+.lobby li { position: relative; }
+/* A flag beside the row, so that it takes nothing away from the name. */
+.lobby .flag { position: absolute; right: calc(100% + 0.25rem); top: 50%; translate: 0 -50%; padding: 0.1rem 0.9rem 0.15rem 0.6rem; font-size: 1.05rem; font-weight: 700; color: var(--ink); background: var(--tape-hot); clip-path: polygon(0 0, calc(100% - 0.55rem) 0, 100% 50%, calc(100% - 0.55rem) 100%, 0 100%); }
+.lobby li.next button { box-shadow: inset 0 0 0 0.14rem var(--tape-hot); }
 .lobby li button b { font-weight: 600; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .lobby li button i { position: absolute; left: 0; bottom: 0; height: 0.24rem; width: var(--hp); background: var(--ours); transition: width 0.6s; }
 .lobby button.me { background: var(--mount); color: var(--ink); }
@@ -251,8 +258,9 @@ body.pad, body.pad * { cursor: none !important; }
 /* The assignment is a call sheet; perks are embossed label tape. */
 .job { width: 100%; padding: 0.4rem 0.8rem 0.5rem; text-align: left; background: var(--mount); border-top: 0.28rem solid var(--pencil); box-shadow: 0 0.1rem 0.25rem rgb(20 30 40 / 0.4); }
 .job b { display: block; font-size: 1.2rem; font-weight: 700; line-height: 1.15; }
-.job span { font-weight: 500; color: var(--ink-soft); }
-.perk { padding: 0.12rem 0.6rem 0.18rem; font-size: 1.02rem; font-weight: 600; letter-spacing: 0.05em; color: #fff; background: #20427c; border-radius: 0.1rem; box-shadow: inset 0 0.08rem 0 rgb(255 255 255 / 0.22), 0 0.1rem 0.2rem rgb(20 30 40 / 0.4); text-shadow: 0 0 0.1rem #fff; }
+.job span { display: block; font-size: 1.05rem; font-weight: 500; line-height: 1.15; }
+.job small { font-size: 1rem; font-weight: 500; color: var(--ink-soft); }
+.perk { max-width: 100%; padding: 0.12rem 0.6rem 0.18rem; font-size: 1.02rem; font-weight: 600; line-height: 1.15; letter-spacing: 0.03em; text-align: left; color: #fff; background: #20427c; border-radius: 0.1rem; box-shadow: inset 0 0.08rem 0 rgb(255 255 255 / 0.22), 0 0.1rem 0.2rem rgb(20 30 40 / 0.4); text-shadow: 0 0 0.1rem #fff; }
 
 .elsewhere ul { background: var(--panel); border-radius: 0 0 0.35rem 0.35rem; padding: 0.2rem 0.3rem 0.35rem; color: #fff; }
 .elsewhere button { display: grid; grid-template-columns: 1fr 1.4rem 1.4rem 1fr; gap: 0.2rem; width: 100%; padding: 0.22rem 0.35rem; border-radius: 0.25rem; line-height: 1.1; }
@@ -288,7 +296,12 @@ body.pad, body.pad * { cursor: none !important; }
 .purse { text-align: center; border-radius: 0.5rem; }
 .lcd.small { padding: 0.7rem 1rem 0.8rem; display: flex; flex-direction: column; gap: 0.5rem; }
 .lcd.small .lcd-digits { font-size: 2.7rem; }
-.purse > span:last-child { display: block; margin-top: 0.75rem; color: var(--ink-soft); font-weight: 500; }
+.till { display: flex; flex-direction: column; align-items: stretch; gap: 0.6rem; width: 9rem; }
+.goal { padding: 0.35rem 0.6rem 0.45rem; text-align: left; line-height: 1.12; background: var(--tape); clip-path: polygon(0 0, 97% 0, 100% 14%, 97.5% 28%, 100% 42%, 97.5% 58%, 100% 72%, 97.5% 86%, 100% 100%, 0 100%); }
+.goal:hover { background: var(--tape-hot); }
+.goal b { display: block; font-size: 1.08rem; font-weight: 700; }
+.goal span { font-size: 1rem; font-weight: 500; color: var(--ink-soft); }
+.purse > span:last-child { display: block; margin-top: 0.5rem; color: var(--ink-soft); font-weight: 500; }
 
 /* Earnings drop into the purse, sorted by where they came from. */
 #hud > .payday { position: absolute; z-index: 20; display: flex; flex-direction: column; gap: 0.25rem; }
@@ -298,12 +311,16 @@ body.pad, body.pad * { cursor: none !important; }
 #hud > .payday i { width: 1.15rem; height: 1.15rem; margin-right: -0.3rem; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #fff3b8, #f6c32c 45%, #c98a08); box-shadow: inset 0 0 0 0.1rem #ffe48a, 0 0.1rem 0.15rem rgb(0 0 0 / 0.4); }
 @keyframes earn { from { opacity: 0; transform: translateX(-1rem); } }
 
-.controls { display: flex; flex-direction: column; gap: 0.5rem; width: 15rem; }
+.controls { display: flex; flex-direction: column; gap: 0.38rem; width: 16rem; }
+.controls .odds { justify-content: flex-start; gap: 0.55rem; padding: 0.05rem 0.2rem; font-size: 1rem; font-variant-numeric: tabular-nums; color: var(--ink); background: none; }
+.controls .odds:hover:enabled { background: none; }
+.controls .odds span { display: flex; align-items: center; gap: 0.2rem; flex: none; }
+.odds i { display: grid; place-items: center; width: 1.05rem; height: 1.15rem; font-style: normal; font-weight: 700; font-size: 1rem; line-height: 1; color: #fff; background: var(--cost); border-radius: 0.15rem; }
 .controls button {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  padding: 0.55rem 0.8rem;
+  padding: 0.45rem 0.8rem;
   font-size: 1.15rem;
   font-weight: 600;
   text-align: left;
@@ -355,14 +372,16 @@ body.pad, body.pad * { cursor: none !important; }
 .window { position: relative; flex: 1; min-height: 0; border-radius: 0.25rem; overflow: hidden; background: color-mix(in srgb, var(--cost) 78%, #fff); box-shadow: inset 0 0.1rem 0.35rem rgb(0 0 0 / 0.35); }
 .window > img { position: absolute; right: -0.1rem; top: 50%; height: 104%; translate: 0 -50%; }
 .slide-traits { position: absolute; left: 0.35rem; bottom: 0.3rem; display: flex; flex-direction: column; gap: 0.15rem; }
-.slide-traits > span { display: flex; align-items: center; gap: 0.3rem; width: max-content; padding: 0.05rem 0.4rem 0.05rem 0.15rem; font-size: 0.86rem; font-weight: 600; color: #fff; background: rgb(20 27 32 / 0.72); border-radius: 0.2rem; }
+.slide-traits > span { display: flex; align-items: center; gap: 0.3rem; width: max-content; padding: 0.05rem 0.4rem 0.05rem 0.15rem; font-size: 1rem; line-height: 1.2; font-weight: 600; color: #fff; background: rgb(20 27 32 / 0.78); border-radius: 0.2rem; }
 .slide-traits .mark, .slide-traits .glyph { width: 1.2em; height: 1.2em; }
 .label { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; height: 2.5rem; font-size: 1.1rem; font-weight: 600; line-height: 1.05; }
 .label b { flex: none; min-width: 1.5rem; padding: 0.15rem 0; text-align: center; font-size: 1.2rem; line-height: 1; color: #fff; background: var(--cost); border-radius: 0.2rem; }
 @container (max-width: 9.8rem) { .label .brand { display: none; } }
 .slide.poor .window { filter: grayscale(0.7) brightness(0.86); }
 .slide.poor .label b { background: #a7b2b8; }
-.note { position: absolute; top: 0.8rem; left: 0.8rem; padding: 0.1rem 0.4rem; font-size: 0.86rem; font-weight: 600; color: var(--ink); background: var(--mount); border-radius: 0.15rem; }
+.note { position: absolute; top: 0.8rem; left: 0.8rem; padding: 0.1rem 0.4rem; font-size: 1rem; line-height: 1.2; font-weight: 600; color: var(--ink); background: var(--mount); border-radius: 0.15rem; }
+/* Part of the team you are building towards */
+.wanted { position: absolute; top: -0.55rem; right: 0.7rem; padding: 0.1rem 0.7rem 0.15rem; font-size: 1rem; font-weight: 700; line-height: 1.15; color: var(--ink); background: var(--tape-hot); rotate: 3deg; box-shadow: 0 0.1rem 0.2rem rgb(20 30 40 / 0.35); }
 .pencil { position: absolute; inset: -0.5rem; width: calc(100% + 1rem); height: calc(100% + 1rem); pointer-events: none; overflow: visible; }
 .pencil path { fill: none; stroke: var(--pencil); stroke-width: 0.32rem; vector-effect: non-scaling-stroke; stroke-linecap: round; opacity: 0.88; }
 
@@ -431,12 +450,26 @@ body.pad, body.pad * { cursor: none !important; }
 .card h4 small { float: right; font-size: 0.98rem; font-weight: 500; color: #2478bd; }
 .card section { padding: 0.7rem 1rem 0.9rem; }
 .card .price { font-weight: 500; margin-left: 0.4rem; }
+.outlook { font-weight: 500; line-height: 1.2; }
+.card section.outlook { padding-bottom: 0.5rem; }
+.outlook ul { display: grid; gap: 0.3rem; margin-bottom: 0.35rem; }
+.outlook li { display: flex; align-items: center; gap: 0.5rem; }
+.outlook li.on { padding: 0.15rem 0.4rem; margin-inline: -0.4rem; font-weight: 600; background: #ffe89d; border-radius: 0.2rem; }
+.outlook :is(.mark, .glyph) { width: 1.4em; height: 1.4em; }
+.outlook p { color: var(--ink-soft); }
+.chances { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; text-align: center; }
+.chances :is(td, th) { padding: 0.2rem; font-weight: 500; }
+.chances th:first-child { text-align: left; }
+.chances tr:nth-child(2) { font-weight: 700; background: #ffe89d; }
+.chances th b { display: inline-block; min-width: 1.6rem; color: #fff; background: var(--cost); border-radius: 0.2rem; }
+.chances + p { margin-top: 0.5rem; color: var(--ink-soft); }
+.tape.would { box-shadow: inset 0.35rem 0 0 var(--pencil); background: #fff; color: var(--ink); }
 .card .extra { margin-top: 0.4rem; color: var(--ink-soft); }
 .trait-line { display: flex; flex-wrap: wrap; gap: 0.2rem 0.8rem; margin-top: 0.3rem; font-weight: 500; }
 .trait-line li { display: flex; align-items: center; gap: 0.35rem; }
 .trait-line .mark, .trait-line .glyph { width: 1.3em; height: 1.3em; }
 .stats { display: grid; grid-template-columns: repeat(6, auto); justify-content: space-between; padding: 0.6rem 1rem 0.5rem; background: #e9eff2; }
-.stats dt { font-size: 0.92rem; color: var(--ink-soft); }
+.stats dt { font-size: 1rem; color: var(--ink-soft); }
 .stats dd { font-weight: 600; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .per-star { color: #6c7981; white-space: nowrap; }
 .per-star b, section p > b { color: var(--ink); font-weight: 700; }
@@ -611,6 +644,7 @@ progress::-moz-progress-bar { background: #fff; }
 .ways nav button { padding: 0.2rem 0; font-size: 1.2rem; font-weight: 600; text-decoration: underline; text-underline-offset: 0.25em; text-decoration-color: #a9b7bf; }
 .ways nav button:hover { text-decoration-color: currentColor; }
 .go { display: flex; flex-wrap: wrap; gap: 0.8rem; }
+.go .ask { align-self: center; font-size: 1.3rem; font-weight: 600; }
 .go button { padding: 0.8rem 1.6rem; font-size: 1.4rem; font-weight: 600; border-radius: 0.5rem; white-space: nowrap; }
 .go button small { font-size: 1.05rem; font-weight: 500; margin-left: 0.3rem; }
 .go button:not(.primary) { box-shadow: inset 0 0 0 0.15rem var(--ink); }
@@ -632,6 +666,13 @@ progress::-moz-progress-bar { background: #fff; }
 .offers.perks button:hover { background: #2a549b; }
 .offers.perks b { font-size: 1.55rem; letter-spacing: 0.03em; }
 .swap { display: flex; gap: 0.3rem; font-size: 1.3rem !important; }
+.offers.perks .two { color: var(--ink); background: linear-gradient(160deg, #ffeeb0, #f4c544); }
+.offers.perks .two:hover { background: linear-gradient(160deg, #fff4cb, #ffd45c); }
+.offers.perks em { background: rgb(255 255 255 / 0.6); }
+.offers.copies button { align-items: center; text-align: center; }
+.trade { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.4rem 0.7rem; margin-top: 1rem; font-size: 1.15rem; font-weight: 500; }
+.trade button { padding: 0.25rem 0.8rem; font-weight: 600; color: #fff; background: #20427c; border-radius: 0.2rem; }
+.trade button:hover { background: #a81f1b; text-decoration: line-through; }
 .offers.jobs button { width: 18rem; padding: 0 0 1.1rem; overflow: hidden; background: #fff; box-shadow: 0 0.1rem 0.35rem rgb(20 30 40 / 0.4); }
 .offers.jobs button:hover { background: #f2f7f9; }
 .offers.jobs img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-bottom: 0.3rem solid var(--pencil); }
@@ -657,6 +698,7 @@ progress::-moz-progress-bar { background: #fff; }
 /* The settings are the menu on the back of a camera. */
 .sheet.menu { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 40rem; max-width: calc(100vw - 1.5rem); max-height: calc(100vh - 1.5rem); overflow-y: auto; padding: 1.6rem 2rem 1.8rem; color: #f3f6f7; background: #20262b; border: 0.6rem solid #0f1214; border-radius: 1rem; box-shadow: 0 0 0 100vmax rgb(15 22 28 / 0.5); }
 .menu h2 { font-size: 2.6rem; font-weight: 700; line-height: 1; letter-spacing: -0.015em; }
+.menu .run p { width: 100%; font-size: 1.25rem; font-weight: 500; }
 .menu .run { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-top: 1.1rem; }
 .menu .run button, .menu .close { padding: 0.65rem 1.4rem; font-size: 1.25rem; font-weight: 600; border-radius: 0.4rem; }
 .menu .run button:not(.primary) { background: #3b454d; }
@@ -697,6 +739,20 @@ input[type='range'] { accent-color: #ffb01f; width: 100%; height: 1.5rem; cursor
 .shelf img { display: block; width: 100%; aspect-ratio: 1.25; object-fit: contain; margin-bottom: 0.5rem; border-radius: 0.25rem; background: color-mix(in srgb, var(--cost) 78%, #fff); }
 .shelf button:hover { transform: translateY(-0.2rem); }
 
+.goals { display: grid; gap: 0; max-width: 92rem; }
+.goals > li { display: grid; grid-template-columns: 27rem 1fr 11rem; align-items: center; gap: 0 2rem; padding: 1rem 0.8rem; border-bottom: 1px solid #c3cfd5; }
+.goals > .on { background: #ffe89d; }
+.goals h3 { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
+.goals p { font-size: 1.12rem; font-weight: 500; line-height: 1.25; }
+.goals ol { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.goals ol li { width: 5rem; height: 5rem; border-radius: 0.3rem; background: color-mix(in srgb, var(--cost) 60%, #fff); }
+.goals ol li.have { box-shadow: 0 0 0 0.22rem var(--pencil); }
+.goals ol li:not(.have) img { opacity: 0.6; }
+.goals ol button { width: 100%; height: 100%; }
+.goals ol img { width: 100%; height: 100%; object-fit: contain; }
+.goals > li > button { padding: 0.6rem 1rem; font-size: 1.2rem; font-weight: 600; border-radius: 0.4rem; }
+.goals > li > button:not(.primary) { box-shadow: inset 0 0 0 0.14rem var(--ink); }
+.goals small { grid-column: 3; text-align: center; font-size: 1.05rem; font-weight: 500; color: var(--ink-soft); }
 .lead { font-size: 1.3rem; font-weight: 500; margin-bottom: 1.4rem; }
 .empty:is(p) { max-width: 34rem; font-size: 1.4rem; font-weight: 500; line-height: 1.35; color: var(--ink-soft); }
 .prints { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 2.2rem 1.8rem; padding: 0.6rem; }
@@ -828,13 +884,16 @@ textarea { width: 100%; padding: 0.7rem 0.9rem; font-size: 1.15rem; resize: none
   .lobby li button { grid-template-columns: 1fr; justify-items: center; gap: 0; padding: 0.1rem 0.1rem 0.35rem; }
   .lobby .who { position: absolute; left: 0; right: 0; top: 0; justify-content: center; font-size: 0; }
   .lobby .who em { font-size: 0.95rem; }
-  .lobby .who em.next { font-size: 0.95rem; }
+  .lobby .flag { right: auto; left: 50%; top: 100%; translate: -50% 0; z-index: 1; padding: 0 0.5rem; font-size: 1rem; clip-path: none; }
   .flip { width: auto; }
   .notes { position: absolute; right: 0.5rem; top: 10rem; }
   .job { width: auto; }
   .traits { top: auto; bottom: 26.6rem; right: 0; width: auto; flex-direction: row; gap: 0.4rem; padding: 0 0.5rem; overflow-x: auto; pointer-events: auto; scrollbar-width: none; }
   .tape, .tape.on { width: auto; min-width: 0; padding-right: 1.1rem; }
   .kit { left: 0.5rem; bottom: 29.6rem; grid-template-columns: repeat(9, 3.5rem); }
+  .goals > li { grid-template-columns: 1fr; gap: 0.6rem; }
+  .goals small { grid-column: 1; }
+  .goals ol li { width: 4rem; height: 4rem; }
   .light-table { grid-template-columns: auto 1fr auto; height: 26rem; gap: 1rem 1.2rem; padding: 1rem 0.8rem 0.8rem; }
   .slides { grid-column: 1 / -1; grid-row: 1; gap: 0.5rem; }
   .slide { padding: 0.4rem 0.4rem 0; }
@@ -907,7 +966,7 @@ textarea { width: 100%; padding: 0.7rem 0.9rem; font-size: 1.15rem; resize: none
   .report li { height: 1.35rem; }
   .notes { flex-direction: row; flex-wrap: wrap; gap: 0.2rem; }
   .job { width: auto; padding: 0.1rem 0.5rem; }
-  .job span { display: none; }
+  .job :is(span, small) { display: none; }
   .light-table, .sell-zone { height: 11.4rem; }
   .light-table { padding: 0.3rem 1rem 0.2rem; gap: 1rem; }
   .controls { gap: 0.25rem; width: 13rem; }

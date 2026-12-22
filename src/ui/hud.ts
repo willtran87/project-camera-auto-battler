@@ -1,29 +1,30 @@
 import { ASSIGNMENT_BY_ID, ASSIGNMENT_ROUNDS, PERK_BY_ID } from '../data/choices';
 import { ITEM_BY_ID } from '../data/items';
 import { RIVAL_BY_ID } from '../data/rivals';
+import { TEAM_BY_ID } from '../data/teams';
 import { TRAITS } from '../data/traits';
 import type { TraitId, UnitDef } from '../data/types';
 import { UNITS, unitDef } from '../data/units';
 import { comingUp, newPaper } from '../game/schedule';
 import type { Coming } from '../game/schedule';
 import {
-  MAX_LEVEL, XP_COST, XP_TO_NEXT, boardUnits, canBuy, foeName, income, playerTraits, rerollCost, teamSize,
+  MAX_LEVEL, SHOP_ODDS, WILD_NAMES, XP_COST, XP_TO_NEXT, benchUnits, boardUnits, canBuy, foeName, freeBench, income, playerTraits, rerollCost, saving, teamSize,
 } from '../game/state';
 import type { Game, Player } from '../game/state';
 import { itemUrl, portraitUrl } from '../render/assets';
 import type { Insets } from '../render/stage';
 import type { Combat } from '../sim/combat';
 import { CELLS, HALF, cellPos, colOf } from '../sim/hex';
-import { isPro, itemCard, stars, traitCard, unitCard } from './cards';
+import { isPro, itemCard, oddsCard, stars, traitCard, unitCard } from './cards';
 import { PENCIL_RING, traitIcon } from './icons';
 import { reportRows } from './report';
 import type { KeptRow } from './report';
-import { escape, lcd, ordinal, pad } from './text';
+import { escape, kbd, lcd, ordinal, pad } from './text';
 
 export type Screen = 'loading' | 'title' | 'shop' | 'battle' | 'over';
 
 const COMING: Record<Coming['what'], string> = {
-  kit: 'New kit', perk: 'A perk', market: 'Flea market', treasure: 'Loose rolls', boss: 'The Sinnar 8x10', assignment: 'New assignment',
+  kit: 'New kit', perk: 'A perk', market: 'Flea market', assignment: 'New assignment', ...WILD_NAMES,
 };
 
 /** Another battle going on in the lobby, for the list you can watch from. */
@@ -135,7 +136,7 @@ export class Hud {
     const streak = p.streak > 1 ? `${p.streak} wins` : p.streak < -1 ? `${-p.streak} losses` : 'None';
     const next = g.next.find((x) => x.home === p.id);
     // This round's special opponent is already named as the next battle.
-    const ahead = comingUp(g.round, 2).find((c) => c.round > g.round || (c.what !== 'boss' && c.what !== 'treasure'));
+    const ahead = comingUp(g.seed, g.round, 2).find((c) => c.round > g.round || !(c.what in WILD_NAMES));
     const nextName = next ? foeName(g, next.away) : '';
     this.fill('top', `
       <div><span>${g.endless ? 'Wave' : 'Round'}</span>${lcd(pad(g.endless || g.round))}</div>
@@ -165,7 +166,7 @@ export class Hud {
 
   private tip(g: Game, p: Player): string {
     if (g.phase !== 'shop') return '';
-    if (boardUnits(p).length > teamSize(p)) return 'Too many cameras on the table. Move one to your case or sell one.';
+    if (boardUnits(p).length > teamSize(p)) return tooMany(p);
     if (p.kit.length && g.round < 5) return 'Drag kit from the left onto a camera to equip it.';
     return '';
   }
@@ -183,6 +184,11 @@ export class Hud {
     }).join(''));
   }
 
+  /** Mark the tape of traits that buying a camera would bring further. */
+  hint(ids: readonly TraitId[]) {
+    for (const t of this.el.traits.querySelectorAll<HTMLElement>('.tape')) t.classList.toggle('would', ids.includes(t.dataset.trait as TraitId));
+  }
+
   /** Flash the tape of traits that just switched on. */
   switchedOn(ids: TraitId[]) {
     this.fresh = new Set(ids);
@@ -195,8 +201,8 @@ export class Hud {
     const next = g.phase === 'shop' ? g.next.find((x) => x.home === me.id)?.away : undefined;
     this.fill('lobby', `<ol>${rows.map((q) => {
       const last = g.lastResults.find((r) => r.playerId === q.id);
-      const tag = q.id === next ? '<em class="next">Next</em>' : last && last.hpLost > 0 && !q.place ? `<em>-${last.hpLost}</em>` : '';
-      return `<li><button class="${q === me ? 'me' : ''} ${q.place && !g.endless ? 'out' : ''} ${q.id === g.nemesis ? 'nemesis' : ''}" data-player="${q.id}" data-key="p-${q.id}">
+      const tag = last && last.hpLost > 0 && !q.place ? `<em>-${last.hpLost}</em>` : '';
+      return `<li class="${q.id === next ? 'next' : ''}">${q.id === next ? '<span class="flag">Next</span>' : ''}<button class="${q === me ? 'me' : ''} ${q.place && !g.endless ? 'out' : ''} ${q.id === g.nemesis ? 'nemesis' : ''}" data-player="${q.id}" data-key="p-${q.id}">
         <img src="${portraitUrl(q.avatar)}" alt="" />
         <span class="who"><span>${escape(q.name)}</span>${tag}</span>
         <b>${g.endless && q !== me ? '' : q.place && !g.endless ? ordinal(q.place) : q.hp}</b>${g.endless && q !== me ? '' : `<i style="--hp:${Math.min(100, q.hp)}%"></i>`}</button></li>`;
@@ -213,8 +219,8 @@ export class Hud {
 
   private renderNotes(g: Game, p: Player) {
     const job = g.assignment && ASSIGNMENT_BY_ID[g.assignment];
-    this.fill('notes', `${job ? `<button class="job" data-note="job:${job.id}" data-key="job"><b>${job.name}</b><span>Until ${this.assignmentEnds(g)}</span></button>` : ''}
-      ${p.perks.map((id) => `<button class="perk" data-note="perk:${id}" data-key="perk-${id}">${PERK_BY_ID[id].name}</button>`).join('')}`);
+    this.fill('notes', `${job ? `<button class="job" data-note="job:${job.id}" data-key="job"><b>${job.name}</b><span>${job.short}</span><small>Until ${this.assignmentEnds(g)}</small></button>` : ''}
+      ${p.perks.map((id) => `<button class="perk" data-note="perk:${id}" data-key="perk-${id}" aria-label="${PERK_BY_ID[id].name}: ${PERK_BY_ID[id].text}">${PERK_BY_ID[id].short}</button>`).join('')}`);
   }
 
   /** Last round of the assignment that is on now, in words. */
@@ -231,6 +237,7 @@ export class Hud {
 
   private renderTable(g: Game, p: Player) {
     const need = XP_TO_NEXT[p.level];
+    const goal = g.goal ? TEAM_BY_ID[g.goal] : null;
     const reroll = rerollCost(g, p);
     const slides = p.shop.map((id, i) => {
       if (!id) return '<div class="slide gone" aria-hidden="true"></div>';
@@ -240,29 +247,34 @@ export class Hud {
       const twos = p.units.filter((u) => u.id === id && u.star === 2).length;
       const owned = p.units.some((u) => u.id === id);
       const note = ones >= 2 ? (twos >= 2 ? 'Completes 3 stars' : 'Completes 2 stars') : owned ? 'Owned' : '';
+      const wanted = goal?.units.includes(id);
       return `<button class="slide cost-${d.cost} ${state === 'gold' ? 'poor' : ''}" data-buy="${i}" data-key="b-${i}" style="--i:${i}"
-          aria-label="Buy ${d.name} for ${d.cost} gold. ${note}">
+          aria-label="Buy ${d.name} for ${d.cost} gold. ${note}${wanted ? ' Part of your goal.' : ''}">
         <span class="window"><img src="${portraitUrl(id)}" alt="" draggable="false" />
           <span class="slide-traits">${([d.brand!, ...d.classes] as TraitId[]).map((t) => `<span>${traitIcon(t)}<span>${TRAITS[t].name}</span></span>`).join('')}</span></span>
         <span class="label"><span>${slideName(d)}</span><b>${d.cost}</b></span>
-        ${note ? `<span class="note">${note}</span>` : ''}${ones >= 2 ? PENCIL_RING : ''}</button>`;
+        ${note ? `<span class="note">${note}</span>` : ''}${wanted ? '<span class="wanted">Goal</span>' : ''}${ones >= 2 ? PENCIL_RING : ''}</button>`;
     }).join('');
     const pay = income(g, p);
     this.fill('table', `
-      <button class="purse" data-purse data-key="purse" aria-label="${p.gold} gold. ${pay.total} more next round.">
-        <span class="lcd small"><span>Gold</span>${lcd(pad(this.counting ?? p.gold))}</span>
-        <span>+${pay.total} next round</span>
-      </button>
+      <div class="till">
+        <button class="purse" data-purse data-key="purse" aria-label="${p.gold} gold. ${pay.total} more next round.">
+          <span class="lcd small"><span>Gold</span>${lcd(pad(this.counting ?? p.gold))}</span>
+          <span>+${pay.total} next round</span>
+        </button>
+        <button class="goal" data-act="goals" data-key="goals">${goal ? `<b>${goal.name}</b><span>${goal.units.filter((id) => p.units.some((u) => u.id === id)).length} of ${goal.units.length} found</span>` : '<b>Pick a goal</b><span>Teams to build</span>'}</button>
+      </div>
       <div class="controls">
-        <button data-act="xp" data-key="xp" ${p.level >= MAX_LEVEL || p.gold < XP_COST ? 'disabled' : ''}>
-          <span>Buy experience</span><b>${XP_COST}</b><kbd>F</kbd></button>
+        <button data-act="xp" data-odds data-key="xp" ${p.level >= MAX_LEVEL || p.gold < XP_COST ? 'disabled' : ''}>
+          <span>Buy experience</span><b>${XP_COST}</b>${kbd('F')}</button>
         <div class="level"><span>Level ${p.level}</span><i style="--xp:${need ? (p.xp / need) * 100 : 100}%"></i><span>${need ? `${p.xp}/${need}` : 'Max'}</span></div>
         <button data-act="reroll" data-key="reroll" ${p.gold < reroll ? 'disabled' : ''}>
-          <span>New slides</span><b>${reroll || 'Free'}</b><kbd>D</kbd></button>
+          <span>New slides</span><b>${reroll || 'Free'}</b>${kbd('D')}</button>
+        <button class="odds" data-odds data-key="odds" aria-label="Chances of each price for a new slide">${SHOP_ODDS[p.level].map((n, i) => (n ? `<span class="cost-${i + 1}"><i>${i + 1}</i>${n}%</span>` : '')).join('')}</button>
         <button class="lock" data-act="lock" data-key="lock" aria-pressed="${p.locked}"><span>${p.locked ? 'Kept for next round' : 'Keep these slides'}</span></button>
       </div>
       <div class="slides">${slides}</div>
-      <button class="release" data-act="fight" data-key="fight"><i aria-hidden="true"></i><span>Start battle</span><kbd>Space</kbd></button>`);
+      <button class="release" data-act="fight" data-key="fight"><i aria-hidden="true"></i><span>Start battle</span>${kbd('Space')}</button>`);
   }
 
   /** Deal the slides out again, one after another. */
@@ -274,9 +286,14 @@ export class Hud {
     s.classList.add('dealt');
   }
 
+  oddsCard(p: Player, near: DOMRect) {
+    this.showCard(oddsCard(p.level, SHOP_ODDS[p.level], SHOP_ODDS[p.level + 1]), near, 'above');
+  }
+
   purseCard(g: Game, p: Player, near: DOMRect) {
     const i = income(g, p);
-    const rows: [string, number][] = [['Pay', i.base], ['Interest, 1 for every 10 gold you keep', i.interest], ['Streak of wins or losses', i.streak], ['Perks and assignment', i.extra]];
+    const { every, cap } = saving(g, p);
+    const rows: [string, number][] = [['Pay', i.base], [`Interest, 1 for every ${every} gold you keep, up to ${cap}`, i.interest], ['Streak of wins or losses', i.streak], ['Perks and assignment', i.extra]];
     this.showCard(`<header class="plain"><div><h3>${i.total} gold next round</h3></div></header><section><table class="pay">${rows.filter(([, n], k) => n || k < 3).map(([t, n]) =>
       `<tr><td>${t}</td><td>${n}</td></tr>`).join('')}</table><p>Winning a battle pays 1 more.</p></section>`, near, 'above');
   }
@@ -495,6 +512,7 @@ export class Hud {
     const team = boardUnits(q);
     const r = q.rival ? RIVAL_BY_ID[q.rival] : null;
     const facts = [
+      q.wary ? WARY[q.wary] : '',
       r?.habit ?? (q.tape ? "A friend's team, played back from a finished run." : ''),
       q.id === g.nemesis ? 'Your nemesis. Beat them for 3 more gold.' : '',
       record ? `Your record against them: ${record[0]} won, ${record[1]} lost.` : '',
@@ -580,6 +598,22 @@ export class Hud {
     this.showCard(itemCard(id, have), near);
   }
 }
+
+/** What to do about more cameras on the table than you may field. With a full case, only selling helps. */
+export function tooMany(p: Player): string {
+  const n = boardUnits(p).length - teamSize(p);
+  const what = n === 1 ? 'One camera too many on the table.' : `${n} cameras too many on the table.`;
+  if (freeBench(p) !== null) return `${what} Move ${n === 1 ? 'it' : 'them'} to your case, or sell.`;
+  const pair = benchUnits(p).length ? ' or swap one in and sell the other' : '';
+  return `${what} Your case is full, so sell one${pair} to go on.`;
+}
+
+/** How a rival who has studied you is going to set out. */
+const WARY: Record<NonNullable<Player['wary']>, string> = {
+  leap: 'Has seen your Rangefinders, and is keeping a sturdy camera at the back this time.',
+  splash: 'Has noticed how many of your abilities hit an area, and is spreading out.',
+  reach: 'Has worked out that you shoot from far away, and is setting up closer.',
+};
 
 /** A rival's half of the table from above, turned the way you will face it. */
 function miniBoard(q: Player): string {

@@ -3,16 +3,16 @@
  * plain JSON so a run can be saved between rounds.
  */
 import { ITEMS, MAX_ITEMS, PRO_ITEMS, recipe } from '../data/items';
-import { ASSIGNMENTS, PERKS } from '../data/choices';
+import { ASSIGNMENTS, PERKS, PERK_BY_ID, improved, perkBase, perkRank } from '../data/choices';
 import { RIVALS, RIVAL_BY_ID } from '../data/rivals';
 import type { Star } from '../data/types';
 import { UNITS, unitDef } from '../data/units';
 import { TRAITS, traitsOf } from '../data/traits';
-import type { FighterSpec, Side } from '../sim/combat';
+import type { FighterSpec, Scene, Side } from '../sim/combat';
 import { Combat } from '../sim/combat';
 import { cellOf, isHomeCell } from '../sim/hex';
 import { Rng } from '../sim/rng';
-import { KIT_ROUNDS, MARKET_ROUNDS, PERK_ROUNDS, featuresFor, newPaper, wildRound } from './schedule';
+import { KIT_ROUNDS, MARKET_ROUNDS, PERK_ROUNDS, featuresFor, isBoss, newPaper, wildRound } from './schedule';
 import type { Wild } from './schedule';
 
 export const BENCH_SIZE = 9;
@@ -73,6 +73,10 @@ export interface Player {
   kitOffers: string[][];
   perks: string[];
   perkOffers: string[][];
+  /** Cameras to pick a copy of, after beating your own double. */
+  copyOffers: string[][];
+  /** How a rival changed their team because of yours, if they meet you next. */
+  wary: Wary | null;
   /** Cameras allowed on the table beyond the level. */
   extra: number;
   freeRolls: number;
@@ -81,6 +85,9 @@ export interface Player {
   /** A friend's recorded run, played back one board a round. */
   tape?: Board[];
 }
+
+/** What a rival does about your team. */
+export type Wary = 'leap' | 'splash' | 'reach';
 
 /** A team as it stood in one battle. */
 export interface Board {
@@ -135,7 +142,7 @@ export interface RoundLog {
 }
 
 export interface Game {
-  version: 2;
+  version: 3;
   seed: number;
   rng: number;
   mode: Mode;
@@ -166,6 +173,20 @@ export interface Game {
   stats: RunStats;
   /** Your board each round, for sharing with a friend. */
   tape: Board[];
+  /** Everything needed to fight your last battle again, blow for blow. */
+  last: Fight | null;
+  /** The suggested team you are building towards. */
+  goal: string | null;
+}
+
+/** What a battle starts from. The same Fight always plays out the same way. */
+export interface Fight {
+  a: FighterSpec[];
+  b: FighterSpec[];
+  seed: number;
+  scene: Scene;
+  round: number;
+  foe: string;
 }
 
 export interface Pairing {
@@ -178,8 +199,10 @@ export interface Pairing {
   wild?: Wild;
 }
 
-export const WILD_NAMES: Record<Wild, string> = { treasure: 'Loose rolls', boss: 'The Sinnar 8x10' };
-export const foeName = (g: Game, id: number, round = g.round) => g.players[id]?.name ?? WILD_NAMES[wildRound(round) ?? 'treasure'];
+export const WILD_NAMES: Record<Wild, string> = {
+  treasure: 'Loose rolls', sinnar: 'The Sinnar 8x10', obscura: 'The Obscura', double: 'Your double', paparazzi: 'The paparazzi',
+};
+export const foeName = (g: Game, id: number, round = g.round) => g.players[id]?.name ?? WILD_NAMES[wildRound(g.seed, round) ?? 'treasure'];
 
 function withRng<T>(g: Game, fn: (r: Rng) => T): T {
   const r = new Rng(g.rng);
@@ -203,7 +226,7 @@ export const freshStats = (): RunStats => ({
 
 export function newGame(seed: number, mode: Mode, humanName = 'You', allRivals = false, options: RunOptions = {}): Game {
   const g: Game = {
-    version: 2,
+    version: 3,
     seed,
     rng: seed | 0,
     mode,
@@ -226,13 +249,15 @@ export function newGame(seed: number, mode: Mode, humanName = 'You', allRivals =
     log: [],
     stats: freshStats(),
     tape: [],
+    last: null,
+    goal: null,
   };
   const rivals = withRng(g, (r) => r.shuffle(RIVALS)).slice(0, allRivals ? 8 : 7);
   const nemesis = options.nemesis ? RIVAL_BY_ID[options.nemesis] : undefined;
   if (nemesis && !rivals.includes(nemesis)) rivals[rivals.length - 1] = nemesis;
   const make = (id: number, name: string, avatar: string, rival: string | null): Player => ({
     id, name, human: rival === null && !allRivals && id === 0, avatar, rival, hp: START_HP, gold: START_GOLD, xp: 0, level: START_LEVEL, streak: 0,
-    units: [], shop: [], locked: false, kit: [], kitOffers: [], perks: [], perkOffers: [], extra: 0, freeRolls: 0, place: null, lastFoe: null,
+    units: [], shop: [], locked: false, kit: [], kitOffers: [], perks: [], perkOffers: [], copyOffers: [], wary: null, extra: 0, freeRolls: 0, place: null, lastFoe: null,
   });
   if (!allRivals) {
     g.players.push(make(0, humanName, 'rxhundo', null));
@@ -257,15 +282,22 @@ export function newGame(seed: number, mode: Mode, humanName = 'You', allRivals =
 
 /** Bring a run saved by an older version up to date, or give up on it. */
 export function upgradeSave(raw: unknown): Game | null {
-  const g = raw as Game | (Omit<Game, 'version'> & { version: 1 }) | null;
-  if (g?.version === 2) return g;
+  const g = raw as Game | (Omit<Game, 'version'> & { version: 1 | 2 }) | null;
+  if (g?.version === 3) return g;
+  if (g?.version === 2) {
+    const up: Game = { ...g, version: 3, last: null, goal: null, players: g.players.map((p) => ({ ...p, copyOffers: [], wary: null })) };
+    // There used to be one boss, and other special rounds.
+    const wild = up.endless ? null : wildRound(up.seed, up.round);
+    if (up.next.some((n) => (n.wild ?? null) !== wild)) up.next = pairings(up);
+    return up;
+  }
   if (g?.version !== 1) return null;
   const up: Game = {
-    ...g, version: 2, pay: null, push: 0, daily: null, next: [], assignment: null, assignmentOffer: null, market: null, nemesis: null,
+    ...g, version: 3, last: null, goal: null, pay: null, push: 0, daily: null, next: [], assignment: null, assignmentOffer: null, market: null, nemesis: null,
     endless: 0, spectating: false, log: [], stats: freshStats(), tape: [],
   };
   up.players = g.players.map((p) => ({
-    ...p, rival: RIVALS.find((r) => r.name === p.name)?.id ?? null, perks: [], perkOffers: [], extra: 0, freeRolls: 0,
+    ...p, rival: RIVALS.find((r) => r.name === p.name)?.id ?? null, perks: [], perkOffers: [], copyOffers: [], wary: null, extra: 0, freeRolls: 0,
   }));
   up.next = pairings(up);
   return up;
@@ -277,7 +309,7 @@ export const benchUnits = (p: Player) => p.units.filter((u) => u.bench !== null)
 export const playerTraits = (p: Player) => traitsOf(boardUnits(p).map((u) => u.id), p.perks);
 /** Cameras a player may have on the table. */
 export const teamSize = (p: Player) => p.level + p.extra;
-export const shopSize = (p: Player) => SHOP_SIZE + (p.perks.includes('bulk') ? 1 : 0);
+export const shopSize = (p: Player) => SHOP_SIZE + Math.min(1, perkRank(p.perks, 'bulk'));
 export const copiesIn = (star: Star) => 3 ** (star - 1);
 
 export function sellValue(u: OwnedUnit): number {
@@ -523,13 +555,45 @@ export function giveUnit(g: Game, p: Player, id: string, items: string[]): Owned
 export function takePerk(g: Game, p: Player, choice: number): string | null {
   const id = p.perkOffers.shift()?.[choice] ?? null;
   if (!id) return null;
+  const base = perkBase(id);
+  // An improved perk takes the place of the one you had.
+  if (base !== id) p.perks = p.perks.filter((x) => x !== base);
   p.perks.push(id);
   if (id === 'kitbag') p.kit.push(...withRng(g, (r) => [r.pick(ITEMS).id, r.pick(ITEMS).id]));
-  if (id === 'freeroll') p.freeRolls += 2;
+  if (id === improved('kitbag')) p.kit.push(withRng(g, (r) => r.pick(PRO_ITEMS).id));
+  if (base === 'freeroll') p.freeRolls += 2;
   if (id === 'bulk' && p.shop.length < shopSize(p)) p.shop.push(withRng(g, (r) => deal(g, r, p.level)));
   refreshSizes(g);
   return id;
 }
+
+/** Give up a perk you have, to pick two from the offer on the table instead of one. Once per offer. */
+export function tradePerk(g: Game, p: Player, id: string): boolean {
+  const offer = p.perkOffers[0];
+  if (!canTrade(p) || !p.perks.includes(id)) return false;
+  p.perks = p.perks.filter((x) => x !== id);
+  // Improving what you just gave up is no longer possible.
+  const left = offer.filter((x) => x !== improved(id));
+  p.perkOffers[0] = left;
+  p.perkOffers.splice(1, 0, [...left]);
+  refreshSizes(g);
+  if (p.shop.length > shopSize(p)) for (const x of p.shop.splice(shopSize(p))) if (x) g.pool[x]++;
+  return true;
+}
+/** Only with a perk to give up, and only if this offer hasn't been doubled already. */
+export const canTrade = (p: Player) => p.perks.length > 0 && p.perkOffers.length === 1;
+
+/** Take a copy of one of your cameras, after beating your double. */
+export function takeCopy(g: Game, p: Player, choice: number): OwnedUnit | null {
+  const offer = p.copyOffers.shift() ?? [];
+  const id = offer[choice];
+  // They were set aside when they were offered.
+  for (const x of offer) if (x !== id) g.pool[x]++;
+  return id ? giveUnit(g, p, id, []) : null;
+}
+
+/** Copies of a camera that can still turn up in your shop, counting the ones in it now. */
+export const copiesLeft = (g: Game, p: Player, id: string) => g.pool[id] + p.shop.filter((x) => x === id).length;
 
 const deal = (g: Game, r: Rng, level: number) => {
   const id = rollOne(g, r, level);
@@ -548,7 +612,7 @@ export function takeAssignment(g: Game, choice: number): string | null {
 
 /** Work out who may field extra cameras. */
 function refreshSizes(g: Game) {
-  for (const p of g.players) p.extra = Number(p.perks.includes('wide')) + Number(g.assignment === 'wedding');
+  for (const p of g.players) p.extra = perkRank(p.perks, 'wide') + Number(g.assignment === 'wedding');
 }
 
 /** Take back the last sale, or anything else that only touched one player and the pool. */
@@ -564,7 +628,16 @@ export function undo(g: Game, p: Player, u: Undo) {
 
 // ------------------------------------------------------------------ rounds
 
-export const interest = (gold: number, cap = 5) => Math.min(cap, Math.floor(gold / 10));
+/** On Auto a person loses only this share of the health they otherwise would. */
+export const AUTO_MERCY = 2 / 3;
+
+export const interest = (gold: number, cap = 5, every = 10) => Math.min(cap, Math.floor(gold / every));
+/** How much gold earns 1 interest, and the most interest a player can get. */
+export function saving(g: Game, p: Player): { every: number; cap: number } {
+  const rank = perkRank(p.perks, 'savings');
+  const { every, cap } = [{ every: 10, cap: 5 }, { every: 5, cap: 8 }, { every: 4, cap: 12 }][rank];
+  return { every, cap: p.human && g.push >= 3 ? cap - 2 : cap };
+}
 
 export function streakGold(streak: number): number {
   const n = Math.abs(streak);
@@ -582,9 +655,11 @@ export interface Income {
 
 /** What a player earns at the end of the round if nothing changes. */
 export function income(g: Game, p: Player): Income {
-  const cap = p.human && g.push >= 3 ? 3 : p.perks.includes('savings') ? 8 : 5;
-  const agency = p.perks.includes('agency') ? Math.floor(playerTraits(p).filter((t) => t.level).length / 2) : 0;
-  const i = { base: 5, interest: interest(p.gold, cap), streak: streakGold(p.streak), extra: agency - Number(g.assignment === 'budget') };
+  const { every, cap } = saving(g, p);
+  const work = perkRank(p.perks, 'agency');
+  const agency = Math.ceil((playerTraits(p).filter((t) => t.level).length * work) / 2);
+  const bulk = [0, 2, 5][perkRank(p.perks, 'bulk')];
+  const i = { base: 5, interest: interest(p.gold, cap, every), streak: streakGold(p.streak), extra: agency + bulk - Number(g.assignment === 'budget') };
   return { ...i, total: i.base + i.interest + i.streak + i.extra };
 }
 
@@ -604,7 +679,7 @@ export const boardOf = (p: Player): Board => ({
 export function pairings(g: Game): Pairing[] {
   return withRng(g, (r) => {
     const alive = alivePlayers(g);
-    const wild = g.endless ? null : wildRound(g.round);
+    const wild = g.endless ? null : wildRound(g.seed, g.round);
     if (wild) return alive.map((p) => ({ home: p.id, away: -1, ghost: false, seed: r.int(2 ** 31), wild }));
     if (g.endless) {
       const me = g.players.find((p) => p.human)!;
@@ -633,13 +708,24 @@ export function pairings(g: Game): Pairing[] {
 }
 
 /** How tough the things in special rounds are, to suit how far along everyone is. */
-export const WILD_SCALE: Record<number, number> = { 7: 2.4, 10: 2.2, 16: 2.1, 20: 2.6 };
+export const WILD_SCALE: Record<Wild, Record<number, number>> = {
+  treasure: { 7: 2.4, 16: 2.1 }, sinnar: { 10: 2.2, 20: 2.6 }, obscura: { 10: 2.2, 20: 2.6 }, paparazzi: { 16: 1 }, double: { 13: 0.8 },
+};
 
 /** What is loose on the set in a special round. */
 export function wildTeam(kind: Wild, round: number): FighterSpec[] {
   const late = round > 12;
   const roll = (i: number, star: Star, col: number, row: number): FighterSpec => ({ uid: -10 - i, id: 'rolly', star, items: [], cell: cellOf(col, row) });
-  if (kind === 'boss') {
+  if (kind === 'paparazzi') {
+    // Compact, fast, and everywhere at once.
+    const mob: [string, number, number][] = [['rxhundo', 2, 0], ['rxhundo', 2, 5], ['tripp35', 1, 1], ['tripp35', 1, 4], ['coolpicks', 0, 2], ['coolpicks', 0, 3], ['queue2', 3, 2], ['queue2', 3, 3], ['miny4', 2, 2]];
+    return mob.map(([id, col, row], i) => ({ uid: -10 - i, id, star: 2, items: [], cell: cellOf(col, row) }));
+  }
+  if (kind === 'obscura') {
+    const helpers = (late ? [[3, 1], [3, 4], [2, 0], [2, 5]] : [[3, 1], [3, 4]]).map(([c, row], i) => roll(i, late ? 3 : 2, c, row));
+    return [{ uid: -1, id: 'obscura', star: late ? 2 : 1, items: [], cell: cellOf(1, 2) }, ...helpers];
+  }
+  if (kind === 'sinnar') {
     const helpers = (late ? [[3, 0], [3, 5], [2, 1], [2, 4]] : [[3, 1], [3, 4]]).map(([c, row], i) => roll(i, late ? 3 : 2, c, row));
     return [{ uid: -1, id: 'sinnar', star: late ? 2 : 1, items: [], cell: cellOf(2, 2) }, ...helpers];
   }
@@ -650,15 +736,23 @@ export function wildTeam(kind: Wild, round: number): FighterSpec[] {
 /** Endless mode: every wave the old teams come back a little stronger. */
 export const waveScale = (wave: number) => 1 + 0.14 * wave;
 
-export function startCombat(g: Game, pair: Pairing): Combat {
-  const scene = { rule: g.assignment, features: featuresFor(g.seed, g.round) };
+export function fightOf(g: Game, pair: Pairing): Fight {
+  const base = { rule: g.assignment, features: featuresFor(g.seed, g.round) };
   const home = g.players[pair.home];
-  if (pair.wild) return new Combat(specsOf(home), wildTeam(pair.wild, g.round), pair.seed, { ...scene, sides: [{ perks: home.perks }, { scale: WILD_SCALE[g.round] ?? 1 }] });
+  const make = (b: FighterSpec[], sides: [Side, Side]): Fight => ({ a: specsOf(home), b, seed: pair.seed, scene: { ...base, sides }, round: g.round, foe: foeName(g, pair.away) });
+  if (pair.wild) {
+    const scale = WILD_SCALE[pair.wild][g.round] ?? 1;
+    // The double wears what you wear. Its ids are the same as yours, turned negative.
+    const foes = pair.wild === 'double' ? specsOf(home).map((u) => ({ ...u, uid: -100 - u.uid })) : wildTeam(pair.wild, g.round);
+    return make(foes, [{ perks: [...home.perks] }, { scale }]);
+  }
   const away = g.players[pair.away];
-  const side = (p: Player): Side => ({ perks: p.perks, scale: p.human ? 1 : (g.push >= 4 ? 1.08 : 1) * (g.endless ? waveScale(g.endless) : 1) });
+  const side = (p: Player): Side => ({ perks: [...p.perks], scale: p.human ? 1 : (g.push >= 4 ? 1.08 : 1) * (g.endless ? waveScale(g.endless) : 1) });
   // Copies can share uids with nobody, because a player never fights their own copy. A friend's cameras have ids of their own.
-  return new Combat(specsOf(home), specsOf(away), pair.seed, { ...scene, sides: [side(home), side(away)] });
+  return make(specsOf(away), [side(home), side(away)]);
 }
+export const combatOf = (f: Fight) => new Combat(f.a, f.b, f.seed, f.scene);
+export const startCombat = (g: Game, pair: Pairing) => combatOf(fightOf(g, pair));
 
 export function survivorDamage(g: Game, combat: Combat, winner: 0 | 1): number {
   let n = baseDamage(g.round);
@@ -693,7 +787,7 @@ export function settleRound(g: Game, battles: { pair: Pairing; combat: Combat }[
   const results: RoundResult[] = [];
   const purse = g.players.find((p) => p.human)?.gold ?? 0;
   const settle = (p: Player, foe: number, won: boolean | null, hurt: number) => {
-    const hpLost = p.perks.includes('insured') ? Math.ceil(hurt * 0.75) : hurt;
+    const hpLost = Math.ceil(hurt * [1, 0.75, 0.5][perkRank(p.perks, 'insured')] * (p.human && g.mode === 'auto' ? AUTO_MERCY : 1));
     p.lastFoe = foe;
     p.hp = Math.max(0, p.hp - hpLost);
     if (won === true) p.streak = p.streak > 0 ? p.streak + 1 : 1;
@@ -713,7 +807,7 @@ export function settleRound(g: Game, battles: { pair: Pairing; combat: Combat }[
       const rolls = combat.fighters.filter((f) => f.team === 1 && !f.alive && f.def.id === 'rolly').length;
       settle(home, -1, won, won ? 0 : Math.ceil(survivorDamage(g, combat, 1) / 2));
       loot(g, home, pair.wild, won, rolls);
-      if (won && pair.wild === 'boss' && home.human) g.stats.bosses++;
+      if (won && isBoss(pair.wild) && home.human) g.stats.bosses++;
     } else {
       const hurt = winner === null ? baseDamage(g.round) : survivorDamage(g, combat, winner);
       const loss = (team: 0 | 1) => (winner === team ? 0 : hurt);
@@ -755,8 +849,16 @@ export function settleRound(g: Game, battles: { pair: Pairing; combat: Combat }[
 
 /** Spoils of a special round: gold for every roll caught, and something better for winning. */
 function loot(g: Game, p: Player, kind: Wild, won: boolean, rolls: number) {
-  p.gold += Math.ceil(rolls / 2) + (won && kind === 'boss' ? 4 : 0);
-  if (won) p.kitOffers.push(withRng(g, (r) => r.shuffle(kind === 'boss' ? PRO_ITEMS : ITEMS).slice(0, 3).map((i) => i.id)));
+  const boss = isBoss(kind);
+  p.gold += Math.ceil(rolls / 2) + (won ? (boss ? 4 : kind === 'paparazzi' ? 8 : 0) : 0);
+  if (!won) return;
+  if (kind === 'double') {
+    const ids = [...new Set(boardUnits(p).filter((u) => u.star < 3 && g.pool[u.id] > 0).map((u) => u.id))];
+    const offer = withRng(g, (r) => r.shuffle(ids).slice(0, 3));
+    for (const id of offer) g.pool[id]--;
+    if (offer.length) p.copyOffers.push(offer);
+    else p.gold += 5;
+  } else if (kind !== 'paparazzi') p.kitOffers.push(withRng(g, (r) => r.shuffle(boss ? PRO_ITEMS : ITEMS).slice(0, 3).map((i) => i.id)));
 }
 
 /** Hand out what the last round earned and lay the table for the next. */
@@ -770,7 +872,14 @@ export function nextShop(g: Game) {
     }
   }
   if (PERK_ROUNDS.includes(g.round) && !g.endless) {
-    for (const p of left) p.perkOffers.push(withRng(g, (r) => r.shuffle(PERKS.filter((x) => !p.perks.includes(x.id))).slice(0, 3).map((x) => x.id)));
+    for (const p of left) {
+      p.perkOffers.push(withRng(g, (r) => {
+        const fresh = r.shuffle(PERKS.filter((x) => !perkRank(p.perks, x.id))).slice(0, 3).map((x) => x.id);
+        // From the second time on, one of your own can be improved instead.
+        const mine = p.perks.filter((x) => PERK_BY_ID[improved(x)]);
+        return mine.length ? [...fresh, improved(r.pick(mine))] : fresh;
+      }));
+    }
   }
   const market = MARKET_ROUNDS.includes(g.round) && !g.endless;
   for (const p of left) {
@@ -792,7 +901,7 @@ export function nextShop(g: Game) {
   }
   for (const p of left) {
     addXp(p, 2);
-    p.freeRolls = p.perks.includes('freeroll') ? 2 : 0;
+    p.freeRolls = 2 * perkRank(p.perks, 'freeroll');
     if (p.locked) {
       p.locked = false;
       while (p.shop.length < shopSize(p)) p.shop.push(withRng(g, (r) => deal(g, r, p.level)));
@@ -802,9 +911,12 @@ export function nextShop(g: Game) {
   return { market };
 }
 
+/** Cameras on the table beyond the team size, cheapest first. */
+export const surplus = (p: Player) => boardUnits(p).sort((a, b) => sellValue(a) - sellValue(b)).slice(0, Math.max(0, boardUnits(p).length - teamSize(p)));
+
 /** Put cameras beyond the team size back in the case. False if there is no room for them. */
 export function trimTeam(p: Player): boolean {
-  const over = boardUnits(p).sort((a, b) => sellValue(a) - sellValue(b)).slice(0, Math.max(0, boardUnits(p).length - teamSize(p)));
+  const over = surplus(p);
   for (const u of over) {
     const bench = freeBench(p);
     if (bench === null) return false;

@@ -4,7 +4,8 @@ import { RIVAL_BY_ID } from '../data/rivals';
 import type { RivalDef } from '../data/rivals';
 import { beginBattles, keepWatching, resolveRound } from '../game/round';
 import type { Battle } from '../game/round';
-import { alivePlayers, baseDamage, boardUnits, foeName, teamSize } from '../game/state';
+import { WILD_NAMES, alivePlayers, baseDamage, boardUnits, foeName, teamSize } from '../game/state';
+import type { Wild } from '../game/schedule';
 import { music } from '../music';
 import { BattleView } from '../render/battleView';
 import type { Team } from '../sim/combat';
@@ -15,6 +16,22 @@ import type { App } from './app';
 import { develop as toImage, saveRunPrints } from './photos';
 import { noteRound, saveProfile } from './profile';
 import { DANGER, pick } from './util';
+
+/** What is said when each of the special opponents turns up, and when it is beaten. */
+const WILD_LINES: Record<Wild, string> = {
+  treasure: 'Catch them for gold and a piece of kit.',
+  sinnar: 'It has no legs to stand on. It has a monorail.',
+  obscura: 'Older than film. It turns everything upside down, your front row included.',
+  double: 'Your own team, with your own kit. Beat it and keep a copy of one camera.',
+  paparazzi: 'Small, quick and everywhere. They pay well for a good picture.',
+};
+const WILD_WON: Record<Wild, string> = {
+  treasure: 'All rolls accounted for. Your gold and kit are waiting.',
+  sinnar: 'The big one is down. Your kit is waiting.',
+  obscura: 'Lights on. Your kit is waiting.',
+  double: 'You know yourself best. Choose a camera to copy.',
+  paparazzi: 'No more pictures. That earned you 8 gold.',
+};
 
 /** Runs the battles of a round, shows one of them, and settles the result. */
 export class Arena {
@@ -40,7 +57,7 @@ export class Arena {
     if (!this.app.shop.canAct) return;
     const g = this.app.game!;
     if (!this.app.me.units.length) return this.app.shop.refuse('Buy at least one camera first.');
-    if (boardUnits(this.app.me).length > teamSize(this.app.me)) return this.app.shop.refuse('Too many cameras on the table. Move one to your case or sell one.');
+    if (boardUnits(this.app.me).length > teamSize(this.app.me)) return this.app.shop.crowded();
     this.app.shop.select(null);
     this.app.shop.twin = null;
     this.app.busy = true;
@@ -65,8 +82,7 @@ export class Arena {
       sound.secret();
       for (const p of pairs) this.app.hud.award(`Secret pair: ${p.name}`, p.text, 'secret');
     }
-    if (pair.wild === 'boss') this.app.hud.strip('The Sinnar 8x10', 'It has no legs to stand on. It has a monorail.');
-    else if (pair.wild) this.app.hud.strip('Loose rolls', 'Catch them for gold and a piece of kit.');
+    if (pair.wild) this.app.hud.strip(WILD_NAMES[pair.wild], WILD_LINES[pair.wild]);
     else if (foe && !pair.ghost && (g.round < 4 || Math.random() < 0.55 || pair.away === g.nemesis)) this.app.hud.quip(foe.avatar, foe.name, pick(foe.meet));
   }
 
@@ -171,10 +187,10 @@ export class Arena {
     this.developed = null;
     if (mine.won) {
       sound.won();
-      this.app.hud.banner('Nailed it', pair.wild === 'boss' ? 'The big one is down. Your kit is waiting.' : pair.wild ? 'All rolls accounted for. Your gold and kit are waiting.' : `You beat ${escape(foe)}.`, 'won', print);
+      this.app.hud.banner('Nailed it', pair.wild ? WILD_WON[pair.wild] : `You beat ${escape(foe)}.`, 'won', print);
     } else {
       sound.lost();
-      const what = mine.won === null ? `You and ${escape(foe)} knocked each other out` : pair.wild ? 'They got away' : `${escape(foe)} won`;
+      const what = mine.won === null ? `You and ${escape(foe)} knocked each other out` : pair.wild === 'treasure' ? 'They got away' : `${escape(foe)} won`;
       this.app.hud.banner(mine.won === null ? 'Double exposure' : 'Out of focus', `${what}. ${mine.hpLost ? `You lose ${mine.hpLost} health.` : ''}`, mine.won === null ? 'draw' : 'lost');
     }
     this.app.award(earned);

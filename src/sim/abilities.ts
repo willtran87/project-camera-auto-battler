@@ -353,7 +353,20 @@ const CASTS: Record<string, Cast> = {
       }
     });
   },
+  obscura(c, f) {
+    f.busyUntil = c.time + 1.2;
+    c.after(0.5, () => {
+      if (!f.alive) return;
+      c.emit({ t: 'fx', kind: 'cut' });
+      // Nearest and farthest trade places, then the next pair, and so on.
+      const row = c.enemiesOf(f).sort((a, b) => dist(f.cell, a.cell) - dist(f.cell, b.cell) || a.uid - b.uid);
+      c.shuffle(row, [...row].reverse(), OBSCURA_TURN);
+      for (const e of row) flash(c, f, e, f.pow('dmg'));
+    });
+  },
 };
+
+export const OBSCURA_TURN = 0.55;
 
 export function castAbility(c: Combat, f: Fighter, target: Fighter) {
   const cast = CASTS[f.def.id];

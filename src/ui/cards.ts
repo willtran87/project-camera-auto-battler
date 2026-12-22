@@ -26,7 +26,15 @@ const kitImage = (id: string) => `<img class="${isPro(id) ? 'pro' : ''}" src="${
 
 const stat = (label: string, value: string) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
 
-export function unitCard(u: { id: string; star: Star; items: string[] }, action = ''): string {
+/** What a camera in the shop would do for your team. */
+export interface Outlook {
+  /** Traits it counts towards, with the count now and once it is on the table. */
+  traits: { id: TraitId; now: number; then: number; need: number; on: boolean }[];
+  left: number;
+  all: number;
+  owned: number;
+}
+export function unitCard(u: { id: string; star: Star; items: string[] }, action = '', outlook?: Outlook): string {
   const d = unitDef(u.id);
   const s = baseStats(d, u.star, u.items);
   const traits = [d.brand, ...d.classes].filter(Boolean) as TraitId[];
@@ -39,6 +47,7 @@ export function unitCard(u: { id: string; star: Star; items: string[] }, action 
         <ul class="trait-line">${traits.map((t) => `<li>${traitIcon(t)}${TRAITS[t].name}</li>`).join('')}</ul>
       </div>
     </header>
+    ${outlook ? outlookLines(outlook) : ''}
     <dl class="stats">
       ${stat('Health', String(s.hp))}${stat('Attack', String(s.atk))}${stat('Speed', s.speed.toFixed(2))}
       ${stat('Range', String(s.range))}${stat('Armor', String(s.armor))}${stat('Coating', String(s.coat))}
@@ -50,6 +59,17 @@ export function unitCard(u: { id: string; star: Star; items: string[] }, action 
     ${u.items.length ? `<ul class="kit-line">${u.items.map((i) => `<li>${kitImage(i)}<span><b>${ITEM_BY_ID[i].name}</b> ${ITEM_BY_ID[i].text}</span></li>`).join('')}</ul>` : ''}
     ${action}`;
 }
+
+const outlookLines = ({ traits, left, all, owned }: Outlook) => `<section class="outlook">
+    ${traits.length ? `<ul>${traits.map((t) => `<li class="${t.on ? 'on' : ''}">${traitIcon(t.id)}<span>${TRAITS[t.id].name} goes from ${t.now} to ${t.then}${t.on ? `, which switches on ${TRAITS[t.id].levels.find((l) => l.need === t.then)!.text}` : t.need > t.then ? `, ${t.need} needed` : ''}</span></li>`).join('')}</ul>`
+    : '<p>Already on the table, so no new traits.</p>'}
+    <p>${left} of ${all} copies left to find.${owned ? ` You have ${owned}.` : ''}</p></section>`;
+
+/** Chances of each price for a new slide, now and one level up. */
+export const oddsCard = (level: number, now: readonly number[], next?: readonly number[]) => `<header class="plain"><div><h3>What new slides cost</h3></div></header>
+  <section><table class="chances"><tr><td></td>${now.map((_, i) => `<th class="cost-${i + 1}"><b>${i + 1}</b></th>`).join('')}</tr>
+  ${([[level, now], ...(next ? [[level + 1, next]] : [])] as [number, readonly number[]][]).map(([l, odds], i) => `<tr><th>Level ${l}${i ? '' : ', now'}</th>${odds.map((n) => `<td>${n ? `${n}%` : ''}</td>`).join('')}</tr>`).join('')}</table>
+  <p>Buy experience to reach the dearer cameras sooner.</p></section>`;
 
 export function traitCard(id: TraitId, level: number, count: number, owned: Set<string>, members: { id: string }[]): string {
   const t = TRAITS[id];

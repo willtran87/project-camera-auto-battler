@@ -34,7 +34,7 @@ const tool = {
       round.resolveRound(g, round.beginBattles(g));
     }
     if (clear) {
-      Object.assign(g.players[0], { kitOffers: [], perkOffers: [] });
+      Object.assign(g.players[0], { kitOffers: [], perkOffers: [], copyOffers: [] });
       Object.assign(g, { market: null, assignmentOffer: null });
     }
     await window.autofocus.startRun(g);

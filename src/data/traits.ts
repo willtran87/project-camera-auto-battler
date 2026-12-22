@@ -1,4 +1,4 @@
-import { PERK_BY_ID } from './choices';
+import { PERK_BY_ID, perkBase } from './choices';
 import type { TraitDef, TraitId } from './types';
 import { unitDef } from './units';
 
@@ -6,7 +6,7 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   cannon: {
     id: 'cannon', name: 'Cannon', kind: 'brand',
     text: 'Cannon attacks fire cannonballs that splash onto enemies next to the target.',
-    levels: [{ need: 2, text: '40% splash damage' }, { need: 3, text: '90% splash damage' }],
+    levels: [{ need: 2, text: '40% splash damage' }, { need: 3, text: '100% splash damage' }],
   },
   nikkon: {
     id: 'nikkon', name: 'Nikkon', kind: 'brand',
@@ -16,17 +16,17 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   sonny: {
     id: 'sonny', name: 'Sonny', kind: 'brand',
     text: 'Tracking autofocus. Each Sonny attack makes its next attacks faster, up to 10 times.',
-    levels: [{ need: 2, text: '+5% speed per attack' }, { need: 3, text: '+11% speed per attack' }, { need: 4, text: '+17% speed per attack, and no limit', rare: true }],
+    levels: [{ need: 2, text: '+5% speed per attack' }, { need: 3, text: '+13% speed per attack' }, { need: 4, text: '+32% speed per attack, and no limit', rare: true }],
   },
   fudgifilm: {
     id: 'fudgifilm', name: 'Fudgifilm', kind: 'brand',
     text: 'Everyone loves the colours. Fudgifilm abilities are stronger.',
-    levels: [{ need: 2, text: '+25% ability power' }, { need: 3, text: '+60% ability power' }, { need: 4, text: '+120% ability power', rare: true }],
+    levels: [{ need: 2, text: '+25% ability power' }, { need: 3, text: '+90% ability power' }, { need: 4, text: '+200% ability power', rare: true }],
   },
   leeka: {
     id: 'leeka', name: 'Leeka', kind: 'brand',
     text: 'The red dot tax. Leekas hit harder, and winning a round pays out.',
-    levels: [{ need: 2, text: '+20% damage, +1 gold per win' }, { need: 3, text: '+55% damage, +2 gold per win', rare: true }],
+    levels: [{ need: 2, text: '+20% damage, +1 gold per win' }, { need: 3, text: '+75% damage, +2 gold per win', rare: true }],
   },
   hassleblad: {
     id: 'hassleblad', name: 'Hassleblad', kind: 'brand',
@@ -61,7 +61,7 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   slr: {
     id: 'slr', name: 'SLR', kind: 'class',
     text: 'Big mirrors, big bodies. SLRs have more health.',
-    levels: [{ need: 2, text: '+25% health' }, { need: 4, text: '+65% health' }, { need: 5, text: '+110% health, and they never flinch: immune to stuns', rare: true }],
+    levels: [{ need: 2, text: '+25% health' }, { need: 4, text: '+65% health' }, { need: 5, text: '+150% health, and they never flinch: immune to stuns', rare: true }],
   },
   mirrorless: {
     id: 'mirrorless', name: 'Mirrorless', kind: 'class',
@@ -145,7 +145,7 @@ export function traitIds(unitId: string, perks: readonly string[] = []): TraitId
   for (const p of perks) {
     const also = PERK_BY_ID[p]?.also;
     if (also) add(...also);
-    if (p === 'party') { add('toy', 'instant'); add('webcam', 'instant'); }
+    if (perkBase(p) === 'party') { add('toy', 'instant'); add('webcam', 'instant'); }
   }
   return ids;
 }

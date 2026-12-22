@@ -5,7 +5,7 @@ import { ITEM_BY_ID } from '../data/items';
 import { lookPhrase } from '../data/looks';
 import { UNITS, UNIT_BY_ID } from '../data/units';
 import { startEndless } from '../game/round';
-import { alivePlayers, newGame, upgradeSave } from '../game/state';
+import { alivePlayers, newGame, surplus, upgradeSave } from '../game/state';
 import type { Game, Player, RunOptions } from '../game/state';
 import { music } from '../music';
 import { Assets } from '../render/assets';
@@ -16,7 +16,7 @@ import { Coach } from '../ui/coach';
 import { Hud } from '../ui/hud';
 import { Overlay } from '../ui/overlay';
 import * as sheets from '../ui/sheets';
-import type { AlbumTab } from '../ui/sheets';
+import type { AlbumTab, Asking } from '../ui/sheets';
 import { Arena } from './arena';
 import { dailySeed, today } from './daily';
 import { Pad } from './gamepad';
@@ -61,6 +61,8 @@ export class App {
   tab: AlbumTab = 'prints';
   time = 0;
   coachIn = 0;
+  /** A run about to be thrown away, until the player says so. */
+  asking: Asking = null;
   busy = false;
   starting = false;
   async start() {
@@ -154,6 +156,7 @@ export class App {
   }
 
   toTitle() {
+    this.asking = null;
     this.clearTable();
     this.coach?.finish();
     this.game = null;
@@ -174,7 +177,7 @@ export class App {
   }
 
   showTitle() {
-    this.hud.sheet('title', sheets.titlePage(this.settings, this.saved(), this.profile, this.profile.daily[today()] ?? null));
+    this.hud.sheet('title', sheets.titlePage(this.settings, this.saved(), this.profile, this.profile.daily[today()] ?? null, this.asking));
   }
 
   showAlbum() {
@@ -224,6 +227,7 @@ export class App {
         this.starting = false;
       }
     }
+    this.asking = null;
     this.coach?.finish();
     this.shop.kept = null;
     this.roll = g.round > 1 ? loadRunPrints() : [];
@@ -255,7 +259,7 @@ export class App {
     this.award(earned);
     // The last win and any boss go in the album by themselves.
     const last = this.roll.at(-1);
-    for (const p of this.roll) if (p === last || p.caption.includes('Sinnar')) this.keep(p, true);
+    for (const p of this.roll) if (p === last || /Sinnar|Obscura/.test(p.caption)) this.keep(p, true);
     this.showResults(!g.endless && this.me.place !== 1 && alivePlayers(g).length > 1);
   }
 
@@ -316,17 +320,36 @@ export class App {
   act(name: string) {
     const g = this.game;
     switch (name) {
-      case 'new': return this.newRun();
-      case 'daily': return this.dailyRun();
+      case 'new':
+      case 'daily':
+        // A run that has got anywhere is worth asking about first.
+        if (!g && (this.saved()?.round ?? 0) > 1) {
+          this.asking = name;
+          this.showTitle();
+          return this.hud.root.querySelector<HTMLElement>('[data-act="title-back"]')?.focus();
+        }
+        return name === 'new' ? this.newRun() : this.dailyRun();
+      case 'new-now': return this.newRun();
+      case 'daily-now': return this.dailyRun();
+      case 'title-back': this.asking = null; return this.showTitle();
       case 'continue': { const s = this.saved(); return s ? void this.startRun(s) : this.toTitle(); }
       case 'title': return this.toTitle();
       case 'guide': return this.hud.sheet('page guide', sheets.guidePage());
       case 'album': return this.showAlbum();
       case 'friend': return this.hud.sheet('page friends', sheets.friendPage(), true);
-      case 'close-page': this.hud.hideCard(); return this.showTitle();
+      case 'close-page':
+        this.hud.hideCard();
+        if (!g) return this.showTitle();
+        this.hud.closeSheet();
+        return this.shop.nextChoice();
+      case 'goals': if (this.shop.canAct) this.hud.sheet('page teams', sheets.goalsPage(this.me, g!.goal)); return;
+      case 'sell-surplus': { const [u] = surplus(this.me); if (u) this.shop.sell(u.uid); return; }
       case 'menu': return this.openMenu();
       case 'resume': return this.closeMenu();
       case 'restart':
+        this.hud.sheet('menu', sheets.menuPage(this.settings, true, false, true), true);
+        return;
+      case 'restart-now':
         this.hud.closeSheet();
         return g?.daily ? this.dailyRun() : this.newRun(this.friend ? { friend: this.friend } : {});
       case 'leave': return this.toTitle();

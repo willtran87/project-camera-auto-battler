@@ -28,7 +28,7 @@ export const UNITS: UnitDef[] = [
     ability: {
       name: 'Print and share',
       text: 'Hands a print to the ally with the least health, healing it for {heal}.',
-      values: { heal: [180, 270, 430] },
+      values: { heal: [205, 310, 490] },
     },
   },
   {
@@ -42,11 +42,11 @@ export const UNITS: UnitDef[] = [
   },
   {
     id: 'zero12', name: 'GoBro Zero12', brand: 'gobro', classes: ['action'], cost: 1,
-    hp: 700, atk: 45, speed: 0.6, range: MELEE, armor: 45, coat: 35, mana: 70, startMana: 20,
+    hp: 680, atk: 45, speed: 0.6, range: MELEE, armor: 45, coat: 35, mana: 70, startMana: 20,
     ability: {
       name: 'HyperSmoove',
       text: 'Gains a {shield} shield for 4 seconds and takes 20% less damage while it lasts.',
-      values: { shield: [240, 360, 580] },
+      values: { shield: [215, 325, 520] },
     },
   },
   {
@@ -62,7 +62,7 @@ export const UNITS: UnitDef[] = [
   // ---------------------------------------------------------------- 2 gold
   {
     id: 'coolpicks', name: 'Nikkon Coolpicks P-Thou', brand: 'nikkon', classes: ['compact'], cost: 2,
-    hp: 520, atk: 52, speed: 0.7, range: 6, armor: 20, coat: 20, mana: 80, startMana: 20,
+    hp: 570, atk: 52, speed: 0.7, range: 6, armor: 20, coat: 20, mana: 80, startMana: 20,
     ability: {
       name: 'Moon shot',
       text: 'Zooms all the way in on the farthest enemy and hits it for {dmg} flash damage.',
@@ -80,11 +80,11 @@ export const UNITS: UnitDef[] = [
   },
   {
     id: 'alfa7', name: 'Sonny Alfa 7', brand: 'sonny', classes: ['mirrorless'], cost: 2,
-    hp: 560, atk: 54, speed: 0.75, range: 4, armor: 20, coat: 20, mana: 60, startMana: 0,
+    hp: 610, atk: 54, speed: 0.75, range: 4, armor: 20, coat: 20, mana: 60, startMana: 0,
     ability: {
       name: 'Eye autofocus',
       text: 'For 4 seconds its attacks always crit and deal {bonus} extra flash damage.',
-      values: { bonus: [32, 48, 78] },
+      values: { bonus: [36, 54, 88] },
     },
   },
   {
@@ -107,7 +107,7 @@ export const UNITS: UnitDef[] = [
   },
   {
     id: 'six7', name: 'Pentacks Six7', brand: 'pentacks', classes: ['medium'], cost: 2,
-    hp: 700, atk: 70, speed: 0.5, range: 3, armor: 30, coat: 30, mana: 70, startMana: 20,
+    hp: 750, atk: 70, speed: 0.5, range: 3, armor: 30, coat: 30, mana: 70, startMana: 20,
     ability: {
       name: 'Mirror thunk',
       text: 'Its enormous mirror slams up: {dmg} flash damage to the target and everything beside it, with a {stun} second stun.',
@@ -145,20 +145,20 @@ export const UNITS: UnitDef[] = [
   },
   {
     id: 'x100vee', name: 'Fudgifilm X-100Vee', brand: 'fudgifilm', classes: ['rangefinder'], cost: 3,
-    hp: 780, atk: 72, speed: 0.8, range: MELEE, armor: 35, coat: 35, mana: 60, startMana: 0,
+    hp: 850, atk: 72, speed: 0.8, range: MELEE, armor: 35, coat: 35, mana: 60, startMana: 0,
     ability: {
       name: 'Film simulation',
       text: 'Strikes for {dmg} flash damage, then attacks 50% faster for 4 seconds.',
-      values: { dmg: [200, 300, 490] },
+      values: { dmg: [230, 345, 560] },
     },
   },
   {
     id: 'x2dee', name: 'Hassleblad X2Dee', brand: 'hassleblad', classes: ['medium', 'mirrorless'], cost: 3,
-    hp: 660, atk: 70, speed: 0.55, range: 5, armor: 25, coat: 25, mana: 90, startMana: 20,
+    hp: 730, atk: 70, speed: 0.55, range: 5, armor: 25, coat: 25, mana: 90, startMana: 20,
     ability: {
       name: '100 megapickles',
       text: 'Exposes everything in a line across the whole board for {dmg} flash damage.',
-      values: { dmg: [310, 465, 750] },
+      values: { dmg: [340, 510, 820] },
     },
   },
   {
@@ -172,7 +172,7 @@ export const UNITS: UnitDef[] = [
   },
   {
     id: 'maxx', name: 'GoBro Maxx', brand: 'gobro', classes: ['action'], cost: 3,
-    hp: 980, atk: 55, speed: 0.6, range: MELEE, armor: 50, coat: 50, mana: 100, startMana: 40,
+    hp: 940, atk: 55, speed: 0.6, range: MELEE, armor: 50, coat: 50, mana: 100, startMana: 40,
     ability: {
       name: '360 slam',
       text: 'Sees everything. Deals {dmg} flash damage to enemies within 2 hexes and stuns them for {stun} seconds.',
@@ -192,7 +192,7 @@ export const UNITS: UnitDef[] = [
   // ---------------------------------------------------------------- 4 gold
   {
     id: 'eozarr5', name: 'Cannon EOZ Arr5', brand: 'cannon', classes: ['mirrorless'], cost: 4,
-    hp: 800, atk: 80, speed: 0.8, range: 5, armor: 30, coat: 30, mana: 70, startMana: 0,
+    hp: 870, atk: 80, speed: 0.8, range: 5, armor: 30, coat: 30, mana: 70, startMana: 0,
     ability: {
       name: '8K until it overheats',
       text: 'Attacks 100% faster for 5 seconds with {bonus} extra flash damage per hit. Then it overheats and shuts down for 1 second.',
@@ -210,7 +210,7 @@ export const UNITS: UnitDef[] = [
   },
   {
     id: 'emm6', name: 'Leeka Emm6', brand: 'leeka', classes: ['rangefinder'], cost: 4,
-    hp: 900, atk: 86, speed: 0.85, range: MELEE, armor: 40, coat: 40, mana: 60, startMana: 10,
+    hp: 960, atk: 86, speed: 0.85, range: MELEE, armor: 40, coat: 40, mana: 60, startMana: 10,
     ability: {
       name: 'Decisive moment',
       text: 'One perfect frame for {dmg} shot damage, doubled if the target is below 40% health. A knockout refills its exposure.',
@@ -262,7 +262,7 @@ export const UNITS: UnitDef[] = [
     ability: {
       name: "You're on mute",
       text: 'Hits its target for {dmg} flash damage. The target gains no exposure for 3 seconds.',
-      values: { dmg: [190, 285, 455] },
+      values: { dmg: [175, 262, 420] },
     },
   },
   {
@@ -303,11 +303,11 @@ export const UNITS: UnitDef[] = [
   },
   {
     id: 'soffort', name: 'Leeka Soffort', brand: 'leeka', classes: ['instant'], cost: 2,
-    hp: 620, atk: 50, speed: 0.7, range: 3, armor: 25, coat: 30, mana: 70, startMana: 20,
+    hp: 670, atk: 50, speed: 0.7, range: 3, armor: 25, coat: 30, mana: 70, startMana: 20,
     ability: {
       name: 'Mint condition',
       text: 'Hands a print to the ally with the highest attack. It attacks {haste}% faster for 4 seconds.',
-      values: { haste: [50, 70, 110] },
+      values: { haste: [60, 85, 130] },
     },
   },
   {
@@ -330,7 +330,7 @@ export const UNITS: UnitDef[] = [
   },
   {
     id: 'karmah', name: 'GoBro Karmah', brand: 'gobro', classes: ['drone', 'action'], cost: 3,
-    hp: 850, atk: 56, speed: 0.65, range: 2, armor: 35, coat: 35, mana: 90, startMana: 30,
+    hp: 810, atk: 56, speed: 0.65, range: 2, armor: 35, coat: 35, mana: 90, startMana: 30,
     ability: {
       name: 'Crash landing',
       text: 'Drops onto the busiest group for {dmg} shot damage and stuns everyone caught for {stun} seconds.',
@@ -357,7 +357,7 @@ export const UNITS: UnitDef[] = [
   },
   {
     id: 'xpann', name: 'Hassleblad XPann', brand: 'hassleblad', classes: ['rangefinder'], cost: 4,
-    hp: 900, atk: 78, speed: 0.8, range: MELEE, armor: 40, coat: 40, mana: 75, startMana: 10,
+    hp: 960, atk: 78, speed: 0.8, range: MELEE, armor: 40, coat: 40, mana: 75, startMana: 10,
     ability: {
       name: 'Panorama',
       text: 'Sweeps everything within 2 hexes for {dmg} shot damage.',
@@ -402,6 +402,15 @@ export const WILD: UnitDef[] = [
       name: 'Movements',
       text: 'Tilts the whole table: {dmg} flash damage to every enemy within 3 hexes, and a stun for {stun} seconds.',
       values: { dmg: [150, 260, 420], stun: [0.8, 1, 1.3] },
+    },
+  },
+  {
+    id: 'obscura', name: 'The Obscura', brand: null, classes: [], cost: 5,
+    hp: 4700, atk: 120, speed: 0.6, range: 4, armor: 35, coat: 60, mana: 90, startMana: 20, big: 1.9,
+    ability: {
+      name: 'Upside down',
+      text: 'Turns the enemy team back to front, so the last row stands first, and deals {dmg} flash damage to all of them.',
+      values: { dmg: [110, 190, 320] },
     },
   },
 ];

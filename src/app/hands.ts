@@ -23,7 +23,7 @@ type Drag =
   | { kind: 'kit'; index: number; id: string; x: number; y: number; moved: boolean; ghost: HTMLElement | null };
 
 /** What shows details when pointed at. */
-const PEEKABLE = '[data-buy],[data-trait],[data-player],[data-kit],[data-note],[data-purse]';
+const PEEKABLE = '[data-buy],[data-trait],[data-player],[data-kit],[data-note],[data-purse],[data-odds]';
 
 /** Mouse, touch and keyboard: what is under the pointer, and what the player does with it. */
 export class Hands {
@@ -46,11 +46,14 @@ export class Hands {
       const id = this.app.me.shop[+slot];
       if (!id) return;
       this.app.shop.twin = id;
-      this.app.hud.showCard(unitCard({ id, star: 1, items: [] }), r, 'above');
+      const outlook = this.app.shop.outlook(id);
+      this.app.hud.showCard(unitCard({ id, star: 1, items: [] }, '', outlook), r, 'above');
+      this.app.hud.hint(outlook.traits.map((x) => x.id));
     } else if (trait) this.app.hud.traitCard(this.app.me, trait as TraitId, r);
     else if (player) this.scout(+player, r);
     else if (kit) this.app.hud.itemCard(this.app.me.kit[+kit], r, new Set([...this.app.me.kit.filter((_, i) => i !== +kit), ...this.app.me.units.flatMap((u) => u.items)]));
     else if (note) this.app.hud.showCard(choiceCard(note, this.app.hud.assignmentEnds(g)), r);
+    else if ('odds' in t.dataset) this.app.hud.oddsCard(this.app.me, r);
     else this.app.hud.purseCard(g, this.app.me, r);
   }
 
@@ -77,7 +80,13 @@ export class Hands {
         if (this.app.arena.battle) this.app.arena.battle.speed = this.app.settings.speed;
         saveSettings(this.app.settings);
         this.app.hud.renderPlayback(this.app.settings.speed, this.app.game?.spectating);
-      } else if (d.take || d.perk || d.job || d.pick) this.app.shop.choose(d);
+      } else if (d.take || d.perk || d.job || d.pick || d.trade || d.copy) this.app.shop.choose(d);
+      else if (d.goal !== undefined) {
+        this.app.game!.goal = d.goal || null;
+        sound.place();
+        this.app.act('close-page');
+        this.app.shop.changed();
+      }
       else if (d.toggle || d.text) this.app.setting(d);
       else if (d.watch) {
         if (!this.app.busy && +d.watch !== this.app.arena.watching) this.app.arena.show(+d.watch);
@@ -114,7 +123,7 @@ export class Hands {
         t.innerHTML = again.querySelector(`[data-keep="${p.id}"]`)!.innerHTML;
       } else if (d.player) this.scout(+d.player, t.getBoundingClientRect());
       else if (d.trait) this.app.hud.traitCard(this.app.me, d.trait as TraitId, t.getBoundingClientRect());
-      else if (d.note || 'purse' in d) this.peek(t);
+      else if (d.note || 'purse' in d || 'odds' in d) this.peek(t);
       else if (d.guide) this.app.hud.guideCard(d.guide, t.getBoundingClientRect());
     });
     root.addEventListener('submit', (e) => {
@@ -140,6 +149,7 @@ export class Hands {
       const from = (e.target as HTMLElement).closest(PEEKABLE);
       if (!from || from.contains(e.relatedTarget as Node | null)) return;
       this.app.shop.twin = null;
+      this.app.hud.hint([]);
       if (this.app.shop.selected === null && e.pointerType === 'mouse') this.app.hud.hideCard();
     });
     let press = 0;

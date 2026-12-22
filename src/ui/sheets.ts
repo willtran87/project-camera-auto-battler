@@ -5,12 +5,13 @@ import { looksFrom, unlocked } from '../app/profile';
 import type { Profile } from '../app/profile';
 import type { Settings } from '../app/settings';
 import { ACHIEVEMENTS } from '../data/achievements';
-import { ASSIGNMENT_BY_ID, PAIRS, PERK_BY_ID, PUSH } from '../data/choices';
+import { ASSIGNMENT_BY_ID, PAIRS, PERK_BY_ID, PUSH, perkBase } from '../data/choices';
 import { ITEM_BY_ID } from '../data/items';
 import { LOOKS, LOOK_KINDS, PAPER_SETS } from '../data/looks';
 import type { LookDef } from '../data/looks';
 import { RIVALS } from '../data/rivals';
-import { TRAITS } from '../data/traits';
+import { TEAMS } from '../data/teams';
+import { TRAITS, traitsOf } from '../data/traits';
 import type { TraitId } from '../data/types';
 import { UNITS, unitDef } from '../data/units';
 import { boardUnits } from '../game/state';
@@ -19,15 +20,19 @@ import { itemUrl, portraitUrl, setUrl } from '../render/assets';
 import { isPro } from './cards';
 import { slideName } from './hud';
 import { PENCIL_RING, traitIcon } from './icons';
-import { escape, ordinal } from './text';
+import { escape, kbd, ordinal } from './text';
 
 export const MODES: { id: Mode; name: string; text: string }[] = [
-  { id: 'auto', name: 'Auto', text: 'Relaxed. Rivals level late and make odd purchases.' },
+  { id: 'auto', name: 'Auto', text: 'Relaxed. Rivals level late and buy odd things, and losing costs you a third less health.' },
   { id: 'program', name: 'Program', text: 'Balanced. Rivals build proper teams.' },
   { id: 'manual', name: 'Manual', text: 'Tough. Rivals plan ahead and get extra gold.' },
 ];
 
-export function titlePage(s: Settings, saved: Game | null, p: Profile, dailyDone: number | null): string {
+/** Something that would throw away the run you are in the middle of. */
+export type Asking = 'new' | 'daily' | null;
+
+export function titlePage(s: Settings, saved: Game | null, p: Profile, dailyDone: number | null, asking: Asking = null): string {
+  const at = saved && (saved.endless ? `wave ${saved.endless}` : `round ${saved.round}`);
   const m = MODES.find((x) => x.id === s.mode)!;
   const pushing = s.mode === 'manual' && p.push > 0;
   const push = Math.min(s.push, p.push);
@@ -43,9 +48,10 @@ export function titlePage(s: Settings, saved: Game | null, p: Profile, dailyDone
       </div>
       <div class="ways">
         <div class="go">
-          ${saved ? `<button class="primary" data-act="continue">Continue ${saved.endless ? `wave ${saved.endless}` : `round ${saved.round}`}</button><button data-act="new">New game</button>` : '<button class="primary" data-act="new">New game</button>'}
+          ${asking && saved ? `<p class="ask" role="alert">That ends the run you are in, at ${at}.</p><button class="primary" data-act="title-back">Keep it</button><button data-act="${asking}-now">${asking === 'new' ? 'Start a new game' : 'Start the daily shoot'}</button></div>`
+          : `${saved ? `<button class="primary" data-act="continue">Continue ${at}</button><button data-act="new">New game</button>` : '<button class="primary" data-act="new">New game</button>'}
           <button data-act="daily">Daily shoot${dailyDone ? ` <small>best ${ordinal(dailyDone)}</small>` : ''}</button>
-        </div>
+        </div>`}
         <nav>
           <button data-act="friend">Play a friend's team</button>
           <button data-act="album">Album</button>
@@ -81,10 +87,28 @@ export const kitChoice = (offer: string[], have: ReadonlySet<string>) => `<h2>Ch
     ${makes.length ? `<em>Makes a ${makes.map((m) => m!.name.toLowerCase()).join(' or a ')} with what you own</em>` : ''}</button>`;
 }).join('')}</div>${PEEK}`;
 
-export const perkChoice = (offer: string[]) => `<h2>Pick a perk for the rest of the run</h2><div class="offers perks">${offer.map((id, i) => {
+/** `trade` lists perks you could give up to pick two of these instead of one. */
+export const perkChoice = (offer: string[], trade: readonly string[] = [], picks = 1) => `<h2>${picks > 1 ? 'Pick two perks for the rest of the run' : 'Pick a perk for the rest of the run'}</h2><div class="offers perks">${offer.map((id, i) => {
   const { name, text, also } = PERK_BY_ID[id];
-  return `<button data-perk="${i}">${also ? `<span class="swap">${traitIcon(also[0])}${traitIcon(also[1])}</span>` : ''}<b>${name}</b><span>${text}</span></button>`;
-}).join('')}</div>${PEEK}`;
+  const two = perkBase(id) !== id;
+  return `<button data-perk="${i}" class="${two ? 'two' : ''}">${also ? `<span class="swap">${traitIcon(also[0])}${traitIcon(also[1])}</span>` : ''}<b>${name}</b><span>${text}</span>${two ? '<em>Improves the one you have</em>' : ''}</button>`;
+}).join('')}</div>${trade.length ? `<p class="trade">Or give one up to pick two: ${trade.map((id) => `<button data-trade="${id}">${PERK_BY_ID[id].name}</button>`).join('')}</p>` : ''}${PEEK}`;
+
+export const copyChoice = (offer: string[]) => `<h2>Your double left something behind</h2><p>Keep a copy of one of these.</p><div class="offers copies">${offer.map((id, i) =>
+  `<button data-copy="${i}"><img src="${portraitUrl(id)}" alt="" /><b>${unitDef(id).name}</b></button>`).join('')}</div>${PEEK}`;
+
+/** Teams to build towards, with what you already have picked out. */
+export function goalsPage(p: Player, goal: string | null): string {
+  const have = new Set(p.units.map((u) => u.id));
+  const list = TEAMS.map((t) => ({ t, n: t.units.filter((id) => have.has(id)).length })).sort((a, b) => Number(b.t.id === goal) - Number(a.t.id === goal) || b.n - a.n);
+  return page('Teams to build', `<p class="lead">Pin one and its cameras are marked in the shop. They are listed in the order to look for them.</p><ul class="goals">${list.map(({ t, n }) => {
+    const on = t.id === goal;
+    const traits = traitsOf(t.units).filter((x) => x.level > 1 || x.count > 2).slice(0, 4);
+    return `<li class="${on ? 'on' : ''}"><div><h3>${t.name}</h3><p>${t.text}</p><ul class="trait-line">${traits.map((x) => `<li>${traitIcon(x.id)}${TRAITS[x.id].name} ${x.count}</li>`).join('')}</ul></div>
+      <ol>${t.units.map((id) => `<li class="cost-${unitDef(id).cost} ${have.has(id) ? 'have' : ''}"><button data-guide="${id}"><img src="${portraitUrl(id)}" alt="${unitDef(id).name}${have.has(id) ? ', yours' : ''}" loading="lazy" /></button></li>`).join('')}</ol>
+      <button class="${on ? '' : 'primary'}" data-goal="${on ? '' : t.id}">${on ? 'Unpin' : 'Pin this team'}</button><small>${n} of ${t.units.length} found</small></li>`;
+  }).join('')}</ul>`);
+}
 
 export const jobChoice = (offer: string[], until: string) => `<h2>Pick the next assignment</h2><p>Everyone at the table shoots it, until the end of ${until}.</p><div class="offers jobs">${offer.map((id, i) => {
   const a = ASSIGNMENT_BY_ID[id];
@@ -111,9 +135,9 @@ export function marketPage(g: Game): string {
 const slider = (id: string, label: string, v: number) => `<label for="${id}">${label}</label><input type="range" id="${id}" data-volume="${id}" min="0" max="1" step="0.05" value="${v}" />`;
 const toggle = (id: string, label: string, on: boolean) => `<button role="switch" aria-checked="${on}" data-toggle="${id}"><span>${label}</span><i aria-hidden="true"></i></button>`;
 
-export const menuPage = (s: Settings, inRun: boolean, spectating: boolean) => `
+export const menuPage = (s: Settings, inRun: boolean, spectating: boolean, asking = false) => `
   <h2>${inRun ? 'Paused' : 'Settings'}</h2>
-  ${inRun ? `<div class="run"><button class="primary" data-act="resume">Resume</button>
+  ${asking ? '<div class="run"><p role="alert">Start again from round 1? This run will be gone.</p><button class="primary" data-act="menu">Keep playing</button><button data-act="restart-now">Restart</button></div>' : inRun ? `<div class="run"><button class="primary" data-act="resume">Resume</button>
     ${spectating ? '' : '<button data-act="restart">Restart run</button>'}<button data-act="leave">${spectating ? 'Leave' : 'Save and leave'}</button></div>` : ''}
   <div class="set">
     ${toggle('sound', 'Sound', !s.muted)}
@@ -125,7 +149,7 @@ export const menuPage = (s: Settings, inRun: boolean, spectating: boolean) => `
     <button class="again" data-act="coach">Show the beginner's guide ${inRun ? 'from here' : 'in my next run'}</button>
   </div>
   <dl class="keys">${[['Space', 'Start battle'], ['1 to 6', 'Buy a slide'], ['D', 'New slides'], ['F', 'Buy experience'], ['E', 'Sell the camera under the pointer'], ['Z', 'Undo a sale'], ['M', 'Sound on or off'], ['Esc', 'This menu']].map(([k, t]) =>
-    `<div><dt><kbd>${k}</kbd></dt><dd>${t}</dd></div>`).join('')}</dl>
+    `<div><dt>${kbd(k)}</dt><dd>${t}</dd></div>`).join('')}</dl>
   ${inRun ? '' : '<button class="primary close" data-act="close-page">Done</button>'}`;
 
 // ------------------------------------------------------------------ album

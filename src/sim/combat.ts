@@ -8,7 +8,7 @@ import type { Star, TraitId, UnitDef } from '../data/types';
 import { unitDef } from '../data/units';
 import { traitIds, traitsOf } from '../data/traits';
 import type { ActiveTrait } from '../data/traits';
-import { pairsIn } from '../data/choices';
+import { PERK_BY_ID, pairsIn, perkBase } from '../data/choices';
 import type { PairDef } from '../data/choices';
 import { CELLS, COLS, NEIGHBOURS, cellPos, colOf, dist, PITCH, rotateCell } from './hex';
 import { Rng } from './rng';
@@ -234,7 +234,7 @@ export class Fighter {
     this.mana = s.startMana;
     this.maxMana = s.mana;
     const n = (id: string) => countOf(spec.items, id);
-    this.stunImmune = n('tripod') + n('carbontripod') + n('sandbag') > 0 || this.def.id === 'sinnar';
+    this.stunImmune = n('tripod') + n('carbontripod') + n('sandbag') > 0 || this.def.id === 'sinnar' || this.def.id === 'obscura';
     this.lifesteal = 0.2 * n('strap') + 0.35 * n('luckystrap');
     this.regenPerSec = 0.025 * n('cloth') + 0.03 * n('sandbag');
     this.lastStand = n('sandbag') > 0;
@@ -359,11 +359,11 @@ export class Combat {
       const at = <T>(...v: T[]) => v[Math.min(level, v.length) - 1];
       const own = mine.filter((f) => f.has(id));
       switch (id) {
-        case 'cannon': own.forEach((f) => (f.splash = at(0.4, 0.9))); break;
+        case 'cannon': own.forEach((f) => (f.splash = at(0.4, 1))); break;
         case 'nikkon': own.forEach((f) => (f.pierce = at(0.35, 0.75))); break;
-        case 'sonny': own.forEach((f) => { f.trackPerHit = at(0.05, 0.11, 0.17); f.trackCap = at(10, 10, 99); }); break;
-        case 'fudgifilm': own.forEach((f) => (f.power += at(0.25, 0.6, 1.2))); break;
-        case 'leeka': own.forEach((f) => (f.damageAmp *= at(1.2, 1.55))); break;
+        case 'sonny': own.forEach((f) => { f.trackPerHit = at(0.05, 0.13, 0.32); f.trackCap = at(10, 10, 99); }); break;
+        case 'fudgifilm': own.forEach((f) => (f.power += at(0.25, 0.9, 2))); break;
+        case 'leeka': own.forEach((f) => (f.damageAmp *= at(1.2, 1.75))); break;
         case 'hassleblad': own.forEach((f) => (f.mana += at(45, 999))); break;
         case 'polaroyd': this.healAmp[team] += at(0.4, 0.9); break;
         case 'gobro': own.forEach((f) => { f.reflect = at(0.2, 0.35); f.stunImmune = true; }); break;
@@ -372,7 +372,7 @@ export class Combat {
         case 'olympuss':
           mine.forEach((f) => { const n = f.has('olympuss') ? at(40, 90) : at(15, 30); f.armor += n; f.coat += n; });
           break;
-        case 'slr': own.forEach((f) => { f.grow(1 + at(0.25, 0.65, 1.1), 1); if (level > 2) f.stunImmune = true; }); break;
+        case 'slr': own.forEach((f) => { f.grow(1 + at(0.25, 0.65, 1.5), 1); if (level > 2) f.stunImmune = true; }); break;
         case 'mirrorless': own.forEach((f) => (f.speed *= 1 + at(0.3, 0.75))); break;
         case 'compact': own.forEach((f) => (f.dodge = at(0.3, 0.5, 0.7))); break;
         case 'rangefinder':
@@ -406,15 +406,18 @@ export class Combat {
     const mine = this.fighters.filter((f) => f.team === team);
     if (side.scale && side.scale !== 1) mine.forEach((f) => f.grow(side.scale!));
     for (const id of side.perks ?? []) {
-      if (id === 'preroll') mine.forEach((f) => (f.mana += 15));
-      else if (id === 'vintage') mine.forEach((f) => f.def.cost <= 2 && f.grow(1.22));
-      else if (id === 'darkroom') mine.forEach((f) => (f.regenPerSec += 0.015));
-      else if (id === 'contact') {
+      const base = perkBase(id);
+      const two = base !== id;
+      if (base === 'preroll') mine.forEach((f) => (f.mana += two ? 45 : 20));
+      else if (base === 'vintage') mine.forEach((f) => f.def.cost <= 2 && f.grow(two ? 1.4 : 1.2));
+      else if (base === 'darkroom') mine.forEach((f) => (f.regenPerSec += two ? 0.035 : 0.015));
+      else if (base === 'contact') {
         const on = this.traits[team].filter((t) => t.level).length;
-        mine.forEach((f) => (f.speed *= 1 + 0.04 * on));
-      } else if (id === 'hero') {
-        [...mine].sort((a, b) => b.def.cost * 3 ** b.star - a.def.cost * 3 ** a.star || a.uid - b.uid)[0]?.grow(1.35);
-      }
+        mine.forEach((f) => (f.speed *= 1 + (two ? 0.08 : 0.04) * on));
+      } else if (base === 'hero') {
+        [...mine].sort((a, b) => b.def.cost * 3 ** b.star - a.def.cost * 3 ** a.star || a.uid - b.uid)[0]?.grow(two ? 1.8 : 1.4);
+      } else if (two && base === 'party') mine.forEach((f) => (f.has('toy') || f.has('webcam')) && f.grow(1.2));
+      else if (PERK_BY_ID[id].grow) mine.forEach((f) => f.has(PERK_BY_ID[id].also![0]) && f.grow(1 + PERK_BY_ID[id].grow![Number(two)]));
     }
   }
 
@@ -477,6 +480,20 @@ export class Combat {
         break;
       }
     }
+  }
+
+  /** Give cameras each other's places, all at once. */
+  shuffle(list: readonly Fighter[], order: readonly Fighter[], dur: number) {
+    const cells = order.map((f) => f.cell);
+    for (const f of list) this.grid[f.cell] = null;
+    list.forEach((f, i) => {
+      const from = f.cell;
+      f.cell = cells[i];
+      this.grid[f.cell] = f;
+      f.target = null;
+      f.busyUntil = Math.max(f.busyUntil, this.time + dur);
+      if (from !== f.cell) this.emit({ t: 'leap', uid: f.uid, from, to: f.cell, dur });
+    });
   }
 
   // ------------------------------------------------------------ queries used by abilities

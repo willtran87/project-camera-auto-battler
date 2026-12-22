@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { UNITS, unitDef } from '../src/data/units';
-import { ASSIGNMENTS, PAIRS, PERKS } from '../src/data/choices';
+import { ASSIGNMENTS, PAIRS, PERKS, PERK_BY_ID, improved, perkBase } from '../src/data/choices';
 import { ITEMS, PRO_ITEMS, recipe } from '../src/data/items';
 import { RIVALS } from '../src/data/rivals';
-import { pickMarket } from '../src/game/ai';
+import { TEAMS } from '../src/data/teams';
+import { lookAround, pickMarket } from '../src/game/ai';
 import { beginBattles, keepWatching, resolveRound, startEndless } from '../src/game/round';
-import { BOSS_ROUNDS, MARKET_ROUNDS, TREASURE_ROUNDS, featuresFor, wildRound } from '../src/game/schedule';
+import { MARKET_ROUNDS, WILD_ROUNDS, featuresFor, isBoss, wildRound } from '../src/game/schedule';
 import { isHomeCell } from '../src/sim/hex';
 import {
-  POOL_SIZE, addXp, alivePlayers, autoFill, boardOf, boardUnits, buy, copiesIn, equip, fillShop, income, interest, moveUnit, newGame, remember, reroll,
-  rerollCost, sell, takeAssignment, takeKit, takePerk, teamSize, undo, upgradeSave,
+  POOL_SIZE, addXp, alivePlayers, autoFill, boardOf, boardUnits, buy, canTrade, combatOf, copiesIn, copiesLeft, equip, fillShop, freeBench, income, interest, moveUnit, newGame,
+  remember, reroll, rerollCost, saving, sell, surplus, takeAssignment, takeCopy, takeKit, takePerk, teamSize, tradePerk, undo, upgradeSave,
 } from '../src/game/state';
 import type { Game, Player } from '../src/game/state';
 
@@ -162,6 +163,7 @@ function choose(g: Game) {
   const p = g.players[0];
   while (p.kitOffers.length) takeKit(p, 0);
   while (p.perkOffers.length) takePerk(g, p, 0);
+  while (p.copyOffers.length) takeCopy(g, p, 0);
   if (g.assignmentOffer) takeAssignment(g, 0);
   if (g.market) { pickMarket(g, p, g.market.items.findIndex((x) => x.by === null)); g.market = null; }
 }
@@ -176,7 +178,11 @@ describe('data that belongs together', () => {
     expect(new Set(PRO_ITEMS.map((i) => [...i.from!].sort().join())).size).toBe(PRO_ITEMS.length);
     for (const p of PAIRS) for (const id of [p.a, p.b]) expect(unitDef(id).id).toBe(id);
     for (const r of RIVALS) expect(unitDef(r.avatar).id).toBe(r.avatar);
-    for (const list of [PERKS, ASSIGNMENTS, PAIRS, RIVALS]) expect(new Set(list.map((x) => x.id)).size).toBe(list.length);
+    for (const t of TEAMS) {
+      expect(new Set(t.units).size, t.id).toBe(t.units.length);
+      for (const id of t.units) expect(unitDef(id).id).toBe(id);
+    }
+    for (const list of [PERKS, ASSIGNMENTS, PAIRS, RIVALS, TEAMS]) expect(new Set(list.map((x) => x.id)).size).toBe(list.length);
   });
 });
 
@@ -232,7 +238,65 @@ describe('perks and assignments', () => {
     g.assignmentOffer = ['budget'];
     takeAssignment(g, 0);
     expect(rerollCost(g, p)).toBe(1);
-    expect(income(g, p).extra).toBe(-1);
+    // Two from the bulk order, less one for the budget.
+    expect(income(g, p).extra).toBe(1);
+  });
+
+  it('improves a perk in place, and says in a few words what each one does', () => {
+    for (const d of PERKS) {
+      expect(d.short.length, d.id).toBeLessThanOrEqual(34);
+      expect(PERK_BY_ID[improved(d.id)].name).toBe(`${d.name} Mark II`);
+      expect(PERK_BY_ID[improved(d.id)].text, d.id).not.toBe(d.text);
+    }
+    const g = newGame(9, 'program');
+    const p = g.players[0];
+    p.perkOffers.push(['savings'], [improved('savings')], ['wide'], [improved('wide')]);
+    const seen: unknown[] = [];
+    for (let i = 0; i < 2; i++) { takePerk(g, p, 0); seen.push(saving(g, p)); }
+    expect(seen).toEqual([{ every: 5, cap: 8 }, { every: 4, cap: 12 }]);
+    takePerk(g, p, 0);
+    takePerk(g, p, 0);
+    expect(teamSize(p)).toBe(p.level + 2);
+    expect(p.perks).toEqual([improved('savings'), improved('wide')]);
+  });
+
+  it('offers something new and an improvement from the second time on', () => {
+    const g = newGame(12, 'program');
+    const p = g.players[0];
+    while (g.round < 9) {
+      p.hp = 100;
+      if (g.round === 9 || p.perkOffers.length === 0 || p.perks.length === 0) choose(g);
+      resolveRound(g, beginBattles(g));
+    }
+    const [offer] = p.perkOffers;
+    expect(offer).toHaveLength(4);
+    expect(offer.filter((id) => perkBase(id) !== id)).toEqual([improved(p.perks[0])]);
+  });
+
+  it('swaps one perk for two, once', () => {
+    const g = newGame(9, 'program');
+    const p = g.players[0];
+    expect(canTrade(p)).toBe(false);
+    p.perkOffers.push(['wide']);
+    takePerk(g, p, 0);
+    p.perkOffers.push(['hero', 'party', improved('wide')]);
+    const size = teamSize(p);
+    expect(tradePerk(g, p, 'wide')).toBe(true);
+    expect(teamSize(p)).toBe(size - 1);
+    expect(p.perkOffers).toEqual([['hero', 'party'], ['hero', 'party']]);
+    expect(tradePerk(g, p, 'wide')).toBe(false);
+  });
+
+  it('sets aside the copies it offers', () => {
+    const g = newGame(13, 'program');
+    const p = g.players[0];
+    give(g, p, 'aewon');
+    const before = [copiesLeft(g, p, 'aewon'), copiesLeft(g, p, 'eff3')];
+    g.pool.aewon--;
+    g.pool.eff3--;
+    p.copyOffers.push(['aewon', 'eff3']);
+    expect(takeCopy(g, p, 0)!.id).toBe('aewon');
+    expect([copiesLeft(g, p, 'aewon'), copiesLeft(g, p, 'eff3')]).toEqual([before[0] - 1, before[1]]);
   });
 
   it('counts borrowed traits', () => {
@@ -257,6 +321,28 @@ describe('perks and assignments', () => {
     p.extra = 0;
     beginBattles(g);
     expect(boardUnits(p)).toHaveLength(3);
+  });
+
+  it('always leaves a way on when the case is full as well', () => {
+    const g = newGame(10, 'program');
+    const p = g.players[0];
+    const ids = UNITS.filter((u) => u.cost <= 2).map((u) => u.id);
+    g.assignmentOffer = ['wedding'];
+    takeAssignment(g, 0);
+    for (const id of ids.slice(0, 4)) give(g, p, id);
+    autoFill(p);
+    for (const id of ids.slice(4, 13)) give(g, p, id);
+    p.extra = 0;
+    expect(freeBench(p)).toBeNull();
+    const cheapest = surplus(p);
+    expect(cheapest).toHaveLength(1);
+    sell(g, p, cheapest[0].uid);
+    expect(surplus(p)).toEqual([]);
+    p.extra = 1;
+    autoFill(p);
+    p.extra = 0;
+    beginBattles(g);
+    expect(boardUnits(p)).toHaveLength(teamSize(p));
   });
 });
 
@@ -299,7 +385,7 @@ describe('special rounds', () => {
       for (const q of g.players) if (q !== p) q.hp = 60;
       choose(g);
       const battles = beginBattles(g);
-      if (wildRound(g.round)) {
+      if (wildRound(g.seed, g.round)) {
         wild++;
         expect(battles).toHaveLength(8);
         expect(battles.every((b) => b.pair.away === -1)).toBe(true);
@@ -313,10 +399,43 @@ describe('special rounds', () => {
         expect(g.market!.order).toEqual([0]);
         expect(g.market!.items.filter((x) => x.by === null)).toHaveLength(2);
       }
-      if (round === TREASURE_ROUNDS[0] || round === BOSS_ROUNDS[0]) expect(g.lastResults.every((r) => r.foeId === -1)).toBe(true);
+      if (WILD_ROUNDS.includes(round)) expect(g.lastResults.every((r) => r.foeId === -1)).toBe(true);
     }
     expect([markets, wild]).toEqual([2, 2]);
     expect(g.log).toHaveLength(11);
+  });
+
+  it('brings both bosses in every run, in an order that varies', () => {
+    const firsts = new Set<string>();
+    for (let seed = 0; seed < 40; seed++) {
+      const seen = WILD_ROUNDS.map((r) => wildRound(seed, r)!);
+      expect(new Set(seen.filter(isBoss)).size).toBe(2);
+      firsts.add(seen.find(isBoss)!);
+      for (let r = 1; r <= 30; r++) expect(Boolean(wildRound(seed, r))).toBe(WILD_ROUNDS.includes(r));
+    }
+    expect(firsts.size).toBe(2);
+  });
+
+  it('keeps the last battle, and it plays out the same again', () => {
+    const g = newGame(35, 'program');
+    choose(g);
+    const [mine] = beginBattles(g);
+    resolveRound(g, [mine]);
+    const again = combatOf(JSON.parse(JSON.stringify(g.last))).finish();
+    expect([again.winner, again.time]).toEqual([mine.combat.winner, mine.combat.time]);
+  });
+
+  it('makes rivals wary of what beat them', () => {
+    const g = newGame(36, 'manual');
+    const p = g.players[0];
+    p.level = 6;
+    for (const id of ['queue2', 'x100vee', 'emm6', 'instacks']) give(g, p, id);
+    autoFill(p);
+    lookAround(g);
+    expect(g.players.slice(1).some((q) => q.wary === 'leap')).toBe(true);
+    const relaxed = newGame(36, 'auto');
+    lookAround(relaxed);
+    expect(relaxed.players.every((q) => !q.wary)).toBe(true);
   });
 
   it('lets you see your next opponent, and then sends exactly them', () => {
@@ -407,6 +526,11 @@ describe('ways to play', () => {
     expect(g.players.map((p) => p.rival)).toEqual(now.players.map((p) => p.rival));
     resolveRound(g, beginBattles(g));
     expect(g.round).toBe(2);
+    const second = upgradeSave(JSON.parse(JSON.stringify({ ...strip(now, ['last', 'goal']), version: 2, players: now.players.map((p) => strip(p, ['copyOffers', 'wary'])) })))!;
+    expect([second.last, second.goal, second.players[0].copyOffers]).toEqual([null, null, []]);
+    choose(second);
+    resolveRound(second, beginBattles(second));
+    expect(second.round).toBe(2);
     expect(upgradeSave({ version: 99 })).toBeNull();
     expect(upgradeSave(null)).toBeNull();
   });

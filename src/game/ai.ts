@@ -1,18 +1,18 @@
 /** Rival photographers. They play by exactly the same rules as the human, through the same functions. */
 import { TRAITS, traitIds, traitsOf } from '../data/traits';
-import { PERK_BY_ID } from '../data/choices';
+import { PERK_BY_ID, perkBase, perkRank } from '../data/choices';
 import { RIVAL_BY_ID } from '../data/rivals';
 import type { TraitId } from '../data/types';
 import { UNITS, unitDef } from '../data/units';
 import { ITEMS, MAX_ITEMS } from '../data/items';
-import { colOf } from '../sim/hex';
+import { CELLS, cellOf, colOf, dist, isHomeCell, rowOf } from '../sim/hex';
 import { Rng } from '../sim/rng';
 import { featuresFor } from './schedule';
 import {
   BENCH_SIZE, XP_COST, alivePlayers, benchUnits, boardUnits, buy, buyXp, canBuy, combo, equip, freeBench, giveUnit, reroll, rerollCost, sell,
-  suggestCell, takeKit, takePerk, teamSize,
+  suggestCell, takeCopy, takeKit, takePerk, teamSize,
 } from './state';
-import type { Game, Mode, OwnedUnit, Player } from './state';
+import type { Game, Mode, OwnedUnit, Player, Wary } from './state';
 
 interface Skill {
   /** Random wobble added to buying decisions. */
@@ -25,9 +25,9 @@ interface Skill {
   allowance: number;
 }
 
-const SKILL: Record<Mode, Skill> = {
-  auto: { noise: 5, rolls: 0, lag: 3, allowance: 0 },
-  program: { noise: 1.5, rolls: 1, lag: 0, allowance: 0 },
+export const SKILL: Record<Mode, Skill> = {
+  auto: { noise: 8, rolls: 0, lag: 5, allowance: 0 },
+  program: { noise: 4, rolls: 1, lag: 2, allowance: 0 },
   manual: { noise: 0, rolls: 2, lag: 0, allowance: 3 },
 };
 
@@ -150,6 +150,62 @@ function place(p: Player) {
   for (const u of p.units) if (u.cell === null) u.bench = freeBench(p);
 }
 
+// ------------------------------------------------------------------ keeping an eye on you
+
+/** Cameras whose ability hits an area. */
+const AREA = new Set(['komoodo', 'six7', 'eoz5dee', 'fxtree', 'maxx', 'geefx', 'seeem500', 'eyetoi', 'karmah', 'xpann', 'inspyre', 'twentybye', 'x2dee']);
+
+/** What stands out about a team to someone who has to face it next. */
+export function readTeam(units: readonly { id: string }[]): Wary | null {
+  if (units.length < 3) return null;
+  const ids = [...new Set(units.map((u) => u.id))];
+  const share = (f: (id: string) => boolean) => ids.filter(f).length;
+  if (share((id) => unitDef(id).classes.includes('rangefinder')) >= 2) return 'leap';
+  if (share((id) => AREA.has(id)) >= 3) return 'splash';
+  if (share((id) => unitDef(id).range >= 4) >= Math.max(3, ids.length / 2)) return 'reach';
+  return null;
+}
+
+/** Rearrange a team that is already on the table against what is coming. */
+export function brace(p: Player, wary: Wary) {
+  const team = boardUnits(p);
+  const at = new Map(team.map((u) => [u.cell!, u]));
+  const move = (u: OwnedUnit, cell: number) => { at.delete(u.cell!); u.cell = cell; at.set(cell, u); };
+  const free = Array.from({ length: CELLS }, (_, c) => c).filter(isHomeCell);
+  if (wary === 'leap') {
+    // One sturdy camera stays home, beside the most valuable one at the back.
+    const near = team.filter((u) => unitDef(u.id).range <= 1).sort((a, b) => unitPower(b) - unitPower(a));
+    const prize = team.filter((u) => unitDef(u.id).range > 1).sort((a, b) => unitPower(b) - unitPower(a))[0];
+    if (near.length < 2 || !prize) return;
+    const spot = free.filter((c) => !at.has(c) && colOf(c) <= 1).sort((a, b) => dist(a, prize.cell!) - dist(b, prize.cell!) || a - b)[0];
+    if (spot !== undefined) move(near[1], spot);
+  } else if (wary === 'splash') {
+    // Stand apart, each as close to where it was as possible.
+    for (const u of [...team].sort((a, b) => unitPower(b) - unitPower(a))) {
+      const crowd = (c: number) => [...at].filter(([o, v]) => v !== u && dist(o, c) === 1).length;
+      const cost = (c: number) => crowd(c) * 1.6 + dist(c, u.cell!) * 0.5 + Math.abs(colOf(c) - colOf(u.cell!)) * 1.2;
+      const best = free.filter((c) => !at.has(c) || c === u.cell).sort((a, b) => cost(a) - cost(b) || a - b)[0];
+      if (best !== u.cell) move(u, best);
+    }
+  } else {
+    // Get there sooner.
+    for (const u of [...team].sort((a, b) => colOf(b.cell!) - colOf(a.cell!))) {
+      const ahead = cellOf(colOf(u.cell!) + 1, rowOf(u.cell!));
+      if (colOf(u.cell!) < 3 && !at.has(ahead)) move(u, ahead);
+    }
+  }
+}
+
+/** Whoever meets a human next takes a look at their team first. */
+export function lookAround(g: Game) {
+  for (const p of g.players) p.wary = null;
+  if (g.mode === 'auto' || g.endless) return;
+  for (const { home, away, ghost } of g.next) {
+    const [me, foe] = [g.players[home], g.players[away]];
+    if (me?.human && foe && !foe.tape && !ghost) foe.wary = readTeam(boardUnits(me));
+  }
+}
+
 const TANKY = new Set(['raincover', 'uvfilter', 'tripod', 'cloth', 'carbontripod', 'sandbag', 'housing', 'polariser', 'monopod']);
 
 function useKit(p: Player) {
@@ -177,13 +233,15 @@ export function chooseFor(g: Game, p: Player) {
     const count = new Map(traitsOf(p.units.map((u) => u.id)).map((t) => [t.id, t.count]));
     const worth = (id: string, i: number) => {
       const also = PERK_BY_ID[id].also;
-      if (also) return (count.get(also[0]) ?? 0) * 2 - 1;
-      return (id === 'wide' ? 6 : 3) + ((g.seed >>> (i + p.id)) & 1);
+      const two = perkBase(id) !== id ? 1.5 : 0;
+      if (also) return (count.get(also[0]) ?? 0) * 2 - 1 - two;
+      return (perkBase(id) === 'wide' ? 6 : 3) + two + ((g.seed >>> (i + p.id)) & 1);
     };
     const offer = p.perkOffers[0];
     const best = offer.map((id, i) => [worth(id, i), i]).sort((a, b) => b[0] - a[0])[0][1];
     takePerk(g, p, best);
   }
+  while (p.copyOffers.length) takeCopy(g, p, 0);
   useKit(p);
 }
 
@@ -264,17 +322,19 @@ export function playShop(g: Game, p: Player) {
   place(p);
 
   const goal = targetLevel(Math.max(1, g.round - skill.lag));
-  const reserve = danger ? 0 : g.round < 5 ? 0 : Math.min(p.perks.includes('savings') ? 80 : style === 'greedy' ? 50 : style === 'fast' ? 10 : 30, (g.round - 4) * 10);
+  const reserve = danger ? 0 : g.round < 5 ? 0 : Math.min([0, 40, 48][perkRank(p.perks, 'savings')] || (style === 'greedy' ? 50 : style === 'fast' ? 10 : 30), (g.round - 4) * 10);
   while (p.level < goal && p.gold - XP_COST >= (p.level < goal - 1 ? 0 : reserve) && buyXp(p));
 
   let rolls = danger ? 8 : skill.rolls;
-  while ((rolls > 0 && p.gold - rerollCost(g, p) >= reserve + 4) || p.gold >= (p.perks.includes('savings') ? 84 : 54)) {
+  while (rerollCost(g, p) === 0 || (rolls > 0 && p.gold - rerollCost(g, p) >= reserve + 4) || p.gold >= 54) {
+    const free = rerollCost(g, p) === 0;
     if (!reroll(g, p)) break;
     goShopping(g, p, skill, jitter);
-    rolls--;
+    if (!free) rolls--;
   }
   place(p);
   useMarks(g, p);
+  if (p.wary) brace(p, p.wary);
   useKit(p);
   if (benchUnits(p).length >= BENCH_SIZE - 1) clearBench(g, p);
 }

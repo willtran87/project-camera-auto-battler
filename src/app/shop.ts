@@ -1,12 +1,15 @@
 import type * as THREE from 'three';
 import { sound } from '../audio';
 import { ASSIGNMENT_BY_ID } from '../data/choices';
-import { TRAITS } from '../data/traits';
+import { TRAITS, traitsOf } from '../data/traits';
 import type { TraitId } from '../data/types';
 import { unitDef } from '../data/units';
 import { pickMarket } from '../game/ai';
 import { featuresFor } from '../game/schedule';
-import { boardUnits, buy, buyXp, playerTraits, remember, reroll, sell, sellValue, takeAssignment, takeKit, takePerk, undo } from '../game/state';
+import {
+  POOL_SIZE, boardUnits, buy, buyXp, canTrade, copiesIn, copiesLeft, freeBench, playerTraits, remember, reroll, sell, sellValue, surplus, takeAssignment, takeCopy, takeKit, takePerk,
+  tradePerk, undo,
+} from '../game/state';
 import type { OwnedUnit, Undo } from '../game/state';
 import { music } from '../music';
 import { lightOf } from '../render/battleView';
@@ -14,9 +17,12 @@ import { sceneFor } from '../render/mood';
 import { benchPos, boardPos, paperFor } from '../render/stage';
 import { UnitView } from '../render/unitView';
 import { unitCard } from '../ui/cards';
+import type { Outlook } from '../ui/cards';
+import { tooMany } from '../ui/hud';
 import { isBrand } from '../ui/icons';
 import type { KeptRow } from '../ui/report';
 import * as sheets from '../ui/sheets';
+import { kbd } from '../ui/text';
 import type { App } from './app';
 import { CONFETTI, DANGER } from './util';
 
@@ -30,6 +36,22 @@ export class Shop {
   kept: { rows: KeptRow[]; open: boolean } | null = null;
 
   constructor(private readonly app: App) {}
+
+  /** What one of the slides on offer would do for the team. */
+  outlook(id: string): Outlook {
+    const g = this.app.game!;
+    const p = this.app.me;
+    const ids = boardUnits(p).map((u) => u.id);
+    const now = new Map(playerTraits(p).map((t) => [t.id, t]));
+    const then = ids.includes(id) ? [] : traitsOf([...ids, id], p.perks);
+    return {
+      traits: then.filter((t) => t.count > (now.get(t.id)?.count ?? 0)).map((t) => ({
+        id: t.id, now: now.get(t.id)?.count ?? 0, then: t.count, on: t.level > (now.get(t.id)?.level ?? 0),
+        need: TRAITS[t.id].levels.find((l) => l.need > t.count)?.need ?? 0,
+      })),
+      left: copiesLeft(g, p, id), all: POOL_SIZE[unitDef(id).cost], owned: p.units.filter((u) => u.id === id).reduce((n, u) => n + copiesIn(u.star), 0),
+    };
+  }
 
   /** Set the place, light, paper and marks for the round. */
   dress() {
@@ -67,7 +89,8 @@ export class Shop {
     const g = this.app.game!;
     const p = this.app.me;
     if (p.kitOffers.length) this.app.hud.sheet('choice', sheets.kitChoice(p.kitOffers[0], new Set([...p.kit, ...p.units.flatMap((u) => u.items)])), true);
-    else if (p.perkOffers.length) this.app.hud.sheet('choice', sheets.perkChoice(p.perkOffers[0]), true);
+    else if (p.perkOffers.length) this.app.hud.sheet('choice', sheets.perkChoice(p.perkOffers[0], canTrade(p) ? p.perks : [], p.perkOffers.length), true);
+    else if (p.copyOffers.length) this.app.hud.sheet('choice', sheets.copyChoice(p.copyOffers[0]), true);
     else if (g.assignmentOffer) this.app.hud.sheet('choice', sheets.jobChoice(g.assignmentOffer, this.app.hud.assignmentEnds(g)), true);
     else if (g.market) this.app.hud.sheet('choice market', sheets.marketPage(g), true);
     else this.app.hud.closeSheet();
@@ -185,9 +208,16 @@ export class Shop {
     }, 1700);
   }
 
-  refuse(text: string) {
+  refuse(text: string, action?: { label: string; act: string }) {
     sound.nope();
-    this.app.hud.toast(text);
+    this.app.hud.toast(text, 'bad', action);
+  }
+
+  /** Too many cameras on the table. When the case is full, the way out is to sell the cheapest, so offer that. */
+  crowded() {
+    const [u] = surplus(this.app.me);
+    const full = freeBench(this.app.me) === null;
+    this.refuse(tooMany(this.app.me), full ? { label: `Sell the ${unitDef(u.id).name} for ${sellValue(u)}`, act: 'sell-surplus' } : undefined);
   }
 
   /** Five-gold cameras announce themselves, unless they were on the table already. */
@@ -239,7 +269,7 @@ export class Shop {
     const v = this.app.views.get(uid);
     if (!u || !v) return;
     const s = this.app.stage.toScreen(v.centre());
-    const button = this.app.game!.phase === 'shop' ? `<button class="sell" data-sell="${uid}">Sell for ${sellValue(u)} gold <kbd>E</kbd></button>` : '';
+    const button = this.app.game!.phase === 'shop' ? `<button class="sell" data-sell="${uid}">Sell for ${sellValue(u)} gold ${kbd('E')}</button>` : '';
     this.app.hud.showCard(unitCard(u, button), new DOMRect(s.x - 40, s.y - 40, 80, 80));
   }
 
@@ -252,6 +282,14 @@ export class Shop {
     } else if (d.perk) {
       takePerk(g, p, +d.perk);
       sound.upgrade();
+    } else if (d.trade) {
+      if (tradePerk(g, p, d.trade)) sound.slide();
+    } else if (d.copy) {
+      const u = takeCopy(g, p, +d.copy);
+      sound.coin();
+      this.changed();
+      if (u && u.star > 1) this.celebrate(u);
+      return this.nextChoice();
     } else if (d.job) {
       const id = takeAssignment(g, +d.job);
       sound.shutter(true);
