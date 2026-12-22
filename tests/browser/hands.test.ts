@@ -54,8 +54,7 @@ describe('mouse and keyboard', () => {
     await p.waitForTimeout(300);
     expect(await p.evaluate(() => window.autofocus.arena.battle.steps)).toBe(steps);
     await p.keyboard.press('Escape');
-    await p.waitForTimeout(300);
-    expect(await p.evaluate(() => window.autofocus.arena.battle.steps)).toBeGreaterThan(steps);
+    await p.waitForFunction((n) => window.autofocus.arena.battle.steps > n, steps, { timeout: 10_000 });
     await p.click('[data-act="skip"]');
     await p.waitForTimeout(300);
     for (let i = 0; i < 20 && await p.evaluate(() => document.getElementById('hud')!.dataset.screen) === 'battle'; i++) {

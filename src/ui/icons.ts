@@ -44,3 +44,18 @@ export function traitIcon(id: TraitId): string {
 /** Red grease-pencil ring, the way picks are marked on a contact sheet. */
 export const PENCIL_RING =
   '<svg class="pencil" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M60 2.5C28 .5 4 1 2 12-.5 34 0 74 2.5 90 6 99 32 99 58 98.5 84 98 96.5 97 98 86 100.5 62 99 24 97.5 11 94 1.5 66 .8 36 4"/></svg>';
+
+export type Status = 'stun' | 'mute' | 'mark' | 'slow' | 'haste' | 'shield' | 'guard' | 'heal';
+
+const sign = (inside: string) => `<svg viewBox="0 0 16 16" aria-hidden="true">${inside}</svg>`;
+/** Signs above a camera in battle: what each looks like and what it means. Told apart by shape first, colour second. */
+export const STATUS: Record<Status, { icon: string; name: string }> = {
+  stun: { icon: sign('<path d="M3 4h5L3 12h5M10 3h3.500l-3.500 5h3.500"/>'), name: 'Stunned' },
+  mute: { icon: sign('<circle cx="8" cy="8" r="5.200"/><path d="M4.500 4.500l7 7"/>'), name: 'Gains no exposure' },
+  mark: { icon: sign('<circle cx="8" cy="8" r="3.600"/><path d="M8 1.500v4M8 10.500v4M1.500 8h4M10.500 8h4"/>'), name: 'Takes more damage' },
+  slow: { icon: sign('<path d="M3.500 3.500 8 7.500l4.500-4M3.500 8.500l4.500 4 4.500-4"/>'), name: 'Attacks slower' },
+  haste: { icon: sign('<path d="M3.500 7.500 8 3.500l4.500 4M3.500 12.500l4.500-4 4.500 4"/>'), name: 'Attacks faster' },
+  shield: { icon: sign('<path class="fill" d="M8 1.800 13.200 3.600v4c0 3.200-2.200 5.400-5.200 6.600-3-1.200-5.200-3.400-5.200-6.600v-4z"/>'), name: 'Shielded' },
+  guard: { icon: sign('<path d="M8 1.800 13.200 3.600v4c0 3.200-2.200 5.400-5.200 6.600-3-1.200-5.200-3.400-5.200-6.600v-4z"/>'), name: 'Hard to hurt' },
+  heal: { icon: sign('<path class="fill" d="M6.200 2.500h3.600v3.700h3.700v3.600H9.800v3.700H6.200V9.800H2.500V6.200h3.700z"/>'), name: 'Healing' },
+};

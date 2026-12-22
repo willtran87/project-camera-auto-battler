@@ -414,6 +414,17 @@ body.pad, body.pad * { cursor: none !important; }
 
 /* ------------------------------------------------------------ plates and numbers */
 .plate { position: absolute; left: 0; top: 0; width: 5rem; will-change: transform; }
+.plate .signs { display: flex; justify-content: center; gap: 0.12rem; }
+.signs span { display: block; width: 1.1rem; height: 1.1rem; padding: 0.08rem; color: #14191d; background: #fff; border-radius: 0.2rem; }
+.signs svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.signs .fill { fill: currentColor; }
+.signs .stun { background: #ffe169; }
+.signs .mute { background: #ffb3ab; }
+.signs .mark { background: #ff9d5c; }
+.signs .slow { background: #c3b5f0; }
+.signs .haste { background: #ffd08a; }
+.signs :is(.shield, .guard) { background: #e4edf2; }
+.signs .heal { background: #a5f089; }
 .plate .top { display: flex; justify-content: center; align-items: center; gap: 0.1rem; min-height: 1.1rem; }
 .plate .top img { width: 1.4rem; height: 1.4rem; padding: 0.1rem; background: var(--mount); border-radius: 0.2rem; }
 .plate .top img.pro { background: var(--tape-hot); }
@@ -428,12 +439,14 @@ body.pad, body.pad * { cursor: none !important; }
 .stars { letter-spacing: -0.02em; font-size: 1.2rem; line-height: 1; color: #fff; -webkit-text-stroke: 0.2rem #14191d; paint-order: stroke fill; }
 .stars.s2 { color: #ffd451; }
 .stars.s3 { color: #ff7ad9; font-size: 1.35rem; }
-.float { position: absolute; left: 0; top: 0; font-size: 1.3rem; font-weight: 700; line-height: 1; white-space: nowrap; color: #fff; -webkit-text-stroke: 0.22rem #14191d; paint-order: stroke fill; }
+.float { position: absolute; left: 0; top: 0; padding: 0.3em 0.6em; font-size: 1.3rem; font-weight: 700; line-height: 1; white-space: nowrap; color: #fff; -webkit-text-stroke: 0.22rem #14191d; paint-order: stroke fill; background: radial-gradient(closest-side, rgb(20 25 29 / 0.62), rgb(20 25 29 / 0.4) 55%, transparent); }
 .float.flash { color: #ffe169; }
 .float.heal { color: #a5f089; }
 .float.miss { color: #c9d3d9; font-size: 1.1rem; }
 .float.crit { font-size: 1.85rem; }
-.float.name { font-size: 1.15rem; font-weight: 600; }
+/* An ability's name, on a strip of film leader. */
+.float.name { padding: 0.28rem 0.6rem 0.34rem; font-size: 1.12rem; font-weight: 600; -webkit-text-stroke: 0; background: var(--film); border-radius: 0.2rem; box-shadow: inset 0 -0.16rem 0 var(--ours); }
+.float.name.team1 { box-shadow: inset 0 -0.16rem 0 var(--theirs); }
 
 /* ------------------------------------------------------------ detail card */
 .card { position: absolute; width: 23rem; max-height: calc(100vh - 16px); background: var(--mount); border-radius: 0.6rem; box-shadow: 0 0.6rem 1.8rem rgb(15 22 28 / 0.4); overflow: hidden; z-index: 40; font-size: 1.08rem; }
@@ -497,6 +510,27 @@ body.pad, body.pad * { cursor: none !important; }
 .members li { position: relative; width: 3.6rem; height: 3.6rem; border-radius: 0.3rem; background: color-mix(in srgb, var(--cost) 70%, #fff); }
 .members li:not(.have) { opacity: 0.45; }
 .members img { width: 100%; height: 100%; object-fit: contain; }
+.card.live { left: 0.9rem; bottom: 1.4rem; width: 19rem; pointer-events: none; }
+.card.live header { padding: 0.35rem 0.8rem; }
+.card.live header > img { width: 4rem; height: 4rem; margin: -0.2rem 0; }
+.card.live .stats { grid-template-columns: repeat(3, 1fr); gap: 0.2rem 0.6rem; }
+.card.live .tally { grid-template-columns: repeat(4, auto); }
+.bars { display: grid; gap: 0.35rem; padding: 0.6rem 1rem; }
+.bars > div { display: grid; grid-template-columns: 4.6rem 1fr; align-items: center; }
+.bars dt { color: var(--ink-soft); }
+.bars dd { position: relative; height: 1.5rem; background: #14191d; border-radius: 0.2rem; overflow: hidden; }
+.bars i { position: absolute; inset: 2px auto 2px 2px; width: calc(var(--d) - 4px); background: #2f86c4; }
+.bars.team0 .hp i { background: #3f8f2c; }
+.bars.team1 .hp i { background: #c0392b; }
+.safe-colours .bars.team0 .hp i { background: #23719f; }
+.safe-colours .bars.team1 .hp i { background: #b3610f; }
+.bars b { position: relative; display: block; padding-inline: 0.5rem; font-weight: 600; line-height: 1.5rem; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.card ul.signs { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; padding: 0.5rem 1rem 0; font-weight: 500; }
+.card .signs li { display: flex; align-items: center; gap: 0.35rem; }
+.card .signs li > span { box-shadow: 0 0 0 1px #14191d; }
+.card .aim { display: flex; align-items: center; gap: 0.5rem; min-height: 3rem; padding: 0.4rem 1rem; }
+.card .aim img { width: 2.4rem; height: 2.4rem; object-fit: contain; background: #f6d5d0; border-radius: 0.25rem; }
+
 /* A rival's formation, seen from above */
 .mini-board { position: relative; height: 13.5rem; margin: 1.9rem 2.1rem 2.2rem; }
 .mini-board > span { position: absolute; width: 2.9rem; height: 2.9rem; margin: -1.45rem; border-radius: 0.3rem; background: color-mix(in srgb, var(--cost) 70%, #fff); }
@@ -511,6 +545,8 @@ body.pad, body.pad * { cursor: none !important; }
 .banner.show { visibility: visible; opacity: 1; animation: rack 0.45s ease-out; }
 .banner h2 { font-size: 4rem; font-weight: 700; line-height: 1; letter-spacing: -0.02em; white-space: nowrap; }
 .banner p { font-size: 1.35rem; font-weight: 500; margin-top: 0.4rem; }
+.banner .why { max-width: 27rem; margin: 0.8rem auto 0; padding-top: 0.7rem; font-size: 1.2rem; color: var(--ink-soft); border-top: 2px dashed var(--glow-edge); text-wrap: balance; }
+.lobby .why { margin-top: 0.4rem; padding: 0.5rem 0.7rem 0.6rem; font-size: 1.05rem; line-height: 1.25; font-weight: 500; color: var(--ink); background: var(--tape); border-radius: 0.2rem; }
 .banner.won h2 { color: var(--good); }
 .banner.lost h2 { color: var(--bad); }
 .banner.with-print { text-align: left; padding: 0 2.6rem 0 0; }
@@ -740,19 +776,20 @@ input[type='range'] { accent-color: #ffb01f; width: 100%; height: 1.5rem; cursor
 .shelf button:hover { transform: translateY(-0.2rem); }
 
 .goals { display: grid; gap: 0; max-width: 92rem; }
-.goals > li { display: grid; grid-template-columns: 27rem 1fr 11rem; align-items: center; gap: 0 2rem; padding: 1rem 0.8rem; border-bottom: 1px solid #c3cfd5; }
+.goals > li { display: grid; grid-template-columns: 24rem 1fr 11rem; align-items: center; gap: 0 1.6rem; padding: 1rem 0.8rem; border-bottom: 1px solid #c3cfd5; }
 .goals > .on { background: #ffe89d; }
 .goals h3 { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
 .goals p { font-size: 1.12rem; font-weight: 500; line-height: 1.25; }
-.goals ol { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.goals ol li { width: 5rem; height: 5rem; border-radius: 0.3rem; background: color-mix(in srgb, var(--cost) 60%, #fff); }
+.goals ol { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.goals ol li { width: 4.7rem; height: 4.7rem; border-radius: 0.3rem; background: color-mix(in srgb, var(--cost) 60%, #fff); }
 .goals ol li.have { box-shadow: 0 0 0 0.22rem var(--pencil); }
 .goals ol li:not(.have) img { opacity: 0.6; }
 .goals ol button { width: 100%; height: 100%; }
 .goals ol img { width: 100%; height: 100%; object-fit: contain; }
-.goals > li > button { padding: 0.6rem 1rem; font-size: 1.2rem; font-weight: 600; border-radius: 0.4rem; }
-.goals > li > button:not(.primary) { box-shadow: inset 0 0 0 0.14rem var(--ink); }
-.goals small { grid-column: 3; text-align: center; font-size: 1.05rem; font-weight: 500; color: var(--ink-soft); }
+.goals .pin { display: grid; gap: 0.3rem; }
+.goals .pin button { padding: 0.6rem 1rem; font-size: 1.2rem; font-weight: 600; border-radius: 0.4rem; }
+.goals .pin button:not(.primary) { box-shadow: inset 0 0 0 0.14rem var(--ink); }
+.goals small { text-align: center; font-size: 1.05rem; font-weight: 500; color: var(--ink-soft); }
 .lead { font-size: 1.3rem; font-weight: 500; margin-bottom: 1.4rem; }
 .empty:is(p) { max-width: 34rem; font-size: 1.4rem; font-weight: 500; line-height: 1.35; color: var(--ink-soft); }
 .prints { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 2.2rem 1.8rem; padding: 0.6rem; }
@@ -892,7 +929,6 @@ textarea { width: 100%; padding: 0.7rem 0.9rem; font-size: 1.15rem; resize: none
   .tape, .tape.on { width: auto; min-width: 0; padding-right: 1.1rem; }
   .kit { left: 0.5rem; bottom: 29.6rem; grid-template-columns: repeat(9, 3.5rem); }
   .goals > li { grid-template-columns: 1fr; gap: 0.6rem; }
-  .goals small { grid-column: 1; }
   .goals ol li { width: 4rem; height: 4rem; }
   .light-table { grid-template-columns: auto 1fr auto; height: 26rem; gap: 1rem 1.2rem; padding: 1rem 0.8rem 0.8rem; }
   .slides { grid-column: 1 / -1; grid-row: 1; gap: 0.5rem; }

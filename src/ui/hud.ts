@@ -10,7 +10,7 @@ import type { Coming } from '../game/schedule';
 import {
   MAX_LEVEL, SHOP_ODDS, WILD_NAMES, XP_COST, XP_TO_NEXT, benchUnits, boardUnits, canBuy, foeName, freeBench, income, playerTraits, rerollCost, saving, teamSize,
 } from '../game/state';
-import type { Game, Player } from '../game/state';
+import type { Fight, Game, Player } from '../game/state';
 import { itemUrl, portraitUrl } from '../render/assets';
 import type { Insets } from '../render/stage';
 import type { Combat } from '../sim/combat';
@@ -130,7 +130,7 @@ export class Hud {
   // ---------------------------------------------------------- shop phase
 
   /** `kept` is the last battle's damage, shown instead of the lobby when asked for. */
-  render(g: Game, p: Player, foe?: string, kept?: { rows: KeptRow[]; open: boolean } | null) {
+  render(g: Game, p: Player, foe?: string, kept?: { rows: KeptRow[]; open: boolean; why: string } | null) {
     const team = boardUnits(p).length;
     const size = teamSize(p);
     const streak = p.streak > 1 ? `${p.streak} wins` : p.streak < -1 ? `${-p.streak} losses` : 'None';
@@ -146,7 +146,7 @@ export class Hud {
       ${ahead && !g.endless ? `<div class="wide coming"><span>${ahead.round === g.round ? 'After this round' : `In round ${ahead.round}`}</span><b>${COMING[ahead.what]}</b></div>` : ''}
       <button class="menu-button" data-act="menu" data-key="menu">Menu</button>`);
     this.renderTraits(p);
-    if (kept?.open) this.renderKept(kept.rows);
+    if (kept?.open) this.renderKept(kept.rows, kept.why, g.last !== null);
     else this.renderLobby(g, p, Boolean(kept));
     this.renderNotes(g, p);
     this.renderKit(p);
@@ -209,11 +209,12 @@ export class Hud {
     }).join('')}</ol>${hasReport ? '<button class="flip" data-act="report" data-key="flip">Last battle\'s damage</button>' : ''}`);
   }
 
-  private renderKept(rows: KeptRow[]) {
+  private renderKept(rows: KeptRow[], why: string, again: boolean) {
     this.report = null;
     const top = Math.max(1, ...rows.map((r) => r.dealt));
     this.fill('lobby', `${[0, 1].map((team) => `<h3>${team ? 'Their damage' : 'Your damage'}</h3><ul class="report team${team}">${rows.filter((r) => r.team === team).map((r) =>
       `<li title="Dealt ${r.dealt}, took ${r.taken}, healed ${r.healed}"><img src="${portraitUrl(r.id)}" alt="${unitDef(r.id).name}" /><i style="--d:${(r.dealt / top) * 100}%"></i><b>${r.dealt}</b></li>`).join('')}</ul>`).join('')}
+      ${why ? `<p class="why">${why}</p>` : ''}${again ? '<button class="flip" data-act="replay" data-key="replay">Watch it again</button>' : ''}
       <button class="flip" data-act="report" data-key="flip">Back to the photographers</button>`);
   }
 
@@ -287,7 +288,9 @@ export class Hud {
   }
 
   oddsCard(p: Player, near: DOMRect) {
-    this.showCard(oddsCard(p.level, SHOP_ODDS[p.level], SHOP_ODDS[p.level + 1]), near, 'above');
+    // Clear of the buttons it is about.
+    const all = this.el.table.querySelector('.controls')!.getBoundingClientRect();
+    this.showCard(oddsCard(p.level, SHOP_ODDS[p.level], SHOP_ODDS[p.level + 1]), new DOMRect(near.x, Math.min(near.y, all.y), near.width, near.height), 'above');
   }
 
   purseCard(g: Game, p: Player, near: DOMRect) {
@@ -358,6 +361,24 @@ export class Hud {
       <button data-act="skip" data-key="skip">${next ? 'Skip to next round' : 'Skip to result'}</button>`);
   }
 
+  /** The display while an old battle is shown again. */
+  renderReplay(f: Fight) {
+    this.fill('top', `
+      <div><span>Round</span>${lcd(pad(f.round))}</div>
+      <div class="wide"><span>Playing back</span><b>You and ${escape(f.foe)}</b></div>
+      <button class="menu-button" data-act="menu" data-key="menu">Menu</button>`);
+    this.fill('traits', '');
+  }
+
+  /** The same buttons a camera has for looking at a clip. */
+  renderTape(speed: number, paused: boolean, done: boolean) {
+    this.fill('playback', `
+      <button data-act="pause" data-key="pause">${done ? 'Play again' : paused ? 'Play' : 'Pause'} ${kbd('Space')}</button>
+      <div role="group" aria-label="Speed">${([[0.25, '¼x'], [0.5, '½x'], [1, '1x'], [2, '2x']] as const).map(([s, t]) => `<button data-tempo="${s}" data-key="t-${s}" aria-pressed="${s === speed}">${t}</button>`).join('')}</div>
+      <button data-act="rewind" data-key="rewind">From the start</button>
+      <button data-act="end-replay" data-key="end-replay">Done</button>`);
+  }
+
   /** The battles you could be watching, with how many cameras each side has left. */
   renderElsewhere(list: Elsewhere[]) {
     this.fill('elsewhere', list.length < 2 ? '' : `<h3>Battles</h3><ul>${list.map((b) =>
@@ -393,9 +414,10 @@ export class Hud {
 
   // ---------------------------------------------------------- moments
 
-  banner(title: string, text: string, tone: 'won' | 'lost' | 'draw', photo?: HTMLCanvasElement) {
+  /** `why` is what there is to learn from it. */
+  banner(title: string, text: string, tone: 'won' | 'lost' | 'draw', photo?: HTMLCanvasElement, why = '') {
     const b = this.el.banner;
-    b.innerHTML = `${photo ? '<figure class="print developing"></figure>' : ''}<div><h2>${title}</h2><p>${text}</p></div>`;
+    b.innerHTML = `${photo ? '<figure class="print developing"></figure>' : ''}<div><h2>${title}</h2><p>${text}</p>${why ? `<p class="why">${why}</p>` : ''}</div>`;
     if (photo) b.querySelector('figure')!.append(photo);
     b.className = `banner show ${tone} ${photo ? 'with-print' : ''}`;
   }
@@ -472,8 +494,18 @@ export class Hud {
 
   // ---------------------------------------------------------- cards, sheets, toasts
 
+  /** A camera's numbers during a battle, out of the way at the side. */
+  showLive(html: string) {
+    const c = this.card;
+    c.className = 'card live';
+    if (c.innerHTML !== html) c.innerHTML = html;
+    c.hidden = false;
+    c.style.left = c.style.top = '';
+  }
+
   showCard(html: string, near: DOMRect | { x: number; y: number }, prefer: 'above' | 'side' = 'side') {
     const c = this.card;
+    c.className = 'card';
     c.innerHTML = html;
     c.hidden = false;
     const w = c.offsetWidth;

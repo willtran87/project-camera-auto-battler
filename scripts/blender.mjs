@@ -1,7 +1,7 @@
 // Runs the Blender build scripts headless, splitting the work across processes, then packs the
 // models for the game (scripts/pack-models.mjs).
 //   npm run models                     everything
-//   npm run models -- cameras          one script: cameras, items, props, arena or sets
+//   npm run models -- cameras          one script: cameras, items, props, fx, arena or sets
 //   npm run models -- cameras aewon    one or more ids
 //   npm run models -- cameras --no-render aewon   skip portrait renders
 import { spawn } from 'node:child_process';
@@ -79,7 +79,7 @@ async function build(scripts) {
 
 if (which) await build([which]);
 else {
-  await build(['cameras', 'items', 'props', 'arena']);
+  await build(['cameras', 'items', 'props', 'fx', 'arena']);
   // The studio's picture is taken of the finished arena, so the sets wait for it.
   if (!failed) await build(['sets']);
 }

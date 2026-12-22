@@ -212,6 +212,13 @@ export class Fighter {
   kills = 0;
   /** The hardest single hit it landed. */
   best = 0;
+  tookFlash = 0;
+  /** Times it used its ability. */
+  casts = 0;
+  /** When it was knocked out. */
+  fell: number | null = null;
+  /** Gains no exposure because someone saw to that. */
+  mutedUntil = 0;
 
   constructor(spec: FighterSpec, team: Team, perks: readonly string[] = []) {
     this.uid = spec.uid;
@@ -296,6 +303,7 @@ interface Scheduled {
   at: number;
   seq: number;
   run: () => void;
+  casting?: number;
 }
 
 export class Combat {
@@ -308,6 +316,8 @@ export class Combat {
   private queue: Scheduled[] = [];
   private events: CombatEvent[] = [];
   private seq = 0;
+  /** Whose ability is running, so that whatever it shows can be told apart. */
+  private casting: number | undefined;
   private readonly healAmp: [number, number] = [1, 1];
   /** Attack speed a team gains whenever one of its Kodakks is knocked out. */
   private readonly filmPop: [number, number] = [0, 0];
@@ -499,11 +509,11 @@ export class Combat {
   // ------------------------------------------------------------ queries used by abilities
 
   emit(e: CombatEvent) {
-    this.events.push(e);
+    this.events.push(e.t === 'fx' && this.casting !== undefined ? { ...e, by: this.casting } : e);
   }
 
   after(delay: number, run: () => void) {
-    this.queue.push({ at: this.time + delay, seq: this.seq++, run });
+    this.queue.push({ at: this.time + delay, seq: this.seq++, run, casting: this.casting });
   }
 
   enemiesOf(f: Fighter): Fighter[] {
@@ -580,6 +590,7 @@ export class Combat {
     const counted = Math.min(n, n - left + Math.max(0, left + Math.min(0, dst.hp)));
     src.dealt += counted;
     dst.taken += counted;
+    if (kind === 'flash') dst.tookFlash += counted;
     src.best = Math.max(src.best, n);
     this.emit({ t: 'damage', uid: dst.uid, src: src.uid, amount: n, kind, crit: !!opts.crit, source });
 
@@ -644,6 +655,7 @@ export class Combat {
 
   private kill(f: Fighter, by: Fighter) {
     f.alive = false;
+    f.fell = this.time;
     f.hp = 0;
     f.shields = [];
     this.grid[f.cell] = null;
@@ -673,7 +685,11 @@ export class Combat {
     if (due.length) {
       this.queue = this.queue.filter((q) => q.at > this.time + 1e-9);
       due.sort((a, b) => a.at - b.at || a.seq - b.seq);
-      for (const q of due) q.run();
+      for (const q of due) {
+        this.casting = q.casting;
+        q.run();
+      }
+      this.casting = undefined;
     }
 
     // Toss a coin for who acts first so neither side gets an edge.
@@ -707,9 +723,12 @@ export class Combat {
 
     if (f.mana >= f.maxMana && dist(f.cell, target.cell) <= Math.max(f.range, 2)) {
       f.mana = 0;
+      f.casts++;
       f.busyUntil = this.time + 0.4;
       this.emit({ t: 'cast', uid: f.uid, target: target.uid });
+      this.casting = f.uid;
       castAbility(this, f, target);
+      this.casting = undefined;
       if (f.refund) f.mana = Math.min(f.maxMana, f.refund);
       if (f.castHeal) for (const a of this.alliesOf(f)) this.heal(f, a, a.maxHp * f.castHeal);
       if (f.gift) for (const a of this.alliesOf(f)) if (a !== f) this.gainMana(a, f.gift);

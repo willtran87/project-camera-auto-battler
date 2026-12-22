@@ -370,27 +370,6 @@ export class FxLayer {
     });
   }
 
-  /** Something big falling out of the sky. */
-  landing(at: THREE.Vector3, dur: number, picture?: THREE.Texture) {
-    const g = this.card(picture, 3.4);
-    this.add(g, dur + 0.9, (k) => {
-      const t = Math.min(1, (k * (dur + 0.9)) / dur);
-      g.position.set(at.x, 9 * (1 - t * t) + 0.1, at.z);
-      g.rotation.set(-Math.PI / 2, 0, (1 - t) * 0.6);
-      g.scale.setScalar(k > 0.9 ? Math.max(0.001, (1 - k) * 10) : 1);
-    });
-  }
-
-  /** An instant print, spinning from one camera to another. */
-  print(from: THREE.Vector3, to: THREE.Vector3, dur: number, picture?: THREE.Texture) {
-    const g = this.card(picture);
-    this.add(g, dur, (k) => {
-      g.position.lerpVectors(from, to, k);
-      g.position.y += Math.sin(Math.PI * k) * 1.1;
-      g.rotation.set(0.2, k * 9, 0.3);
-    });
-  }
-
   /** What a knocked-out camera leaves behind: its own portrait, fluttering down. */
   memento(at: THREE.Vector3, picture?: THREE.Texture) {
     const g = this.card(picture, 0.9);

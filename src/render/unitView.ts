@@ -23,6 +23,7 @@ interface Travel {
   dur: number;
   arc: number;
   walk: boolean;
+  fall?: boolean;
 }
 
 /** One camera on the table: its model plus all of its procedural animation. */
@@ -31,7 +32,7 @@ export class UnitView {
   readonly muzzle = new THREE.Vector3(0, 0.6, 0.6);
   readonly height: number;
   private readonly pose: THREE.Object3D;
-  private readonly figure: Figure;
+  readonly figure: Figure;
   private readonly body: THREE.Object3D;
   private readonly legs: THREE.Object3D[];
   private readonly bodyY: number;
@@ -129,6 +130,12 @@ export class UnitView {
     this.go(p, dur, 2.6, false);
   }
 
+  /** Straight down, faster and faster. */
+  fallTo(p: THREE.Vector3, dur: number) {
+    this.go(p, dur, 0, false);
+    this.travel!.fall = true;
+  }
+
   private go(to: THREE.Vector3, dur: number, arc: number, walk: boolean) {
     this.travel = { from: this.root.position.clone(), to: to.clone(), t: 0, dur, arc, walk };
   }
@@ -214,6 +221,16 @@ export class UnitView {
     return out.copy(this.root.position).setY(this.root.position.y + this.lift + 0.65 * this.scale);
   }
 
+  /** Just above its head, wherever that is. */
+  top(out = new THREE.Vector3()) {
+    return out.copy(this.root.position).setY(this.root.position.y + this.lift + this.height * this.scale);
+  }
+
+  /** Knocked out, or on its way down. */
+  get gone() {
+    return this.dying >= 0;
+  }
+
   // ---------------------------------------------------------- frame
 
   update(dt: number, time: number) {
@@ -221,12 +238,12 @@ export class UnitView {
     if (this.travel) {
       const tr = this.travel;
       tr.t = Math.min(1, tr.t + dt / tr.dur);
-      const k = tr.walk ? tr.t : ease(tr.t);
+      const k = tr.fall ? tr.t * tr.t : tr.walk ? tr.t : ease(tr.t);
       this.root.position.lerpVectors(tr.from, tr.to, k);
       this.root.position.y += Math.sin(Math.PI * tr.t) * tr.arc;
       walking = tr.walk;
       if (tr.t >= 1) {
-        if (tr.arc > 1) this.squash = 1;
+        if (tr.arc > 1 || tr.fall) this.squash = 1;
         this.travel = null;
       }
     }

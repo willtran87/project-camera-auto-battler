@@ -5,8 +5,9 @@ import type { Star, TraitId } from '../data/types';
 import { unitDef } from '../data/units';
 import { itemUrl, portraitUrl } from '../render/assets';
 import { baseStats } from '../sim/combat';
-import type { FeatureKind } from '../sim/combat';
-import { traitIcon } from './icons';
+import type { FeatureKind, Fighter } from '../sim/combat';
+import { STATUS, traitIcon } from './icons';
+import { statusOf } from './status';
 
 const round = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
@@ -58,6 +59,24 @@ export function unitCard(u: { id: string; star: Star; items: string[] }, action 
     </section>
     ${u.items.length ? `<ul class="kit-line">${u.items.map((i) => `<li>${kitImage(i)}<span><b>${ITEM_BY_ID[i].name}</b> ${ITEM_BY_ID[i].text}</span></li>`).join('')}</ul>` : ''}
     ${action}`;
+}
+
+/** A camera's numbers while it fights. */
+export function liveCard(f: Fighter, time: number): string {
+  const d = f.def;
+  const bar = (label: string, now: number, max: number, cls: string, extra = 0) => `<div class="${cls}"><dt>${label}</dt><dd><i style="--d:${Math.max(0, Math.min(1, now / max)) * 100}%"></i><b>${Math.min(Math.ceil(now), Math.round(max))}/${Math.round(max)}${extra > 0 ? ` and ${Math.round(extra)} shield` : ''}</b></dd></div>`;
+  const list = statusOf(f, time, false);
+  const t = f.target?.alive ? f.target : null;
+  return `
+    <header class="cost-${d.cost}"><img src="${portraitUrl(d.id)}" alt="" width="64" height="64" /><div><h3>${d.name}</h3><p>${stars(f.star)}</p></div></header>
+    <dl class="bars team${f.team}">${bar('Health', f.hp, f.maxHp, 'hp', f.shield)}${bar('Exposure', f.mana, f.maxMana, 'mp')}</dl>
+    <dl class="stats">
+      ${stat('Attack', String(Math.round(f.atk)))}${stat('Speed', f.attackSpeed.toFixed(2))}${stat('Range', String(f.range))}
+      ${stat('Armor', String(Math.round(f.armor + f.buffSum('armor'))))}${stat('Coating', String(Math.round(f.coat + f.buffSum('coat'))))}${stat('Power', `${Math.round(f.power * 100)}%`)}
+    </dl>
+    ${list.length ? `<ul class="signs">${list.map((s) => `<li><span class="${s}">${STATUS[s].icon}</span>${STATUS[s].name}</li>`).join('')}</ul>` : ''}
+    <p class="aim">${t ? `<img src="${portraitUrl(t.def.id)}" alt="" width="32" height="32" /><span>${f.range > 1 ? 'Shooting at' : 'Up against'} <b>${t.def.name}</b></span>` : '<span>Looking for a target</span>'}</p>
+    <dl class="stats tally">${stat('Dealt', String(Math.round(f.dealt)))}${stat('Taken', String(Math.round(f.taken)))}${stat('Healed', String(Math.round(f.healed)))}${stat('Knockouts', String(f.kills))}</dl>`;
 }
 
 const outlookLines = ({ traits, left, all, owned }: Outlook) => `<section class="outlook">

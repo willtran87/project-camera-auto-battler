@@ -192,7 +192,10 @@ export class App {
     this.overlay.keep(new Set());
     this.arena.battle?.dispose();
     this.arena.battle = null;
+    this.arena.replaying = false;
+    this.arena.inspected = null;
     this.arena.photo = null;
+    this.stage.keepInSight([]);
     this.hud.clearBanner();
     this.hud.hideQuip();
     this.hud.clutch(false);
@@ -301,7 +304,7 @@ export class App {
   closeMenu() {
     this.hud.closeSheet();
     if (!this.game) return this.showTitle();
-    if (this.game.phase === 'shop' && !this.game.spectating) this.shop.nextChoice();
+    if (this.game.phase === 'shop' && !this.game.spectating && !this.arena.replaying) this.shop.nextChoice();
   }
 
   async copy(text: string, done: string) {
@@ -374,6 +377,10 @@ export class App {
       case 'peek': return this.hud.peek();
       case 'leave-market': g!.market = null; this.save(); return this.shop.nextChoice();
       case 'fight': return void this.arena.fight();
+      case 'replay': return void this.arena.replay();
+      case 'pause': if (!this.busy) this.arena.pause(); return;
+      case 'rewind': if (!this.busy) this.arena.rewind(); return;
+      case 'end-replay': return void this.arena.endReplay();
       case 'skip': if (!this.busy) this.arena.battle?.skip(); return;
       case 'endless': startEndless(g!); this.shop.kept = null; return void this.hud.wipe(() => { this.clearTable(); this.hud.closeSheet(); this.shop.toShop(false); });
       case 'watch': return void this.arena.watchOn();
@@ -421,6 +428,7 @@ export class App {
     for (const v of title.lineup) v.update(dt, this.time);
     this.stage.fx.update(dt * rate);
     this.stage.debris.update(dt * rate);
+    this.stage.shows.update(dt * rate);
     this.stage.render(dt);
     arena.develop(dt);
     if (this.coach && (this.coachIn -= dt) <= 0 && this.game) {

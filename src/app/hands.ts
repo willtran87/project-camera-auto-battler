@@ -75,6 +75,7 @@ export class Hands {
       if (d.act) this.app.act(d.act);
       else if (d.buy) this.app.shop.buy(+d.buy);
       else if (d.sell) this.app.shop.sell(+d.sell);
+      else if (d.tempo) this.app.arena.tempo(+d.tempo);
       else if (d.speed) {
         this.app.settings.speed = +d.speed as Settings['speed'];
         if (this.app.arena.battle) this.app.arena.battle.speed = this.app.settings.speed;
@@ -179,9 +180,9 @@ export class Hands {
       if (!this.app.game) return this.app.title.poke(e.clientX, e.clientY);
       if (this.app.paused) return;
       const uid = this.pickUnit(e.clientX, e.clientY);
-      if (uid === null) return this.app.shop.select(null);
+      if (uid === null) return this.app.arena.battle ? this.app.arena.inspect(null) : this.app.shop.select(null);
       if (this.app.shop.canAct) this.drag = { kind: 'unit', uid, x: e.clientX, y: e.clientY, moved: false };
-      else if (this.app.arena.battle && this.app.me.units.some((u) => u.uid === uid)) this.app.shop.select(uid);
+      else if (this.app.arena.battle) this.app.arena.inspect(uid === this.app.arena.inspected ? null : uid);
     });
     addEventListener('pointermove', (e) => {
       this.hoverX = e.clientX;
@@ -189,7 +190,7 @@ export class Hands {
       if (this.drag) return this.dragTo(e.clientX, e.clientY);
       if (e.target !== canvas) return;
       const over = this.app.game && this.pickUnit(e.clientX, e.clientY) !== null;
-      canvas.style.cursor = over ? 'grab' : '';
+      canvas.style.cursor = over ? (this.app.arena.battle ? 'pointer' : 'grab') : '';
       if (this.app.shop.selected === null && this.app.game?.phase === 'shop') this.explainMark(over ? null : this.app.stage.groundAt(e.clientX, e.clientY), e);
     });
     addEventListener('pointerup', (e) => this.drop(e.clientX, e.clientY));
@@ -246,6 +247,7 @@ export class Hands {
       const dragging = this.drag !== null;
       this.cancelDrag();
       if (dragging) return;
+      if (this.app.arena.inspected !== null) return this.app.arena.inspect(null);
       if (this.app.shop.selected !== null) return this.app.shop.select(null);
       this.app.hud.hideCard();
       if (this.app.hud.sheetKind === 'menu') return this.app.closeMenu();
@@ -256,7 +258,8 @@ export class Hands {
     if (!this.app.game) return;
     if (this.app.hud.sheetKind === 'choice' && /^[1-9]$/.test(k)) return void this.app.hud.part('sheet').querySelectorAll<HTMLElement>('.offers button, .stall button')[+k - 1]?.click();
     if (!table) return;
-    if (k === ' ') void this.app.arena.fight();
+    if (k === ' ' && this.app.arena.replaying) this.app.act('pause');
+    else if (k === ' ') void this.app.arena.fight();
     else if (k === 'd') this.app.shop.reroll();
     else if (k === 'f') this.app.shop.xp();
     else if (k === 'z') this.app.shop.undo();

@@ -8,13 +8,18 @@ import type { CombatEvent } from '../sim/events';
 import { cellsWithin } from '../sim/hex';
 import { BRAND, isBrand } from '../ui/icons';
 import type { Overlay } from '../ui/overlay';
+import { statusOf } from '../ui/status';
 import type { Assets } from './assets';
 import type { Looks } from './gear';
+import { LOOKS } from './shows';
+import type { Moment } from './shows';
 import { boardPos } from './stage';
 import type { Stage } from './stage';
 import { UnitView } from './unitView';
 
 const INTRO = 1.0;
+/** A boss takes its time. */
+const BOSS_INTRO = 2.7;
 /** How long the last knockout takes, in real seconds, and how slowly. */
 const FINALE = 1.15;
 const FINALE_RATE = 0.16;
@@ -27,6 +32,12 @@ export function lightOf(brand: BrandId | null): string {
   return brand === 'redd' ? '#ff3b3b' : brand === 'polaroyd' ? '#58b7ea' : brand === 'djeye' ? '#8fd0ff' : BRAND[brand].colour;
 }
 const traitLight = (id: TraitId) => (isBrand(id) ? lightOf(id) : '#ffffff');
+
+/** The colours of the two sides, as the health bars have them. */
+const sideColours = () => {
+  const s = getComputedStyle(document.documentElement);
+  return ['--ours', '--theirs'].map((n) => s.getPropertyValue(n).trim() || '#ffffff');
+};
 
 /** Moments the interface joins in with. */
 export interface BattleHooks {
@@ -43,6 +54,10 @@ export class BattleView {
   readonly views = new Map<number, UnitView>();
   speed = 1;
   finished = false;
+  /** Holds everything where it is. */
+  paused = false;
+  /** The camera being looked at, whose target lights up too. */
+  inspected: number | null = null;
   /** How fast the battle is running compared to the clock on the wall, everything included. */
   rate = 1;
   /** Sim steps taken, so battles elsewhere can keep up. */
@@ -65,6 +80,10 @@ export class BattleView {
   private readonly m = new THREE.Matrix4();
   /** What each camera's traits put under it. */
   private readonly aura = new Map<number, string>();
+  /** Until when each camera counts as being healed. */
+  private readonly healing = new Map<number, number>();
+  private readonly intro: number;
+  private readonly colours = sideColours();
 
   constructor(
     private readonly stage: Stage,
@@ -79,7 +98,9 @@ export class BattleView {
   ) {
     overlay.keep(new Set());
     const started = combat.time > 0;
-    if (started) this.clock = INTRO;
+    const boss = combat.fighters.find((f) => f.def.big && f.def.big > 1);
+    this.intro = boss && !started ? BOSS_INTRO : INTRO;
+    if (started) this.clock = this.intro;
     let i = 0;
     for (const f of combat.fighters) {
       this.fighters.set(f.uid, f);
@@ -92,6 +113,8 @@ export class BattleView {
         if (started) {
           v.put(home);
           v.face(side * -1.2, true);
+        } else if (f === boss) {
+          this.bigEntrance(v, f, home, side);
         } else {
           v.put(home.clone().add(new THREE.Vector3(9 * side, 0, 0)));
           v.face(side * -1.2, true);
@@ -110,6 +133,46 @@ export class BattleView {
       this.views.set(f.uid, v);
     }
     this.enter(started);
+  }
+
+  /** The lights go down, and something large arrives. */
+  private bigEntrance(v: UnitView, f: Fighter, home: THREE.Vector3, side: number) {
+    const { stage } = this;
+    v.face(side * -1.2, true);
+    this.after(0, () => {
+      stage.dim(0.75);
+      stage.focus(home, 0.35);
+    });
+    const land = f.def.id === 'obscura' ? 1.35 : 1.75;
+    if (f.def.id === 'obscura') {
+      // Dropped from the sky, like a house.
+      v.put(home.clone().setY(13));
+      this.after(land - 0.55, () => v.fallTo(home, 0.55));
+    } else {
+      // On foot, and every step shakes the table.
+      v.put(home.clone().add(new THREE.Vector3(8.5 * side, 0, 0)));
+      this.after(0.1, () => v.walkTo(home, land - 0.1));
+      for (let t = 0.35; t < land; t += 0.35) {
+        this.after(t, () => {
+          stage.jolt(0.4);
+          sound.thump();
+          stage.fx.ring(v.root.position, 1.5, '#ffffff', 0.35);
+        });
+      }
+    }
+    this.after(land, () => {
+      stage.jolt(1);
+      sound.smash();
+      sound.charge();
+      stage.fx.blast(home, 3, '#ffcf7a');
+      stage.fx.spotlight(home, 2.6, 1.3);
+      v.cast();
+      v.perform('shake');
+    });
+    this.after(this.intro - 0.15, () => {
+      stage.dim(0);
+      stage.focus();
+    });
   }
 
   /** Every trait that is switched on introduces itself, and the strongest leave a ring under their cameras. */
@@ -151,6 +214,10 @@ export class BattleView {
   }
 
   update(realDt: number) {
+    if (this.paused) {
+      this.rate = 0;
+      return this.lookAfter(0, realDt);
+    }
     this.sinceHold += realDt;
     this.hold = Math.max(0, this.hold - realDt);
     this.slow = Math.max(0, this.slow - realDt);
@@ -162,7 +229,7 @@ export class BattleView {
       this.later = this.later.filter((l) => l.at > this.clock);
       for (const l of due) l.run();
     }
-    if (this.clock > INTRO && !this.combat.over) {
+    if (this.clock > this.intro && !this.combat.over) {
       this.lag += dt;
       while (this.lag >= DT && !this.combat.over) {
         this.lag -= DT;
@@ -172,8 +239,13 @@ export class BattleView {
     }
     this.flushNumbers();
     this.drama(realDt);
+    this.lookAfter(dt, realDt);
+  }
 
+  /** Everything that has to follow the cameras about: bars, rings, cracks and smoke. */
+  private lookAfter(dt: number, realDt: number) {
     const { halos, cracks } = this.stage.fx;
+    const target = this.inspected === null ? null : this.fighters.get(this.inspected)?.target;
     this.smokeIn -= dt;
     const smoke = this.smokeIn <= 0;
     if (smoke) this.smokeIn = 0.42;
@@ -187,28 +259,33 @@ export class BattleView {
         continue;
       }
       const busy = f.target?.alive ? this.views.get(f.target.uid) : null;
-      if (busy && !v.stunned && this.clock > INTRO) {
+      if (busy && !v.stunned && this.clock > this.intro) {
         v.faceTowards(busy.root.position.x - v.root.position.x, busy.root.position.z - v.root.position.z);
       }
       const health = f.hp / f.maxHp;
       v.hurt = 1 - health;
       const aura = this.aura.get(f.uid);
       if (aura && this.clock > 0.6) halos.lay(v.root.position, 0.66 * v.size, aura);
+      if (f.uid === this.inspected) halos.lay(v.root.position, 0.86 * v.size, '#ffffff', 0.05);
+      else if (f === target) halos.lay(v.root.position, (0.86 + Math.sin(this.clock * 8) * 0.05) * v.size, '#ff4536', 0.05);
       if (health < 0.55) cracks.add(v.lensMatrix(this.m, health < 0.28 ? 0.62 : 0.44));
       if (smoke && health < 0.28) this.stage.fx.smoke(v.centre(), 0.55 * v.size);
       this.overlay.sync(f.uid, v, {
         star: f.star,
         items: f.items,
         bars: { hp: f.hp, shield: f.shield, maxHp: f.maxHp, mana: f.mana / f.maxMana, team: f.team },
+        status: statusOf(f, this.combat.time, (this.healing.get(f.uid) ?? 0) > this.clock),
       });
     }
     halos.end();
     cracks.end();
+    this.overlay.settle(realDt);
+    this.stage.keepInSight(this.combat.fighters.filter((f) => f.alive && this.views.has(f.uid)).map((f) => ({ view: this.views.get(f.uid)!, color: this.colours[f.team] })));
   }
 
   /** One camera left on your side and the battle not over: lean in. */
   private drama(realDt: number) {
-    if (this.mine === null || this.combat.over || this.clock <= INTRO) return;
+    if (this.mine === null || this.combat.over || this.clock <= this.intro) return;
     const own = this.combat.fighters.filter((f) => f.alive && f.team === this.mine);
     const started = this.combat.fighters.filter((f) => f.team === this.mine).length;
     const lone = own.length === 1 && started > 1 ? own[0] : null;
@@ -248,8 +325,8 @@ export class BattleView {
 
   private play(e: CombatEvent) {
     // Joining a battle halfway, something may still arrive from a camera that was gone before we were.
-    const { uid, src, target, from, to, kind } = e as unknown as Partial<Record<string, number>> & { kind?: string };
-    const named = [uid, src, target, from, kind === 'shot' || kind === 'bolt' || kind === 'print' ? to : undefined];
+    const { uid, src, target, from, to, by, kind } = e as unknown as Partial<Record<string, number>> & { kind?: string };
+    const named = [uid, src, target, from, by, kind === 'shot' || kind === 'bolt' || kind === 'print' ? to : undefined];
     if (named.some((id) => id !== undefined && !this.views.has(id))) return;
     const { fx } = this.stage;
     const view = (uid: number) => this.views.get(uid)!;
@@ -285,6 +362,7 @@ export class BattleView {
         v.hit(Math.min(1, share * 5));
         this.tally(e.uid, e.kind === 'flash' ? 'flash' : 'shot', e.amount, e.crit);
         const src = who(e.src);
+        if (e.source === 'ability') LOOKS[src.def.id]?.hit?.(this.moment(e.src, e.uid), v);
         const melee = e.source === 'attack' && src.range <= 1 && e.kind === 'shot';
         if (melee) {
           this.hear(v.root.position, () => sound.thump());
@@ -298,6 +376,7 @@ export class BattleView {
       }
       case 'heal':
         this.tally(e.uid, 'heal', e.amount);
+        this.healing.set(e.uid, this.clock + 0.9);
         break;
       case 'shield':
         fx.ring(view(e.uid).root.position, 0.95, '#ffffff', 0.5);
@@ -311,8 +390,9 @@ export class BattleView {
         v.cast();
         this.hear(v.root.position, () => sound.flash());
         fx.pop(v.muzzleWorld(), 1.5, '#ffffff', 0.24);
+        LOOKS[f.def.id]?.cast?.(this.moment(e.uid, e.target));
         if (f.def.cost === 5) this.signature(f, v);
-        else this.overlay.float(v.centre().add(new THREE.Vector3(0, 1.1, 0)), f.def.ability.name, 'name');
+        else this.label(v, f.def.ability.name, f.team);
         break;
       }
       case 'stun':
@@ -322,7 +402,7 @@ export class BattleView {
         const v = view(e.uid);
         fx.ring(v.root.position, 1.5, '#ffe169', 0.7);
         fx.pop(v.centre(), 2, '#ffe169', 0.35);
-        this.overlay.float(v.centre().add(new THREE.Vector3(0, 0.9, 0)), 'Not done yet', 'name');
+        this.label(v, 'Not done yet', who(e.uid).team);
         sound.upgrade();
         break;
       }
@@ -352,6 +432,11 @@ export class BattleView {
     }
   }
 
+  /** Words at a camera's feet, where neither its bars nor its prop are in the way. */
+  private label(v: UnitView, text: string, team: Team) {
+    this.overlay.float(v.root.position.clone().add(new THREE.Vector3(0, 0, 0.62)), text, `name team${team}`);
+  }
+
   /** A five-gold camera's ability stops the show. */
   private signature(f: Fighter, v: UnitView) {
     this.hooks.signature(f);
@@ -378,55 +463,71 @@ export class BattleView {
     this.after(FINALE * FINALE_RATE + 0.55 * Math.max(1, this.speed), () => (this.finished = true));
   }
 
+  /** Who is involved in an ability, with its prop at hand. */
+  private moment(by: number, target: number): Moment {
+    const me = this.views.get(by)!;
+    return { me, them: this.views.get(target)!, play: (life, size, step, stays) => this.stage.shows.play(`fx_${me.id}`, life, size, step, stays) };
+  }
+
   private effect(e: Extract<CombatEvent, { t: 'fx' }>) {
     const { fx } = this.stage;
     const view = (uid: number) => this.views.get(uid)!;
-    const color = (uid: number) => lightOf(this.fighters.get(uid)!.def.brand);
+    const s = e.by === undefined ? null : this.moment(e.by, e.by);
+    const look = s && LOOKS[s.me.id];
+    const light = look?.light ?? '#ffffff';
     switch (e.kind) {
       case 'splash':
         fx.ring(boardPos(e.cell), 1.6, '#2a1a12', 0.3);
         break;
       case 'blast':
-        fx.blast(boardPos(e.cell), e.radius * 1.45 + 0.35, '#ffffff');
+        fx.blast(boardPos(e.cell), e.radius * 1.45 + 0.35, light);
         if (e.radius >= 1) this.stage.jolt(0.25 * e.radius);
         this.hear(boardPos(e.cell), () => sound.thump());
         break;
       case 'zone':
         fx.zone(cellsWithin(e.cell, e.radius).map(boardPos), e.dur, e.radius > 1 ? '#20306b' : '#e9edf0');
+        look?.aim?.(s!, boardPos(e.cell), e.dur);
+        break;
+      case 'aim':
+        look?.aim?.(s!, boardPos(e.cell), e.dur);
         break;
       case 'shot':
-        fx.shot(view(e.from).muzzleWorld(), view(e.to).centre(), e.dur, color(e.from), true);
+      case 'print':
+        look?.thrown?.(s!, view(e.to), e.dur);
+        if (!look?.thrown || look.lit) fx.shot(view(e.from).muzzleWorld(), view(e.to).centre(), e.dur, light, true);
+        this.after(e.dur, () => fx.pop(view(e.to).centre(), 0.9, light, 0.2));
         this.hear(view(e.from).root.position, () => sound.shutter());
         break;
       case 'bolt':
-        fx.bolt(view(e.from).centre(), view(e.to).centre(), e.dur, '#3f6bff');
+        fx.bolt(view(e.from).centre(), view(e.to).centre(), e.dur, light);
+        look?.thrown?.(s!, view(e.to), e.dur);
         this.hear(view(e.to).root.position, () => sound.flash());
-        break;
-      case 'print':
-        fx.print(view(e.from).centre(), view(e.to).centre(), e.dur, this.assets.portraits.get(view(e.to).id));
         break;
       case 'beam':
       case 'wave': {
         const from = view(e.from).muzzleWorld();
         const dir = boardPos(e.cell).sub(view(e.from).root.position).setY(0).normalize();
+        look?.line?.(s!, from, dir, e.dur);
         if (e.kind === 'beam') {
-          fx.beam(from, dir, e.dur, '#ff9d2e');
+          fx.beam(from, dir, e.dur, light);
           this.stage.jolt(0.4);
-        } else fx.wave(from, dir, e.dur, '#ff4a4a');
+        } else fx.wave(from, dir, e.dur, light);
         break;
       }
       case 'ring':
-        fx.ring(view(e.from).root.position, e.radius * 1.3, '#ffffff', 0.5);
+        fx.ring(view(e.from).root.position, e.radius * 1.3, light, 0.5);
+        look?.ring?.(s!, view(e.from));
         break;
       case 'dive': {
         const v = view(e.from);
         const back = v.root.position.clone();
+        look?.aim?.(s!, boardPos(e.cell), e.dur);
         v.leapTo(boardPos(e.cell), e.dur);
         this.after(e.dur + 0.12, () => v.leapTo(back, 0.35));
         break;
       }
       case 'drop':
-        fx.landing(boardPos(e.cell), e.dur);
+        look?.aim?.(s!, boardPos(e.cell), e.dur);
         this.after(e.dur, () => this.stage.jolt(0.7));
         break;
       case 'cut':
@@ -457,6 +558,8 @@ export class BattleView {
     }
     this.stage.fx.clear();
     this.stage.debris.clear();
+    this.stage.shows.clear();
+    this.stage.keepInSight([]);
     this.stage.focus();
     this.stage.dim(0);
   }

@@ -31,7 +31,7 @@ export class Figure {
   readonly nodes: Record<string, THREE.Object3D> = {};
   private drives: { mesh: THREE.BatchedMesh; instance: number; node: THREE.Object3D }[] = [];
 
-  constructor(readonly model: Model['nodes'], pieces: readonly Piece[], claim: (p: Piece) => number) {
+  constructor(readonly model: Model['nodes'], pieces: readonly Piece[], claim: (p: Piece) => number, private readonly gone: (f: Figure) => void = () => {}) {
     for (const [name, at] of Object.entries(model)) {
       const o = (this.nodes[name] = new THREE.Object3D());
       o.position.fromArray(at);
@@ -54,6 +54,18 @@ export class Figure {
     }
   }
 
+  /** Show or hide it without moving it. */
+  reveal(visible: boolean) {
+    for (const d of this.drives) d.mesh.setVisibleAt(d.instance, visible);
+  }
+
+  /** Everything of it that is on show, hidden. Returns how to bring it back. */
+  hush(): () => void {
+    const on = this.drives.filter((d) => d.mesh.getVisibleAt(d.instance));
+    for (const d of on) d.mesh.setVisibleAt(d.instance, false);
+    return () => on.forEach((d) => d.mesh.setVisibleAt(d.instance, true));
+  }
+
   /** Colour the whole model. White leaves every authored colour exactly as it is. */
   tint(color: THREE.Color) {
     for (const d of this.drives) d.mesh.setColorAt(d.instance, color);
@@ -66,6 +78,7 @@ export class Figure {
   dispose() {
     for (const d of this.drives) d.mesh.deleteInstance(d.instance);
     this.drives = [];
+    this.gone(this);
   }
 }
 
@@ -77,6 +90,8 @@ export class ModelBatch {
   readonly group = new THREE.Group();
   private readonly meshes: { paint: THREE.BatchedMesh; leather?: THREE.BatchedMesh };
   private readonly models = new Map<string, { nodes: Model['nodes']; pieces: Piece[] }>();
+  private readonly figures = new Set<Figure>();
+  private readonly own: { paint: THREE.Material; leather: THREE.Material };
 
   constructor(
     paint: Paint, room: { paint: Room; leather?: Room }, castShadow: boolean, instances: number, material: THREE.Material = paint.paint,
@@ -97,6 +112,7 @@ export class ModelBatch {
       this.group.add(m);
       return m;
     };
+    this.own = { paint: material, leather: paint.leather };
     this.meshes = { paint: make(room.paint, material, false), leather: room.leather && make(room.leather, paint.leather, true) };
   }
 
@@ -137,10 +153,23 @@ export class ModelBatch {
       // Someone else may have left a tint behind in this place.
       if (this.tints) mesh.setColorAt(i, WHITE);
       return i;
-    });
+    }, (gone) => this.figures.delete(gone));
+    this.figures.add(f);
     // Out of sight until someone has given it a place.
     f.sync(false);
     return f;
+  }
+
+  /** Hide every figure for a moment. Returns a way to bring back exactly what was on show. */
+  hush(): () => void {
+    const back = [...this.figures].map((f) => f.hush());
+    return () => back.forEach((b) => b());
+  }
+
+  /** Draw everything with another material, or with its own again. */
+  dress(material: THREE.Material | null) {
+    this.meshes.paint.material = material ?? this.own.paint;
+    if (this.meshes.leather) this.meshes.leather.material = material ?? this.own.leather;
   }
 
   /** Models on show, counted in batch entries. */

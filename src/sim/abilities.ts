@@ -182,6 +182,7 @@ const CASTS: Record<string, Cast> = {
   },
   geefx(c, f) {
     const cell = c.busiestCell(f, 2);
+    c.emit({ t: 'fx', kind: 'aim', cell, dur: 0.45 });
     c.after(0.45, () => {
       c.emit({ t: 'fx', kind: 'blast', cell, radius: 2.4 });
       for (const e of c.enemiesNear(f, cell, 2)) flash(c, f, e, f.pow('dmg'));
@@ -236,6 +237,7 @@ const CASTS: Record<string, Cast> = {
     launch(c, f, t, 'bolt', 0.25, () => {
       flash(c, f, t, f.pow('dmg'));
       t.manaLockUntil = Math.max(t.manaLockUntil, c.time + 3);
+      t.mutedUntil = c.time + 3;
     }, 0.1);
   },
   tripp35(c, f, t) {

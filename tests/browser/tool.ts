@@ -7,6 +7,8 @@ import * as schedule from '../../src/game/schedule';
 import * as state from '../../src/game/state';
 import type { Game, Mode, RunOptions } from '../../src/game/state';
 import { boardPos } from '../../src/render/stage';
+import { Combat } from '../../src/sim/combat';
+import type { FighterSpec } from '../../src/sim/combat';
 
 interface Jump { seed?: number; mode?: Mode; opts?: RunOptions; hp?: number; clear?: boolean }
 
@@ -43,6 +45,42 @@ const tool = {
   /** Where a cell or a camera is on the screen. */
   cell: (c: number): { x: number; y: number } => window.autofocus.stage.toScreen(boardPos(c)),
   unit: (uid: number): { x: number; y: number } => window.autofocus.stage.toScreen(window.autofocus.views.get(uid).centre()),
+
+  /** Put a battle between any two teams on the table, in the middle of a run. The clock is the caller's from here on. */
+  battle(a: FighterSpec[], b: FighterSpec[], seed = 1): Combat {
+    const app = window.autofocus;
+    const { stage, arena, hud } = app;
+    stage.renderer.setAnimationLoop(null);
+    app.clearTable();
+    const combat = new Combat(a, b, seed);
+    arena.list = [{ pair: { home: app.me.id, away: 1, ghost: false }, combat }];
+    hud.setScreen('battle');
+    stage.setGrid(true, true);
+    stage.frame(hud.insets(), 'battle', true);
+    arena.show(0);
+    return combat;
+  },
+
+  /** Have one camera use its ability on three others, with two friends beside it, and stop `after` seconds later. */
+  cast(id: string, after = 0.3): { shown: number; peak: number } {
+    const app = window.autofocus;
+    const mine = [{ id, cell: 18 }, { id: 'kay1000', cell: 9 }, { id: 'aewon', cell: 33 }];
+    const theirs = [{ id: 'tuff', cell: 27 }, { id: 'instacks', cell: 34 }, { id: 'zero12', cell: 19 }];
+    const spec = (u: { id: string; cell: number }, i: number): FighterSpec => ({ uid: 9000 + i, star: 1, items: [], ...u });
+    const c = tool.battle(mine.map(spec), theirs.map((u, i) => spec(u, i + 5)));
+    for (const f of c.fighters) Object.assign(f, { hp: f.maxHp * 0.6, maxMana: 9999, atk: 1 });
+    const f = c.fighters[0];
+    f.maxMana = f.mana = f.def.mana;
+    app.stage.shows.clear();
+    let peak = 0;
+    for (let i = 0; i < 160 && f.mana >= f.maxMana; i++) tool.run(0.05);
+    f.maxMana = 9999;
+    for (let t = 0; t < after; t += 0.05) {
+      tool.run(0.05);
+      peak = Math.max(peak, app.stage.shows.count);
+    }
+    return { shown: app.stage.shows.count, peak };
+  },
 
   /** Let the game run on without waiting for the clock. Only the last moment is drawn. */
   run(seconds: number) {

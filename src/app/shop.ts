@@ -18,7 +18,6 @@ import { benchPos, boardPos, paperFor } from '../render/stage';
 import { UnitView } from '../render/unitView';
 import { unitCard } from '../ui/cards';
 import type { Outlook } from '../ui/cards';
-import { tooMany } from '../ui/hud';
 import { isBrand } from '../ui/icons';
 import type { KeptRow } from '../ui/report';
 import * as sheets from '../ui/sheets';
@@ -33,7 +32,7 @@ export class Shop {
   /** Camera whose slide is being looked at, so its copies on the table light up. */
   twin: string | null = null;
   traitLevels = new Map<TraitId, number>();
-  kept: { rows: KeptRow[]; open: boolean } | null = null;
+  kept: { rows: KeptRow[]; open: boolean; why: string } | null = null;
 
   constructor(private readonly app: App) {}
 
@@ -159,7 +158,8 @@ export class Shop {
 
   /** Cameras look at the pointer, and carry their stars and kit. */
   update(at: THREE.Vector3 | null) {
-    const { views, stage, overlay, time, me } = this.app;
+    const { views, stage, overlay, me } = this.app;
+    const { time } = this.app;
     for (const u of me.units) {
       const v = views.get(u.uid);
       if (!v) continue;
@@ -167,10 +167,12 @@ export class Shop {
       if (this.twin === u.id) stage.fx.halos.lay(v.root.position, 0.72 + Math.sin(time * 7) * 0.05, u.star === 1 ? '#ffffff' : '#ffd451', 0.06);
       overlay.sync(u.uid, v, u);
     }
+    overlay.settle(1 / 60);
+    stage.keepInSight(me.units.filter((u) => u.cell !== null && views.has(u.uid)).map((u) => ({ view: views.get(u.uid)!, color: '#ffffff' })));
   }
 
   get canAct() {
-    return this.app.game?.phase === 'shop' && !this.app.busy && (this.app.hud.sheetKind === null);
+    return this.app.game?.phase === 'shop' && !this.app.busy && !this.app.arena.replaying && (this.app.hud.sheetKind === null);
   }
 
   buy(slot: number) {
@@ -217,7 +219,8 @@ export class Shop {
   crowded() {
     const [u] = surplus(this.app.me);
     const full = freeBench(this.app.me) === null;
-    this.refuse(tooMany(this.app.me), full ? { label: `Sell the ${unitDef(u.id).name} for ${sellValue(u)}`, act: 'sell-surplus' } : undefined);
+    // What to do about it is written over the table already.
+    this.refuse(full ? 'Too many cameras, and your case is full.' : 'Too many cameras on the table.', full ? { label: `Sell the ${unitDef(u.id).name} for ${sellValue(u)}`, act: 'sell-surplus' } : undefined);
   }
 
   /** Five-gold cameras announce themselves, unless they were on the table already. */

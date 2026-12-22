@@ -47,6 +47,18 @@ lib.PALETTE.update({
     'sky_moon': ('#0b0d16', 0.0, 1.0, {}),
     'star': ('#ffffff', 0.0, 0.5, {'emit': ('#ffffff', 1.8)}),
     'earth_sea': ('#2f7fd6', 0.0, 0.5, {'emit': ('#2b74c4', 0.35)}),
+    # abilities
+    'cheese': ('#ffcb45', 0.0, 0.5, {}),
+    'cheese_dark': ('#dc9a1e', 0.0, 0.6, {}),
+    'pickle': ('#5d8f2c', 0.0, 0.34, {}),
+    'pickle_light': ('#8fbc4a', 0.0, 0.4, {}),
+    'flame': ('#ff6a1f', 0.0, 0.5, {'emit': ('#ff5a10', 1.1)}),
+    'flame_hot': ('#ffd75a', 0.0, 0.5, {'emit': ('#ffc83a', 1.5)}),
+    'sunshine': ('#ffc62e', 0.0, 0.5, {'emit': ('#ffb21a', 1.0)}),
+    'tea': ('#a5521d', 0.0, 0.12, {}),
+    'sky_print': ('#7fc4ea', 0.0, 0.4, {}),
+    'hill': ('#4f9d57', 0.0, 0.6, {}),
+    'hill_far': ('#7fbf9a', 0.0, 0.6, {}),
     'earth_land': ('#58b368', 0.0, 0.7, {'emit': ('#4aa05a', 0.3)}),
 })
 

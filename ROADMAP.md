@@ -76,25 +76,25 @@ Numbered as agreed on 2026-12-22. All 53 are built, tested and seen working in t
 Asked for on 2026-12-22, all 50. Same rule: tick one only when it is built, tested and seen working.
 
 ## Problems found
-- [ ] 1. Dead end with a full case when an assignment ends
-- [ ] 2. Restart asks first
+- [x] 1. Dead end with a full case when an assignment ends
+- [x] 2. Restart asks first
 - [ ] 3. Higher trait levels never do worse than lower ones
 - [ ] 4. Weak and strong perks evened out
-- [ ] 5. Assignment and perk labels say what they do
-- [ ] 6. Shop odds shown
-- [ ] 7. Cameras no longer hide each other and their bars
-- [ ] 8. Small text and cut-off rival names
+- [x] 5. Assignment and perk labels say what they do
+- [x] 6. Shop odds shown
+- [x] 7. Cameras no longer hide each other and their bars
+- [x] 8. Small text and cut-off rival names
 
 ## Battle clarity
-- [ ] 9. Outline or see-through for blocked cameras
-- [ ] 10. Health bars move apart
-- [ ] 11. Backing behind damage numbers and ability names
-- [ ] 12. A distinct look for every ability
-- [ ] 13. Icons for stunned, shielded, sped up, healing
-- [ ] 14. Click a camera mid-battle for live stats and its target
-- [ ] 15. Hide the case during battles
-- [ ] 16. A short reason why you lost
-- [ ] 17. Replay the last battle, with pause and slow motion
+- [x] 9. Outline or see-through for blocked cameras
+- [x] 10. Health bars move apart
+- [x] 11. Backing behind damage numbers and ability names
+- [x] 12. A distinct look for every ability
+- [x] 13. Icons for stunned, shielded, sped up, healing
+- [x] 14. Click a camera mid-battle for live stats and its target
+- [x] 15. Hide the case during battles
+- [x] 16. A short reason why you lost
+- [x] 17. Replay the last battle, with pause and slow motion
 
 ## Animation and visuals
 - [ ] 18. Attack animation per camera type
@@ -103,7 +103,7 @@ Asked for on 2026-12-22, all 50. Same rule: tick one only when it is built, test
 - [ ] 21. Moving sets
 - [ ] 22. Contact shadows, and soft focus on the title
 - [ ] 23. Lens reflections that match the set
-- [ ] 24. A proper entrance for the boss
+- [x] 24. A proper entrance for the boss
 - [ ] 25. A stronger scene for winning a run
 
 ## Sound
@@ -115,14 +115,14 @@ Asked for on 2026-12-22, all 50. Same rule: tick one only when it is built, test
 - [ ] 31. Music dips under big moments
 
 ## Planning and strategy
-- [ ] 32. Suggested teams, with a pinned goal shown in the shop
-- [ ] 33. Preview what a camera does to your traits
-- [ ] 34. Copies left of a camera
+- [x] 32. Suggested teams, with a pinned goal shown in the shop
+- [x] 33. Preview what a camera does to your traits
+- [x] 34. Copies left of a camera
 - [ ] 35. A sandbox for testing teams
 - [ ] 36. Filters, sorting and a 3D view in Meet the cameras
-- [ ] 37. Perks that can be upgraded or swapped later
-- [ ] 38. A second boss and more special rounds
-- [ ] 39. Rivals who react to your team
+- [x] 37. Perks that can be upgraded or swapped later
+- [x] 38. A second boss and more special rounds
+- [x] 39. Rivals who react to your team
 - [ ] 40. Balance tested against human-style play
 
 ## Comfort and access

@@ -134,9 +134,7 @@ describe('effects', () => {
     fx.smoke(a);
     fx.spotlight(a, 1, 1);
     fx.confetti(a, 6, ['#f00', '#0f0']);
-    fx.landing(a, 1, new THREE.Texture());
-    fx.print(a, b, 1, new THREE.Texture());
-    fx.memento(a);
+    fx.memento(a, new THREE.Texture());
     fx.bolt(a, b, 1, '#00f');
     fx.beam(a, b, 1, '#f80');
     fx.wave(a, new THREE.Vector3(1, 0, 0), 1, '#f44');

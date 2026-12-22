@@ -72,8 +72,8 @@ describe('packed models', () => {
           u.verts += p.verts;
           u.indices += p.indices;
         }
-        // Shared corners: a file without an index would have three vertices per triangle.
-        expect(p.verts / (p.indices / 3)).toBeLessThan(2);
+        // Shared corners: a file without an index would have three vertices per triangle. Flat boxes have exactly two.
+        expect(p.verts / (p.indices / 3), id).toBeLessThanOrEqual(2);
       }
     }
     expect(used).toEqual(manifest.room);
@@ -86,9 +86,10 @@ describe('packed models', () => {
   });
 
   it('stays small', () => {
-    const size = (set: boolean) => [...packed].reduce((s, [id, b]) => s + (id.startsWith('set_') === set ? b.length : 0), 0);
-    expect(size(false)).toBeLessThan(4e6);
-    expect(size(true)).toBeLessThan(0.6e6);
+    const size = (kind: RegExp) => [...packed].reduce((s, [id, b]) => s + (kind.test(id) ? b.length : 0), 0);
+    expect(size(/^(?!set_|fx_)/)).toBeLessThan(4e6);
+    expect(size(/^set_/)).toBeLessThan(0.6e6);
+    expect(size(/^fx_/)).toBeLessThan(0.4e6);
   });
 
   it('refuses a model it could not restore exactly', () => {

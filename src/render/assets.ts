@@ -11,8 +11,8 @@ export const setUrl = (id: string) => `${base}sets/${id}.webp`;
 export const itemUrl = (id: string) => `${base}items/${id}.webp`;
 
 const models = data.models as Record<string, { v: string; height: number; box?: number[]; shelf?: number[] }>;
-/** Everything besides the table and the cameras: kit, pins, straps and bits that fly off. */
-export const PROPS = Object.keys(models).filter((id) => /^(kit|sticker|bit)_|^(applebox|lookstrap)$/.test(id));
+/** Everything besides the table and the cameras: kit, pins, straps, bits that fly off and what abilities bring on. */
+export const PROPS = Object.keys(models).filter((id) => /^(kit|sticker|bit|fx)_|^(applebox|lookstrap)$/.test(id));
 /** How far a camera's body reaches: left, right, bottom, top, back, front, and how high it is at three points along the top. */
 export const bodyOf = (id: string) => ({ box: models[id].box!, shelf: models[id].shelf! });
 /** Top of a model above the table, in metres. */

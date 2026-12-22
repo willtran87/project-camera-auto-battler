@@ -10,6 +10,9 @@ import { ModelBatch } from './batch';
 import { rehearsed } from './rehearse';
 import type { Figure } from './batch';
 import { Debris } from './debris';
+import { Shows } from './shows';
+import { XRay, blocked } from './xray';
+import type { Seen } from './xray';
 import { FxLayer } from './fx';
 import { MOODS } from './mood';
 import type { Mood } from './mood';
@@ -37,8 +40,8 @@ export const boardPos = (cell: number) => {
 
 /** Parts of the set that cast no shadow. The bench and the props around it do. */
 const SHADOWLESS = ['Table', 'Sweep', 'Lights'];
-/** Batch entries to start with: thirty cameras of three moving parts each. The batch grows if that runs out. */
-const ENTRIES = 92;
+/** Batch entries to start with: thirty cameras of three moving parts each, their kit, and a few dozen props. The batch grows if that runs out. */
+const ENTRIES = 220;
 
 /** Nothing moves these, so their matrices are worked out once. */
 function freeze<T extends THREE.Object3D>(o: T): T {
@@ -67,6 +70,10 @@ export class Stage {
   readonly cameras: ModelBatch;
   readonly paint = new Paint();
   readonly debris: Debris;
+  readonly shows: Shows;
+  private readonly xray: XRay;
+  /** Cameras that should be visible even behind others. */
+  private seen: readonly Seen[] = [];
   /** Whether the picture may shake. */
   shakes = true;
   private readonly paper = new THREE.Color(paperFor(1));
@@ -109,7 +116,7 @@ export class Stage {
   private readonly size = { w: 0, h: 0 };
 
   constructor(canvas: HTMLCanvasElement) {
-    const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
+    const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' }));
     r.setPixelRatio(Math.min(devicePixelRatio, 2));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
@@ -138,6 +145,8 @@ export class Stage {
     this.paint.setPaper(this.paper);
     this.cameras = new ModelBatch(this.paint, data.room, true, ENTRIES);
     this.debris = new Debris(this.cameras);
+    this.shows = new Shows(this.cameras);
+    this.xray = new XRay(this.cameras, this.paint);
     this.scene.add(this.cameras.group, freeze(this.grid), this.fx.group, this.fx.marks);
 
     // Hex marks, printed on the paper in a darker tone of itself.
@@ -189,7 +198,7 @@ export class Stage {
     const blank = make();
     this.scene.environment = blank.texture;
     await pause();
-    const compiling = [this.renderer.compileAsync(this.scene, this.camera), this.prepareOffscreen(this.shadowSample.group, this.scene)];
+    const compiling = [this.renderer.compileAsync(this.scene, this.camera), this.prepareOffscreen(this.shadowSample.group, this.scene), this.renderer.compileAsync(this.xray.sample.group, this.camera)];
     await light.ready();
     this.scene.environment = make().texture;
     blank.dispose();
@@ -277,7 +286,7 @@ export class Stage {
     const at = this.places.has(this.place) ? this.place : 'studio';
     for (const [id, batches] of this.places) for (const b of batches) b.group.visible = id === at;
     this.set?.show('Props', at === 'studio');
-    this.set?.show('Bench', this.shot === 'shop' || this.shot === 'battle');
+    this.set?.show('Bench', this.shot === 'shop');
   }
 
   setMood(id: keyof typeof MOODS) {
@@ -531,5 +540,11 @@ export class Stage {
     }
     this.camera.lookAt(look);
     this.renderer.render(this.scene, this.camera);
+    this.xray.draw(this.renderer, this.camera, blocked(this.seen, this.camera));
+  }
+
+  /** Keep these in sight, whoever stands in front of them. */
+  keepInSight(list: readonly Seen[]) {
+    this.seen = list;
   }
 }
