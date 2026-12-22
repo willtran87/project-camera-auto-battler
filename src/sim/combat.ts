@@ -419,6 +419,7 @@ export class Combat {
       const base = perkBase(id);
       const two = base !== id;
       if (base === 'preroll') mine.forEach((f) => (f.mana += two ? 45 : 20));
+      else if (base === 'wide') mine.forEach((f) => f.grow(two ? 0.88 : 0.92));
       else if (base === 'vintage') mine.forEach((f) => f.def.cost <= 2 && f.grow(two ? 1.4 : 1.2));
       else if (base === 'darkroom') mine.forEach((f) => (f.regenPerSec += two ? 0.035 : 0.015));
       else if (base === 'contact') {

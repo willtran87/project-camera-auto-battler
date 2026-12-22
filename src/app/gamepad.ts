@@ -1,3 +1,5 @@
+import { buzzPad } from './buzz';
+
 /**
  * Controller support. The left stick moves a pointer that acts as a mouse, so everything in the
  * game works with it, and the other buttons do what the keyboard does.
@@ -5,6 +7,8 @@
 const DEAD = 0.18;
 /** Screen heights per second at full tilt. */
 const SPEED = 1.05;
+/** PlayStation controllers, by name or by the maker's number. They have shapes on their buttons. */
+const SONY = /054c|dualsense|dualshock|playstation/i;
 /** Standard mapping: button number to the key it stands for. */
 const KEYS: Record<number, string> = { 1: 'Escape', 2: 'e', 3: 'd', 4: 'z', 5: 'f', 9: ' ' };
 
@@ -34,7 +38,9 @@ export class Pad {
     addEventListener('gamepaddisconnected', () => this.show(false));
   }
 
-  private show(on: boolean) {
+  private show(on: boolean, pad: Gamepad | null = null) {
+    if (on) document.body.classList.toggle('ps', SONY.test(pad?.id ?? ''));
+    buzzPad(on ? pad : null);
     if (this.active === on) return;
     this.active = on;
     this.dot.hidden = !on;
@@ -57,7 +63,7 @@ export class Pad {
     const now = pad.buttons.map((b) => b.pressed);
     const pushed = now.some((p, i) => p && !this.was[i]);
     if (!dx && !dy && !pushed && !this.pressed) return void (this.was = now);
-    this.show(true);
+    this.show(true, pad);
     this.x = Math.max(0, Math.min(innerWidth - 1, this.x + dx * dt * innerHeight * SPEED));
     this.y = Math.max(0, Math.min(innerHeight - 1, this.y + dy * dt * innerHeight * SPEED));
     this.dot.style.transform = `translate(${this.x}px,${this.y}px)`;

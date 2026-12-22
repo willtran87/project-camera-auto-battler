@@ -3,6 +3,7 @@ import type { AchievementDef } from '../data/achievements';
 import { LOOKS, LOOK_BY_ID } from '../data/looks';
 import type { LookKind } from '../data/looks';
 import type { Game, Mode } from '../game/state';
+import { get, put } from './store';
 
 export interface RunRecord {
   /** Date and time it ended, in milliseconds. */
@@ -61,8 +62,8 @@ export function parseProfile(text: string | null): Profile {
     return freshProfile();
   }
 }
-export const loadProfile = () => parseProfile(localStorage.getItem(KEY));
-export const saveProfile = (p: Profile) => localStorage.setItem(KEY, JSON.stringify(p));
+export const loadProfile = () => parseProfile(get(KEY));
+export const saveProfile = (p: Profile) => put(KEY, JSON.stringify(p));
 
 const add = (list: string[], ids: readonly string[]) => { for (const id of ids) if (!list.includes(id)) list.push(id); };
 

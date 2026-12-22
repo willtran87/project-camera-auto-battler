@@ -2,7 +2,8 @@ import { ASSIGNMENT_BY_ID, ASSIGNMENT_ROUNDS, PERK_BY_ID } from '../data/choices
 import { ITEM_BY_ID } from '../data/items';
 import { RIVAL_BY_ID } from '../data/rivals';
 import { TEAM_BY_ID } from '../data/teams';
-import { TRAITS } from '../data/traits';
+import { TRAITS, traitsOf } from '../data/traits';
+import type { ActiveTrait } from '../data/traits';
 import type { TraitId, UnitDef } from '../data/types';
 import { UNITS, unitDef } from '../data/units';
 import { comingUp, newPaper } from '../game/schedule';
@@ -10,7 +11,7 @@ import type { Coming } from '../game/schedule';
 import {
   MAX_LEVEL, SHOP_ODDS, WILD_NAMES, XP_COST, XP_TO_NEXT, benchUnits, boardUnits, canBuy, foeName, freeBench, income, playerTraits, rerollCost, saving, teamSize,
 } from '../game/state';
-import type { Fight, Game, Player } from '../game/state';
+import type { Fight, Game, OwnedUnit, Player } from '../game/state';
 import { itemUrl, portraitUrl } from '../render/assets';
 import type { Insets } from '../render/stage';
 import type { Combat } from '../sim/combat';
@@ -21,7 +22,7 @@ import { reportRows } from './report';
 import type { KeptRow } from './report';
 import { escape, kbd, lcd, ordinal, pad } from './text';
 
-export type Screen = 'loading' | 'title' | 'shop' | 'battle' | 'over';
+export type Screen = 'loading' | 'title' | 'shop' | 'battle' | 'test' | 'over';
 
 const COMING: Record<Coming['what'], string> = {
   kit: 'New kit', perk: 'A perk', market: 'Flea market', assignment: 'New assignment', ...WILD_NAMES,
@@ -62,7 +63,9 @@ export class Hud {
       <section class="light-table" data-el="table" aria-label="Shop"></section>
       <div class="payday" data-el="payday" aria-hidden="true"></div>
       <section class="playback" data-el="playback" aria-label="Battle controls"></section>
+      <section class="desk" data-el="desk" aria-label="Test table"></section>
       <p class="tip" data-el="tip" role="status"></p>
+      <p class="aloud" data-el="aloud" role="status"></p>
       <div class="sell-zone" data-el="sell" aria-hidden="true"></div>
       <div class="quip" data-el="quip" role="status"></div>
       <div class="signature" data-el="signature" aria-hidden="true"></div>
@@ -73,7 +76,8 @@ export class Hud {
       <p class="toast" data-el="toast" role="alert"></p>
       <ol class="awards" data-el="awards" aria-live="polite"></ol>
       <div class="flash" data-el="flash" aria-hidden="true"></div>
-      <div class="iris" data-el="iris" aria-hidden="true"></div>`;
+      <div class="iris" data-el="iris" aria-hidden="true"></div>
+      <div class="notice" data-el="notice" role="alertdialog" aria-label="Notice"></div>`;
     root.querySelectorAll<HTMLElement>('[data-el]').forEach((e) => (this.el[e.dataset.el!] = e));
     this.card = this.el.card;
   }
@@ -108,6 +112,13 @@ export class Hud {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     // Upright screens stack things above and below the table instead of beside it.
     const upright = innerWidth < innerHeight;
+    if (this.el.sheet.classList.contains('guide')) {
+      // The shelf on one side, and what is said about the camera under it.
+      const sheet = box('sheet');
+      if (upright) return { left: 0, right: 0, top: 0, bottom: innerHeight - sheet.top };
+      const below = this.el.sheet.querySelector('.specimen')!.getBoundingClientRect();
+      return { left: sheet.right, right: 0, top: 0, bottom: innerHeight - below.top };
+    }
     if (this.screen === 'title' || this.screen === 'loading') {
       const start = this.el.sheet.querySelector<HTMLElement>('.start')?.offsetHeight ?? 0;
       // The group stands low in the picture, so it only has to move up for an unusually tall panel.
@@ -118,6 +129,10 @@ export class Hud {
     if (this.screen === 'shop') {
       if (upright) return { left: 0, right: 0, top: box('lobby').bottom, bottom: innerHeight - box('traits').top };
       return { left: box('traits').width + rem, right: box('lobby').width + rem, top, bottom: this.el.table.offsetHeight };
+    }
+    if (this.screen === 'test') {
+      if (upright) return { left: 0, right: 0, top: box('lobby').bottom, bottom: innerHeight - box('traits').top };
+      return { left: box('traits').width * 0.7, right: box('lobby').width * 0.7, top, bottom: innerHeight - box('desk').top };
     }
     if (this.screen === 'battle') {
       if (upright) return { left: 0, right: 0, top, bottom: this.el.playback.offsetHeight + 12 * rem };
@@ -171,17 +186,39 @@ export class Hud {
     return '';
   }
 
+  /** The display of the test table, with each team's traits on its own side. */
+  renderTest(teams: [OwnedUnit[], OwnedUnit[]]) {
+    this.report = null;
+    this.fill('top', `
+      <div><span>Left team</span>${lcd(pad(teams[0].length))}</div>
+      <div class="wide"><span>Test table</span><b>Nothing here counts</b></div>
+      <div><span>Right team</span>${lcd(pad(teams[1].length))}</div>
+      <button class="menu-button" data-act="menu" data-key="menu">Menu</button>`);
+    const [left, right] = teams.map((t) => this.tapes(traitsOf(t.map((u) => u.id))));
+    this.fill('traits', left);
+    this.fill('lobby', `<div class="theirs">${right}</div>`);
+    for (const part of ['kit', 'notes', 'elsewhere']) this.fill(part, '');
+    this.el.tip.textContent = '';
+  }
+
+  renderDesk(html: string) {
+    this.fill('desk', html);
+  }
+
   private renderTraits(p: Player) {
+    this.fill('traits', this.tapes(playerTraits(p)));
+  }
+
+  private tapes(all: ActiveTrait[]) {
     // Active traits always show; near misses fill what room is left above the kit.
-    const all = playerTraits(p);
     const shown = all.slice(0, Math.max(9, all.filter((t) => t.level).length));
-    this.fill('traits', shown.map((t) => {
+    return shown.map((t) => {
       const def = TRAITS[t.id];
       const next = def.levels.find((l) => l.need > t.count) ?? def.levels.at(-1)!;
       const rare = def.levels[t.level - 1]?.rare;
       return `<button class="tape ${t.level ? 'on' : ''} ${rare ? 'rare' : t.level === def.levels.length ? 'max' : ''} ${this.fresh.has(t.id) ? 'fresh' : ''}" data-trait="${t.id}" data-key="t-${t.id}">
         ${traitIcon(t.id)}<span>${def.name}</span><b>${t.count}/${next.need}</b></button>`;
-    }).join(''));
+    }).join('');
   }
 
   /** Mark the tape of traits that buying a camera would bring further. */
@@ -362,10 +399,10 @@ export class Hud {
   }
 
   /** The display while an old battle is shown again. */
-  renderReplay(f: Fight) {
+  renderReplay(f: Fight, test: boolean) {
     this.fill('top', `
-      <div><span>Round</span>${lcd(pad(f.round))}</div>
-      <div class="wide"><span>Playing back</span><b>You and ${escape(f.foe)}</b></div>
+      ${test ? '' : `<div><span>Round</span>${lcd(pad(f.round))}</div>`}
+      <div class="wide"><span>${test ? 'Test table' : 'Playing back'}</span><b>${test ? 'Left against right' : `You and ${escape(f.foe)}`}</b></div>
       <button class="menu-button" data-act="menu" data-key="menu">Menu</button>`);
     this.fill('traits', '');
   }
@@ -533,10 +570,10 @@ export class Hud {
     return !this.card.hidden;
   }
 
-  traitCard(p: Player, id: TraitId, near: DOMRect) {
-    const t = playerTraits(p).find((x) => x.id === id);
+  traitCard(p: Player, id: TraitId, near: DOMRect, ids = boardUnits(p).map((u) => u.id)) {
+    const t = traitsOf(ids, p.perks).find((x) => x.id === id);
     const members = UNITS.filter((u) => u.brand === id || (u.classes as TraitId[]).includes(id));
-    this.showCard(traitCard(id, t?.level ?? 0, t?.count ?? 0, new Set(boardUnits(p).map((u) => u.id)), members), near);
+    this.showCard(traitCard(id, t?.level ?? 0, t?.count ?? 0, new Set(ids), members), near);
   }
 
   /** Everything worth knowing about a rival: habits, record against you, and their team where it last stood. */
@@ -568,6 +605,11 @@ export class Hud {
     this.toastTimer = window.setTimeout(() => t.classList.remove('show'), action ? 5000 : 2200);
   }
 
+  /** For screen readers: what a sighted player sees happen. */
+  say(text: string) {
+    this.el.aloud.textContent = text;
+  }
+
   hideToast() {
     this.el.toast.classList.remove('show');
   }
@@ -578,7 +620,8 @@ export class Hud {
   }
 
   overTable(y: number) {
-    return this.screen === 'shop' && y >= this.el.table.getBoundingClientRect().top;
+    const part = this.screen === 'shop' ? 'table' : this.screen === 'test' ? 'desk' : null;
+    return part !== null && y >= this.el[part].getBoundingClientRect().top;
   }
 
   sheet(kind: string, html: string, focus = false) {
@@ -611,6 +654,21 @@ export class Hud {
 
   get peeking() {
     return this.el.sheet.classList.contains('peek');
+  }
+
+  /** Something in the way of playing at all, with at most one thing to do about it. */
+  notice(text: string | null, action?: { label: string; run: () => void }) {
+    const el = this.el.notice;
+    el.classList.toggle('show', text !== null);
+    el.innerHTML = text === null ? '' : `<p>${text}</p>${action ? `<button class="primary">${action.label}</button>` : ''}`;
+    const b = el.querySelector('button');
+    // It has to work even before the game itself does.
+    b?.addEventListener('click', () => action!.run());
+    b?.focus({ preventScroll: true });
+  }
+
+  get stopped() {
+    return this.el.notice.classList.contains('show');
   }
 
   loading(share: number) {

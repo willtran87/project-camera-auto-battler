@@ -16,6 +16,20 @@ export class TitleGroup {
 
   constructor(private readonly app: App) {}
 
+  /** A group portrait: a random pick, tall ones at the back. The first pick was made before loading. */
+  assemble() {
+    const { app } = this;
+    this.clear();
+    if (app.ready) this.cast = shuffle(UNITS.map((u) => u.id)).slice(0, 9);
+    for (const id of this.cast) this.lineup.push(new UnitView(id, app.stage.cameras, 1, app.ready ? app.profile.looks : undefined));
+    this.pose();
+  }
+
+  clear() {
+    for (const v of this.lineup) v.dispose();
+    this.lineup = [];
+  }
+
   /** Two rows across a wide screen, three short ones on an upright one. */
   pose() {
     const upright = innerWidth < innerHeight;

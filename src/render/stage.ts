@@ -56,9 +56,9 @@ function freeze<T extends THREE.Object3D>(o: T): T {
 }
 
 /** Which picture the camera is framing: the title line-up, table with bench, board alone, or the team at the end of a run, on the podium if it won. */
-export type Shot = 'title' | 'shop' | 'battle' | 'over' | 'won';
+export type Shot = 'title' | 'stand' | 'shop' | 'battle' | 'over' | 'won';
 /** Soft focus begins this far back on the table, behind the last camera in the picture. */
-const FOCUS: Partial<Record<Shot, number>> = { title: -1.1, over: -1.3, won: -2.1 };
+const FOCUS: Partial<Record<Shot, number>> = { title: -1.1, stand: -2.2, over: -1.3, won: -2.1 };
 
 /** Pixels of the window covered by interface, so the table can be centred in what is left. */
 export interface Insets {
@@ -84,11 +84,18 @@ export class Stage {
   readonly life: Life;
   private readonly contact = new Contact();
   private readonly soft = new SoftFocus();
-  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** Cameras that should be visible even behind others. */
   private seen: readonly Seen[] = [];
   /** Whether the picture may shake. */
   shakes = true;
+  /** Whether the graphics card has lost everything, and who wants to know. */
+  lost = false;
+  onLost = () => {};
+  onBack = () => {};
+  /** Told about every knock the table takes. */
+  onJolt = (_amount: number) => {};
+  private eased = 0;
   private readonly paper = new THREE.Color(paperFor(1));
   private set: Figure | undefined;
   /** Each place's own batches: what casts no shadow, and what does. */
@@ -205,6 +212,7 @@ export class Stage {
       this.scene.add(freeze(m));
     }
     addEventListener('resize', () => this.resize());
+    this.guard(canvas);
   }
 
   /**
@@ -213,6 +221,21 @@ export class Stage {
    */
   async prepare() {
     await pause();
+    const { mirror, ready, blanks } = this.reflections();
+    this.scene.environment = blanks[1].texture;
+    await pause();
+    const compiling = [this.renderer.compileAsync(this.scene, this.camera), this.prepareOffscreen(this.shadowSample.group, this.scene), this.renderer.compileAsync(this.xray.sample.group, this.camera), this.renderer.compileAsync(this.soft.samples, this.camera)];
+    await ready();
+    this.mirror = mirror;
+    this.reflect('studio');
+    for (const b of blanks) b.dispose();
+    await Promise.all(compiling);
+    this.compiled = true;
+    this.upload();
+  }
+
+  /** The tool that turns a place into light and reflections. It has to be ready before it is used. */
+  private reflections() {
     const room = new RoomEnvironment();
     const light = rehearsed(this.renderer, (r) => new THREE.PMREMGenerator(r));
     const { scene: outside, sky } = this.outside();
@@ -222,16 +245,52 @@ export class Stage {
     };
     // The rehearsal's results are blank, but they have the right shape for the scene's shaders to compile against.
     const blanks = [mirror(new THREE.DataTexture(new Uint8Array(4), 1, 1)), mirror(null)];
-    this.scene.environment = blanks[1].texture;
-    await pause();
-    const compiling = [this.renderer.compileAsync(this.scene, this.camera), this.prepareOffscreen(this.shadowSample.group, this.scene), this.renderer.compileAsync(this.xray.sample.group, this.camera), this.renderer.compileAsync(this.soft.samples, this.camera)];
-    await light.ready();
-    this.mirror = mirror;
-    this.reflect('studio');
+    return { mirror, blanks, ready: light.ready };
+  }
+
+  /** The graphics card can be reset at any time, by its driver, by sleep, or by running out of memory. Everything it held is gone then. */
+  private guard(canvas: HTMLCanvasElement) {
+    canvas.addEventListener('webglcontextlost', (e) => {
+      // Asks the browser for a new one.
+      e.preventDefault();
+      this.lost = true;
+      this.onLost();
+    });
+    // Three listens as well, and was first, so by now it is ready to draw again.
+    canvas.addEventListener('webglcontextrestored', () => void this.restore().catch((e) => console.warn(e)));
+  }
+
+  /** Models, pictures and shaders go back by themselves as they are drawn. What had been worked out on the card has to be made again. */
+  private async restore() {
+    this.mirrors.clear();
+    this.mirror = undefined;
+    const { mirror, ready, blanks } = this.reflections();
+    await Promise.all([ready(), this.prepareEffects()]);
     for (const b of blanks) b.dispose();
-    await Promise.all(compiling);
-    this.compiled = true;
+    this.mirror = mirror;
+    this.showSet();
+    this.lost = false;
     this.upload();
+    this.onBack();
+  }
+
+  /**
+   * How much the picture may cost. 0 is everything. 1 leaves out what is least missed: the soft focus, what moves
+   * round the table, and half the size of the shadow map. 2 also draws fewer pixels. Smooth edges, soft shadows,
+   * outlines and reflections always stay.
+   */
+  ease(level: number) {
+    if (level === this.eased) return;
+    this.eased = level;
+    const full = Math.min(devicePixelRatio, 2);
+    this.renderer.setPixelRatio(level === 2 ? Math.max(Math.min(full, 1) * 0.8, full * 0.64) : full);
+    const side = level ? 2048 : 4096;
+    if (this.key.shadow.mapSize.x !== side) {
+      this.key.shadow.mapSize.set(side, side);
+      this.key.shadow.map?.dispose();
+      this.key.shadow.map = null;
+    }
+    this.showSet();
   }
 
   /** A ball with a picture of a place on the inside, and two lamps so that lenses keep their sparkle. */
@@ -353,8 +412,8 @@ export class Stage {
     this.set?.show('Bench', this.shot === 'shop');
     if (this.backdrop) this.backdrop.group.visible = this.shot === 'title';
     this.reflect(at);
-    const low = this.shot === 'title' || this.shot === 'over' || this.shot === 'won';
-    this.life.show(this.calm ? null : (at as SetId), low);
+    const low = this.shot !== 'shop' && this.shot !== 'battle';
+    this.life.show(this.calm || this.eased ? null : (at as SetId), low);
   }
 
   setMood(id: keyof typeof MOODS) {
@@ -449,6 +508,9 @@ export class Stage {
   frame(insets: Insets, shot: Shot, instant = false) {
     this.insets = insets;
     this.shot = shot;
+    if (shot !== 'title') this.soft.pull = 0;
+    // The blur would hide the back row of the table, and the shutter is closed right now anyway.
+    if (FOCUS[shot] === undefined) this.soft.amount = 0;
     this.showSet();
     this.resize();
     if (instant) {
@@ -472,6 +534,15 @@ export class Stage {
     this.camera.aspect = w / h;
     // Shift the picture so the table's centre lands in the middle of the free area.
     this.camera.setViewOffset(w, h, (right - left) / 2, (bottom - top) / 2, w, h);
+    if (this.shot === 'stand') {
+      // One camera on a turntable, as large as the room for it allows.
+      this.fovGoal = 22;
+      const tan = Math.tan(THREE.MathUtils.degToRad(11));
+      const far = Math.max(1.55 / (tan * (freeH / h)), 1.9 / (tan * this.camera.aspect * (freeW / w)));
+      this.lookGoal.set(0, 1.12, 0);
+      this.eyeGoal.set(0, 0.24, 0.97).multiplyScalar(far).add(this.lookGoal);
+      return this.haze(far);
+    }
     if (this.shot !== 'shop' && this.shot !== 'battle') {
       // A low group portrait, tight enough that the paper fills the frame.
       const over = this.shot !== 'title';
@@ -525,6 +596,7 @@ export class Stage {
   jolt(amount: number) {
     if (this.shakes) this.shake = Math.min(1, this.shake + amount);
     if (amount > 0.2) this.life.startle(amount);
+    this.onJolt(amount);
   }
 
   // ---------------------------------------------------------- picking
@@ -613,7 +685,7 @@ export class Stage {
 
     // Group portraits have a soft background. It comes and goes as the view changes.
     const { soft } = this;
-    const z = FOCUS[this.shot];
+    const z = this.eased ? undefined : FOCUS[this.shot];
     if (z !== undefined) this.softFrom = z;
     soft.amount += ((z === undefined ? 0 : 1) - soft.amount) * k;
     soft.pull = Math.max(0, soft.pull - dt / 1.1);
@@ -636,7 +708,7 @@ export class Stage {
 
   /** Start out of focus, and find it. */
   pullFocus() {
-    if (!this.calm) this.soft.pull = 1;
+    if (!this.calm && !this.eased) this.soft.pull = 1;
   }
 
   /** Keep these in sight, whoever stands in front of them. */

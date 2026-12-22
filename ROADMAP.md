@@ -78,8 +78,8 @@ Asked for on 2026-12-22, all 50. Same rule: tick one only when it is built, test
 ## Problems found
 - [x] 1. Dead end with a full case when an assignment ends
 - [x] 2. Restart asks first
-- [ ] 3. Higher trait levels never do worse than lower ones
-- [ ] 4. Weak and strong perks evened out
+- [x] 3. Higher trait levels never do worse than lower ones
+- [x] 4. Weak and strong perks evened out
 - [x] 5. Assignment and perk labels say what they do
 - [x] 6. Shop odds shown
 - [x] 7. Cameras no longer hide each other and their bars
@@ -118,23 +118,23 @@ Asked for on 2026-12-22, all 50. Same rule: tick one only when it is built, test
 - [x] 32. Suggested teams, with a pinned goal shown in the shop
 - [x] 33. Preview what a camera does to your traits
 - [x] 34. Copies left of a camera
-- [ ] 35. A sandbox for testing teams
-- [ ] 36. Filters, sorting and a 3D view in Meet the cameras
+- [x] 35. A sandbox for testing teams
+- [x] 36. Filters, sorting and a 3D view in Meet the cameras
 - [x] 37. Perks that can be upgraded or swapped later
 - [x] 38. A second boss and more special rounds
 - [x] 39. Rivals who react to your team
-- [ ] 40. Balance tested against human-style play
+- [x] 40. Balance tested against human-style play
 
 ## Comfort and access
-- [ ] 41. Place cameras with only the keyboard
-- [ ] 42. Vibration on phones and controllers
-- [ ] 43. Controller button hints
-- [ ] 44. A quality setting that can adjust itself, cautiously
+- [x] 41. Place cameras with only the keyboard
+- [x] 42. Vibration on phones and controllers
+- [x] 43. Controller button hints
+- [x] 44. A quality setting that can adjust itself, cautiously
 - [ ] 45. Testing on real phones, tablets and controllers (needs the user)
 
 ## Reliability and release
-- [ ] 46. Export and import progress
-- [ ] 47. Recover from a graphics reset, and guard against two open tabs
-- [ ] 48. Installable and playable offline, with an icon and link preview
-- [ ] 49. Automated headless playthroughs in the test suite
-- [ ] 50. Version control, and a smaller main file
+- [x] 46. Export and import progress
+- [x] 47. Recover from a graphics reset, and guard against two open tabs
+- [x] 48. Installable and playable offline, with an icon and link preview
+- [x] 49. Automated headless playthroughs in the test suite
+- [x] 50. Version control, and a smaller main file

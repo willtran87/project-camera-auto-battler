@@ -9,13 +9,14 @@ import { featuresFor } from '../game/schedule';
 import type { Wild } from '../game/schedule';
 import { music } from '../music';
 import { BattleView } from '../render/battleView';
-import type { Team } from '../sim/combat';
+import type { Combat, Team } from '../sim/combat';
 import { liveCard } from '../ui/cards';
 import { payoff } from '../ui/payoff';
 import { keepReport } from '../ui/report';
 import { escape } from '../ui/text';
 import { whyLost } from '../ui/why';
 import type { App } from './app';
+import { buzz } from './buzz';
 import { develop as toImage, saveRunPrints } from './photos';
 import { noteRound, saveProfile } from './profile';
 import { DANGER, pick } from './util';
@@ -50,6 +51,8 @@ export class Arena {
   hurry: (() => void) | null = null;
   /** Showing a battle that is long over. */
   replaying = false;
+  /** The battle that was played back last. */
+  lastSeen: Combat | null = null;
   /** The camera whose numbers are on show, and when to look at them again. */
   inspected: number | null = null;
   private inspectIn = 0;
@@ -136,7 +139,7 @@ export class Arena {
     }
     this.battle.speed = this.replaying ? 1 : this.app.settings.speed;
     this.app.hud.hideQuip();
-    if (this.replaying) this.app.hud.renderReplay(g.last!);
+    if (this.replaying) this.app.hud.renderReplay(g.last!, this.app.test.on);
     else if (own) this.app.hud.render(g, this.app.me, names[1]);
     else this.app.hud.renderWatching(g, g.players[b.pair.home], names);
     if (this.replaying) this.controls();
@@ -202,6 +205,7 @@ export class Arena {
     const foe = foeName(g, foeId, g.log.at(-1)!.round);
     const print = this.developed ?? undefined;
     this.developed = null;
+    buzz(mine.won ? 'won' : 'lost');
     if (mine.won) {
       music.end(pair.wild === 'sinnar' || pair.wild === 'obscura' ? 'down' : 'won');
       this.app.hud.banner('Nailed it', pair.wild ? WILD_WON[pair.wild] : `You beat ${escape(foe)}.`, 'won', print);
@@ -271,6 +275,14 @@ export class Arena {
     else if (uid !== null) this.readOut();
   }
 
+  /** Look at the next camera along, from the keyboard. */
+  cycle(step: 1 | -1) {
+    const list = this.battle!.combat.fighters.filter((f) => f.alive).sort((a, b) => a.team - b.team || a.cell - b.cell);
+    const i = list.findIndex((f) => f.uid === this.inspected);
+    const f = list[i < 0 ? (step > 0 ? 0 : list.length - 1) : (i + step + list.length) % list.length];
+    if (f) this.inspect(f.uid);
+  }
+
   private readOut() {
     const c = this.battle!.combat;
     const f = c.fighters.find((x) => x.uid === this.inspected);
@@ -330,12 +342,14 @@ export class Arena {
     const g = this.app.game!;
     if (this.app.busy) return;
     this.app.busy = true;
+    this.lastSeen = this.battle?.combat ?? null;
     sound.iris();
     await this.app.hud.wipe(() => {
       this.app.clearTable();
       this.list = [];
       this.app.busy = false;
       if (g.phase === 'over') return this.app.showResults();
+      if (g.phase === 'test') return this.app.test.done();
       this.app.stage.setFeatures(featuresFor(g.seed, g.round));
       this.app.shop.toShop(false);
     });

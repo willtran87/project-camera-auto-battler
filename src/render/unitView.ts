@@ -56,6 +56,7 @@ export class UnitView {
   private dying = -1;
   dead = false;
   held = false;
+  private star = 0;
   /** Share of health lost, for limping. */
   hurt = 0;
   /** Drones hang in the air. */
@@ -147,6 +148,8 @@ export class UnitView {
   }
 
   setStar(star: number, instant = false) {
+    if (star === this.star) return;
+    this.star = star;
     this.scaleGoal = STAR_SCALE[star - 1] * this.big;
     this.gild(star);
     if (instant) this.scale = this.scaleGoal;

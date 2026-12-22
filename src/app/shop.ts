@@ -8,15 +8,16 @@ import { unitDef } from '../data/units';
 import { pickMarket } from '../game/ai';
 import { featuresFor } from '../game/schedule';
 import {
-  POOL_SIZE, boardUnits, buy, buyXp, canTrade, copiesIn, copiesLeft, freeBench, playerTraits, remember, reroll, sell, sellValue, surplus, takeAssignment, takeCopy, takeKit, takePerk,
-  tradePerk, undo,
+  BENCH_SIZE, POOL_SIZE, boardUnits, buy, buyXp, canTrade, copiesIn, copiesLeft, freeBench, moveUnit, playerTraits, remember, reroll, sell, sellValue, surplus, takeAssignment, takeCopy, takeKit, takePerk,
+  teamSize, tradePerk, undo,
 } from '../game/state';
-import type { OwnedUnit, Undo } from '../game/state';
+import type { OwnedUnit, Spot, Undo } from '../game/state';
 import { music } from '../music';
 import { lightOf } from '../render/battleView';
 import { sceneFor } from '../render/mood';
 import { benchPos, boardPos, paperFor } from '../render/stage';
 import { UnitView } from '../render/unitView';
+import { CELLS, isHomeCell } from '../sim/hex';
 import { unitCard } from '../ui/cards';
 import type { Outlook } from '../ui/cards';
 import { isBrand } from '../ui/icons';
@@ -25,10 +26,12 @@ import * as sheets from '../ui/sheets';
 import { kbd } from '../ui/text';
 import { say } from '../voices';
 import type { App } from './app';
+import { buzz } from './buzz';
+import type { Table } from './table';
 import { CONFETTI, DANGER } from './util';
 
 /** Everything a player can do between battles. */
-export class Shop {
+export class Shop implements Table {
   undoable: Undo | null = null;
   selected: number | null = null;
   /** Camera whose slide is being looked at, so its copies on the table light up. */
@@ -121,7 +124,9 @@ export class Shop {
         this.app.views.set(u.uid, v);
         v.put(at);
         if (!instant) v.cast();
-      } else if (this.app.hands.drag?.kind !== 'unit' || this.app.hands.drag.uid !== u.uid) v.hopTo(at);
+      } else if (this.app.hands.drag?.kind !== 'unit' || this.app.hands.drag.uid !== u.uid) {
+        if (this.app.cursor.holding !== u.uid) v.hopTo(at);
+      }
       v.setStar(u.star);
       v.wear(u.items);
       v.face(u.cell !== null ? 0.6 : 0.3, instant);
@@ -182,6 +187,26 @@ export class Shop {
     return this.app.game?.phase === 'shop' && !this.app.busy && !this.app.arena.replaying && (this.app.hud.sheetKind === null);
   }
 
+  unit(uid: number) {
+    return this.app.me.units.find((u) => u.uid === uid);
+  }
+
+  unitAt(spot: Spot) {
+    return this.app.me.units.find((u) => ('cell' in spot ? u.cell === spot.cell : u.bench === spot.bench));
+  }
+
+  spots(): Spot[] {
+    return [...Array.from({ length: CELLS }, (_, cell) => ({ cell })).filter((s) => isHomeCell(s.cell)), ...Array.from({ length: BENCH_SIZE }, (_, bench) => ({ bench }))];
+  }
+
+  move(uid: number, to: Spot): string | null {
+    const result = moveUnit(this.app.me, uid, to);
+    if (result === 'full') return `You can field ${teamSize(this.app.me)} cameras. Buy experience to add more.`;
+    return result === 'invalid' ? 'Place cameras on your half, the left side of the paper.' : null;
+  }
+
+  sellText = (uid: number) => `Drop here to sell for ${sellValue(this.unit(uid)!)} gold`;
+
   buy(slot: number) {
     if (!this.canAct || !this.app.me.shop[slot]) return;
     const { result, upgraded } = buy(this.app.game!, this.app.me, slot);
@@ -204,6 +229,7 @@ export class Shop {
     this.app.stage.fx.pop(v.centre(), 3, '#ffffff', 0.4);
     this.app.stage.fx.ring(v.root.position, 1.7, '#ffffff', 0.6);
     say(u.id, 'up');
+    buzz(u.star < 3 ? 'up' : 'won');
     if (u.star < 3) return sound.upgrade();
     // Three stars doesn't happen often. Stop and look at it.
     sound.fanfare();

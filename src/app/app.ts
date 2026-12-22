@@ -4,7 +4,7 @@ import type { AchievementDef } from '../data/achievements';
 import type { SetId } from '../data/choices';
 import { ITEM_BY_ID } from '../data/items';
 import { lookPhrase } from '../data/looks';
-import { UNITS, UNIT_BY_ID } from '../data/units';
+import { UNIT_BY_ID } from '../data/units';
 import { startEndless } from '../game/round';
 import { alivePlayers, newGame, surplus, upgradeSave } from '../game/state';
 import type { Game, Player, RunOptions } from '../game/state';
@@ -14,16 +14,20 @@ import { Assets } from '../render/assets';
 import { pause } from '../render/pace';
 import { Stage, benchPos, boardPos, paperFor } from '../render/stage';
 import type { Shot } from '../render/stage';
-import { UnitView } from '../render/unitView';
+import type { UnitView } from '../render/unitView';
 import { Coach } from '../ui/coach';
 import { Hud } from '../ui/hud';
 import { Overlay } from '../ui/overlay';
 import * as sheets from '../ui/sheets';
 import type { AlbumTab, Asking } from '../ui/sheets';
 import { Arena } from './arena';
+import { buzz, canBuzz, setBuzz } from './buzz';
+import { Catalogue } from './catalogue';
+import { Cursor } from './cursor';
 import { dailySeed, today } from './daily';
 import { Pad } from './gamepad';
 import { Hands } from './hands';
+import { renew } from './offline';
 import { loadPrints, loadRunPrints, savePrints, saveRunPrints } from './photos';
 import type { Print } from './photos';
 import { loadProfile, looksFrom, nemesisOf, noteRun, saveProfile } from './profile';
@@ -31,11 +35,18 @@ import { loadSettings, saveSettings } from './settings';
 import type { Settings } from './settings';
 import { dailyText, encodeRun } from './share';
 import { Shop } from './shop';
+import { Steady } from './steady';
+import { closeStore, drop, get, put } from './store';
+import type { Table } from './table';
+import { holdTable, takeTable } from './tabs';
+import { TestShoot } from './testShoot';
 import { TitleGroup } from './titleGroup';
-import { shuffle } from './util';
+import { download, makeCopy, readCopy, useCopy } from './transfer';
+import type { Copy } from './transfer';
 import { Winners } from './winners';
 
 const SAVE = 'autofocus.run';
+const PLAY_HERE = { label: 'Play here instead', run: () => void takeTable().then(() => location.reload()) };
 
 /** The game as a whole: loading, screens, runs from start to finish, and the frame loop. The rest is in its four parts. */
 export class App {
@@ -56,6 +67,9 @@ export class App {
   readonly shop = new Shop(this);
   readonly arena = new Arena(this);
   readonly hands = new Hands(this);
+  readonly cursor = new Cursor(this);
+  readonly catalogue = new Catalogue(this);
+  readonly test = new TestShoot(this);
   readonly views = new Map<number, UnitView>();
   /** Settles when every camera has been loaded. */
   loading: Promise<void> | null = null;
@@ -70,7 +84,13 @@ export class App {
   asking: Asking = null;
   busy = false;
   starting = false;
+  /** Watches whether the computer keeps up. */
+  private steady = new Steady(this.settings.eased.level, this.settings.eased.done);
+  /** Somebody's progress from a file, until it is clear what to do with it. */
+  private copied: Copy | null = null;
+
   async start() {
+    if (!await holdTable(() => this.leaveTable())) return this.hud.notice('Autofocus is already open in another tab. Playing in both would mix up your runs.', PLAY_HERE);
     this.applySettings();
     this.hud.setScreen('loading');
     this.hud.loading(0);
@@ -79,6 +99,10 @@ export class App {
     try {
       this.stage = new Stage(document.getElementById('view') as HTMLCanvasElement);
       this.stage.shakes = this.settings.shake;
+      this.stage.ease(this.easing);
+      this.stage.onJolt = (n) => buzz(n > 0.6 ? 'boom' : 'bump');
+      this.stage.onLost = () => this.lostPicture();
+      this.stage.onBack = () => this.hud.notice(null);
       this.assets = new Assets((id, m) => this.stage.define(id, m), (image) => this.stage.paint.setGrain(image));
       // Shaders compile while the first models download.
       await Promise.all([this.stage.prepare(), this.assets.first(this.title.cast, (s) => {
@@ -97,6 +121,7 @@ export class App {
     this.stage.pullFocus();
     let last = performance.now();
     this.stage.renderer.setAnimationLoop((now) => {
+      this.keepUp(now - last);
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       this.frame(dt);
@@ -112,6 +137,43 @@ export class App {
     this.ready = true;
     // Prints work without portraits, so nobody waits for these.
     void this.assets.loadPortraits((t) => this.stage.renderer.initTexture(t)).catch((e) => console.warn(e));
+  }
+
+  /** Another tab is playing now. This one stops, and keeps its hands off what is stored. */
+  private leaveTable() {
+    closeStore();
+    this.stage?.renderer.setAnimationLoop(null);
+    sound.muted = true;
+    this.hud.notice('You are playing in another tab now.', PLAY_HERE);
+  }
+
+  /** The graphics card was reset. It usually comes back within a second or two. */
+  private lostPicture() {
+    this.hud.notice('The graphics card was reset. Getting the picture back.');
+    setTimeout(() => {
+      if (this.stage.lost) this.hud.notice("The picture isn't coming back by itself. Your run is saved up to the last time you were in the shop.", { label: 'Reload the game', run: renew });
+    }, 8000);
+  }
+
+  /** What to do with a copy of somebody's progress: ask first. */
+  async openCopy(file: File) {
+    this.copied = file.size < 12e6 ? readCopy(await file.text()) : null;
+    if (!this.copied) return this.hud.toast("That isn't a copy of Autofocus progress.");
+    this.hud.sheet('menu', this.menuPage({ copyFrom: this.copied.at }));
+    this.hud.root.querySelector<HTMLElement>('.takeaway')?.scrollIntoView({ block: 'nearest' });
+    this.hud.root.querySelector<HTMLElement>('[data-act="copy-drop"]')?.focus({ preventScroll: true });
+  }
+
+  private useOpenCopy() {
+    if (!this.copied || !useCopy(this.copied)) return this.hud.toast("There isn't enough room in this browser for that copy. Nothing has changed.");
+    closeStore();
+    location.reload();
+  }
+
+  /** A newer version has been downloaded. It never interrupts a battle. */
+  newVersion() {
+    if (this.hud.screen === 'battle') return void setTimeout(() => this.newVersion(), 15_000);
+    this.hud.toast('A new version is ready.', 'plain', { label: 'Switch to it', act: 'update' });
   }
 
   failed(e: unknown) {
@@ -132,16 +194,36 @@ export class App {
     sound.setVolumes(s.effects, s.music, s.around);
     sound.muted = s.muted;
     if (this.stage) this.stage.shakes = s.shake;
+    setBuzz(s.buzz);
+    this.stage?.ease(this.easing);
     saveSettings(s);
   }
 
+  /** How much of the picture has been given up. */
+  private get easing() {
+    const { quality, eased } = this.settings;
+    return quality === 'auto' ? eased.level : quality === 'light' ? 2 : 0;
+  }
+
+  /** Whether the computer keeps up, going by the time between two pictures in milliseconds. */
+  private keepUp(gap: number) {
+    const { settings: s, steady } = this;
+    if (s.quality !== 'auto') return;
+    if (this.busy || this.paused || !this.ready || document.hidden) return steady.skip();
+    const verdict = steady.frame(gap);
+    if (!verdict) return;
+    s.eased = { level: steady.level, at: Date.now(), done: steady.done };
+    this.applySettings();
+    if (verdict === 'helped') this.hud.toast('The picture is a little lighter now, to keep it smooth. You can change that in the settings.', 'plain');
+  }
+
   save() {
-    if (this.game?.phase === 'shop' && !this.game.spectating) localStorage.setItem(SAVE, JSON.stringify(this.game));
+    if (this.game?.phase === 'shop' && !this.game.spectating) put(SAVE, JSON.stringify(this.game));
   }
 
   saved(): Game | null {
     try {
-      const g = upgradeSave(JSON.parse(localStorage.getItem(SAVE) ?? 'null'));
+      const g = upgradeSave(JSON.parse(get(SAVE) ?? 'null'));
       const known = g?.players.every((p) => [...p.units.map((u) => u.id), ...p.shop].every((id) => !id || UNIT_BY_ID[id]) && p.kit.every((i) => ITEM_BY_ID[i]));
       return g?.phase === 'shop' && known ? g : null;
     } catch {
@@ -178,10 +260,7 @@ export class App {
     this.stage.setMood('day');
     this.stage.setPaper(paperFor(1, this.profile.looks.paper));
     this.stage.frame(this.hud.insets(), 'title');
-    // A group portrait: a random pick, tall ones at the back. The first pick was made before loading.
-    if (this.ready) this.title.cast = shuffle(UNITS.map((u) => u.id)).slice(0, 9);
-    for (const id of this.title.cast) this.title.lineup.push(new UnitView(id, this.stage.cameras, 1, this.ready ? this.profile.looks : undefined));
-    this.title.pose();
+    this.title.assemble();
   }
 
   showTitle() {
@@ -189,13 +268,24 @@ export class App {
     this.hud.sheet('title', sheets.titlePage(this.settings, this.saved(), this.profile, this.profile.daily[today()] ?? null, this.asking));
   }
 
+  /** From a page back to the title screen. */
+  private home() {
+    if (this.catalogue.on) {
+      this.catalogue.close();
+      this.title.assemble();
+    }
+    this.showTitle();
+    this.reframe();
+  }
+
   showAlbum() {
     this.hud.sheet('page album', sheets.albumPage(this.tab, this.profile, this.prints));
   }
 
   clearTable() {
-    for (const v of this.title.lineup) v.dispose();
-    this.title.lineup = [];
+    this.title.clear();
+    this.catalogue.close();
+    this.cursor.hide();
     this.winners.clear();
     this.stage.dim(0);
     for (const v of this.views.values()) v.dispose();
@@ -225,22 +315,33 @@ export class App {
     void this.startRun(newGame(dailySeed(date), 'program', 'You', false, { daily: date }));
   }
 
-  /** Start playing, after waiting for any cameras that are still on their way. */
-  async startRun(g: Game) {
+  /** Whoever looks after the cameras on the table just now. */
+  get table(): Table {
+    return this.test.on ? this.test : this.shop;
+  }
+
+  /** Wait for any cameras that are still on their way. False if they aren't coming, or somebody is waiting already. */
+  async unpacked(): Promise<boolean> {
     if (!this.ready) {
-      if (this.starting) return;
+      if (this.starting) return false;
       this.starting = true;
       const show = setInterval(() => this.hud.loading(this.assets.share), 80);
       this.hud.loading(this.assets.share);
       try {
         await this.loading;
       } catch (e) {
-        return this.failed(e);
+        this.failed(e);
+        return false;
       } finally {
         clearInterval(show);
         this.starting = false;
       }
     }
+    return true;
+  }
+
+  async startRun(g: Game) {
+    if (!await this.unpacked()) return;
     this.asking = null;
     this.coach?.finish();
     this.shop.kept = null;
@@ -267,7 +368,7 @@ export class App {
 
   finishRun() {
     const g = this.game!;
-    localStorage.removeItem(SAVE);
+    drop(SAVE);
     const { earned } = noteRun(this.profile, g);
     saveProfile(this.profile);
     this.award(earned);
@@ -303,20 +404,31 @@ export class App {
   }
 
   get paused() {
-    return this.game !== null && this.hud.sheetKind === 'menu';
+    return this.hud.stopped || (this.game !== null && this.hud.sheetKind === 'menu');
   }
 
   openMenu() {
     // Too much is moving between a battle and the shop.
     if (this.busy || this.hud.screen === 'loading' || this.hud.screen === 'over') return;
     this.hands.cancelDrag();
-    this.hud.sheet('menu', sheets.menuPage(this.settings, this.game !== null, this.game?.spectating ?? false), true);
+    this.hud.sheet('menu', this.menuPage(), true);
+  }
+
+  /** The menu as it should be now. `more` is a question it is asking. */
+  private menuPage(more: Partial<sheets.MenuState> = {}) {
+    return sheets.menuPage(this.settings, { inRun: this.game !== null, passing: this.passing, buzz: canBuzz(), ...more });
+  }
+
+  /** Whether there is nothing to lose by leaving, because this isn't your run. */
+  private get passing() {
+    return this.test.on || (this.game?.spectating ?? false);
   }
 
   closeMenu() {
     this.hud.closeSheet();
     if (!this.game) return this.showTitle();
     if (this.game.phase === 'shop' && !this.game.spectating && !this.arena.replaying) this.shop.nextChoice();
+    if (this.game.phase === 'test' && !this.arena.battle) this.test.refresh();
   }
 
   async copy(text: string, done: string) {
@@ -349,12 +461,22 @@ export class App {
       case 'title-back': this.asking = null; return this.showTitle();
       case 'continue': { const s = this.saved(); return s ? void this.startRun(s) : this.toTitle(); }
       case 'title': return this.toTitle();
-      case 'guide': return this.hud.sheet('page guide', sheets.guidePage());
+      case 'guide': return void this.catalogue.open();
+      case 'sift-all': this.catalogue.filter({ cost: 0, trait: '' }); if (this.test.on) this.test.pick(); return;
+      case 'stand-attack': return this.catalogue.stand.attack();
+      case 'stand-ability': return this.catalogue.stand.ability();
+      case 'test': return void this.test.open();
+      case 'test-fight': return void this.test.fight();
+      case 'test-many': return void this.test.many();
+      case 'test-back': return this.test.back();
+      case 'test-kit': return this.test.kit();
+      case 'test-remove': if (this.test.selected !== null) this.test.sell(this.test.selected); return;
       case 'album': return this.showAlbum();
       case 'friend': return this.hud.sheet('page friends', sheets.friendPage(), true);
       case 'close-page':
         this.hud.hideCard();
-        if (!g) return this.showTitle();
+        if (!g) return this.home();
+        if (this.test.on) return this.test.back();
         this.hud.closeSheet();
         return this.shop.nextChoice();
       case 'goals': if (this.shop.canAct) this.hud.sheet('page teams', sheets.goalsPage(this.me, g!.goal)); return;
@@ -362,12 +484,16 @@ export class App {
       case 'menu': return this.openMenu();
       case 'resume': return this.closeMenu();
       case 'restart':
-        this.hud.sheet('menu', sheets.menuPage(this.settings, true, false, true), true);
+        this.hud.sheet('menu', this.menuPage({ asking: true }), true);
         return;
       case 'restart-now':
         this.hud.closeSheet();
         return g?.daily ? this.dailyRun() : this.newRun(this.friend ? { friend: this.friend } : {});
       case 'leave': return this.toTitle();
+      case 'copy-save': return download(`autofocus-${new Date().toISOString().slice(0, 10)}.json`, makeCopy());
+      case 'copy-drop': this.copied = null; return this.openMenu();
+      case 'copy-use': return this.useOpenCopy();
+      case 'update': return renew();
       case 'coach':
         this.settings.coached = false;
         saveSettings(this.settings);
@@ -423,11 +549,19 @@ export class App {
     if (d.toggle === 'sound') s.muted = !s.muted;
     else if (d.toggle === 'shake') s.shake = !s.shake;
     else if (d.toggle === 'safeColours') s.safeColours = !s.safeColours;
+    else if (d.toggle === 'buzz') s.buzz = !s.buzz;
     else if (d.text) s.text = +d.text as Settings['text'];
+    else if (d.quality) {
+      s.quality = d.quality as Settings['quality'];
+      // Choosing again is also how to have it judged afresh.
+      s.eased = { level: 0, at: 0, done: false };
+      this.steady = new Steady();
+    }
     this.applySettings();
     sound.place();
-    const key = d.toggle ? `[data-toggle="${d.toggle}"]` : `[data-text="${d.text}"]`;
-    this.hud.sheet('menu', sheets.menuPage(s, this.game !== null, this.game?.spectating ?? false));
+    buzz('tap');
+    const key = d.toggle ? `[data-toggle="${d.toggle}"]` : d.quality ? `[data-quality="${d.quality}"]` : `[data-text="${d.text}"]`;
+    this.hud.sheet('menu', this.menuPage());
     this.hud.root.querySelector<HTMLElement>(key)?.focus({ preventScroll: true });
     if (d.text) this.reframe();
   }
@@ -439,7 +573,9 @@ export class App {
   /** What the picture should show. */
   get shot(): Shot {
     const { screen } = this.hud;
+    if (this.catalogue.on) return 'stand';
     if (screen === 'loading') return 'title';
+    if (screen === 'test') return 'battle';
     return screen === 'over' && this.winners.on ? 'won' : screen;
   }
 
@@ -456,11 +592,15 @@ export class App {
       const at = this.hands.hoverX >= 0 ? this.stage.groundAt(this.hands.hoverX, this.hands.hoverY, 0.5) : null;
       halos.begin();
       if (this.game?.phase === 'shop') this.shop.update(at);
+      else if (this.test.on) this.test.update(at);
+      else if (this.catalogue.on) this.catalogue.stand.update(dt);
       else if (this.hud.screen === 'title') title.update(dt, at);
       halos.end();
       for (const v of this.views.values()) v.update(dt, this.time);
     }
+    this.cursor.update(dt);
     for (const v of title.lineup) v.update(dt, this.time);
+    for (const v of this.catalogue.stand.views) v.update(dt, this.time);
     this.winners.update(dt, title.lineup);
     this.stage.fx.update(dt * rate);
     this.stage.debris.update(dt * rate);

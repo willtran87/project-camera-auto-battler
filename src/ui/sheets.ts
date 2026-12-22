@@ -14,7 +14,7 @@ import { RIVALS } from '../data/rivals';
 import { TEAMS } from '../data/teams';
 import { TRAITS, traitsOf } from '../data/traits';
 import type { TraitId } from '../data/types';
-import { UNITS, unitDef } from '../data/units';
+import { unitDef } from '../data/units';
 import { boardUnits } from '../game/state';
 import type { Game, Mode, Player } from '../game/state';
 import { itemUrl, portraitUrl, setUrl } from '../render/assets';
@@ -57,6 +57,7 @@ export function titlePage(s: Settings, saved: Game | null, p: Profile, dailyDone
           <button data-act="friend">Play a friend's team</button>
           <button data-act="album">Album</button>
           <button data-act="guide">Meet the cameras</button>
+          <button data-act="test">Try out teams</button>
           <button data-act="menu">Settings</button>
         </nav>
       </div>
@@ -65,9 +66,6 @@ export function titlePage(s: Settings, saved: Game | null, p: Profile, dailyDone
 
 const page = (title: string, body: string, extra = '') =>
   `<header><h2>${title}</h2>${extra}<button data-act="close-page">Back</button></header>${body}`;
-
-export const guidePage = () => page('Meet the cameras',
-  `<div class="shelf">${UNITS.map((u) => `<button class="cost-${u.cost}" data-guide="${u.id}"><img src="${portraitUrl(u.id)}" alt="" loading="lazy" /><span>${u.name}</span></button>`).join('')}</div>`);
 
 export const friendPage = (problem = '') => page("Play a friend's team", `
   <form class="friend" data-form="friend">
@@ -137,30 +135,50 @@ const SET_NAMES: Record<SetId, string> = { studio: 'Studio', street: 'Street', b
 const slider = (id: string, label: string, v: number) => `<label for="${id}">${label}</label><input type="range" id="${id}" data-volume="${id}" min="0" max="1" step="0.05" value="${v}" />`;
 const toggle = (id: string, label: string, on: boolean) => `<button role="switch" aria-checked="${on}" data-toggle="${id}"><span>${label}</span><i aria-hidden="true"></i></button>`;
 
-export const menuPage = (s: Settings, inRun: boolean, spectating: boolean, asking = false) => `
+/** One of a few, as a row of buttons. */
+const choice = (label: string, attr: string, now: string | number, of: readonly (readonly [string | number, string])[], note = '') => `<div class="one-of" role="radiogroup" aria-label="${label}"><span>${label}${note ? `<small>${note}</small>` : ''}</span>${of.map(([v, t]) =>
+  `<button role="radio" aria-checked="${now === v}" data-${attr}="${v}">${t}</button>`).join('')}</div>`;
+
+const KEYS: [string, string][] = [['Space', 'Start battle'], ['1 to 6', 'Buy a slide'], ['D', 'New slides'], ['F', 'Buy experience'], ['E', 'Sell the camera under the pointer'], ['Arrows', 'Move over the table'], ['Enter', 'Pick up a camera, or put it down'], ['Z', 'Undo a sale'], ['M', 'Sound on or off'], ['Esc', 'This menu']];
+
+export interface MenuState {
+  inRun: boolean;
+  /** Leaving loses nothing. */
+  passing: boolean;
+  /** Asking whether to throw the run away. */
+  asking?: boolean;
+  /** There is something here that can vibrate. */
+  buzz: boolean;
+  /** When the copy that was opened dates from, while asking whether to use it. */
+  copyFrom?: number | null;
+}
+
+export const menuPage = (s: Settings, { inRun, passing, asking, buzz, copyFrom }: MenuState) => `
   <h2>${inRun ? 'Paused' : 'Settings'}</h2>
   ${asking ? '<div class="run"><p role="alert">Start again from round 1? This run will be gone.</p><button class="primary" data-act="menu">Keep playing</button><button data-act="restart-now">Restart</button></div>' : inRun ? `<div class="run"><button class="primary" data-act="resume">Resume</button>
-    ${spectating ? '' : '<button data-act="restart">Restart run</button>'}<button data-act="leave">${spectating ? 'Leave' : 'Save and leave'}</button></div>` : ''}
+    ${passing ? '' : '<button data-act="restart">Restart run</button>'}<button data-act="leave">${passing ? 'Leave' : 'Save and leave'}</button></div>` : ''}
   <div class="set">
     ${toggle('sound', 'Sound', !s.muted)}
     <div class="volume">${slider('music', 'Music', s.music)}${slider('effects', 'Effects', s.effects)}${slider('around', 'Surroundings', s.around)}</div>
-    ${inRun ? '' : `<div class="tunes"><span id="tunes">Hear the tune for</span><div role="group" aria-labelledby="tunes">${(Object.keys(SET_NAMES) as SetId[]).map((k) => `<button data-tune="${k}" aria-pressed="false">${SET_NAMES[k]}</button>`).join('')}</div></div>`}
+    ${inRun ? '' : `<div class="one-of"><span id="tunes">Hear the tune for</span>${(Object.keys(SET_NAMES) as SetId[]).map((k) => `<button data-tune="${k}" aria-pressed="false" aria-describedby="tunes">${SET_NAMES[k]}</button>`).join('')}</div>`}
     ${toggle('shake', 'Screen shake', s.shake)}
+    ${buzz ? toggle('buzz', 'Vibration', s.buzz) : ''}
     ${toggle('safeColours', 'Colour-blind friendly colours', s.safeColours)}
-    <div class="text-size" role="radiogroup" aria-label="Text size"><span>Text size</span>${([[1, 'Normal'], [1.15, 'Large'], [1.3, 'Largest']] as const).map(([v, t]) =>
-      `<button role="radio" aria-checked="${s.text === v}" data-text="${v}">${t}</button>`).join('')}</div>
+    ${choice('Text size', 'text', s.text, [[1, 'Normal'], [1.15, 'Large'], [1.3, 'Largest']])}
+    ${choice('Picture', 'quality', s.quality, [['auto', 'Automatic'], ['best', 'Best'], ['light', 'Lighter']], s.quality === 'auto' && s.eased.level ? 'Lighter for now, to keep it smooth' : '')}
     <button class="again" data-act="coach">Show the beginner's guide ${inRun ? 'from here' : 'in my next run'}</button>
   </div>
-  <dl class="keys">${[['Space', 'Start battle'], ['1 to 6', 'Buy a slide'], ['D', 'New slides'], ['F', 'Buy experience'], ['E', 'Sell the camera under the pointer'], ['Z', 'Undo a sale'], ['M', 'Sound on or off'], ['Esc', 'This menu']].map(([k, t]) =>
-    `<div><dt>${kbd(k)}</dt><dd>${t}</dd></div>`).join('')}</dl>
-  ${inRun ? '' : '<button class="primary close" data-act="close-page">Done</button>'}`;
+  <dl class="keys">${KEYS.map(([k, t]) => `<div class="${k === 'Enter' ? 'key-only' : ''}"><dt>${kbd(k)}</dt><dd>${t}</dd></div>`).join('')}<div class="pad-only"><dt>${kbd('Stick')}</dt><dd>Move the pointer</dd></div><div class="pad-only"><dt>${kbd('Enter')}</dt><dd>Press, or hold to drag</dd></div></dl>
+  ${inRun ? '' : `<div class="takeaway">${copyFrom ? `<p role="alert">Replace your album, achievements, settings and run with the copy from ${nice(copyFrom)}?</p><button class="primary" data-act="copy-drop">Keep what I have</button><button data-act="copy-use">Replace it all</button>`
+    : '<p>Your progress is kept in this browser. Take a copy to move it somewhere else.</p><button data-act="copy-save">Save a copy</button><label class="as-button">Open a copy<input type="file" accept=".json,application/json" data-copy-file /></label>'}</div>
+  <button class="primary close" data-act="close-page">Done</button>`}`;
 
 // ------------------------------------------------------------------ album
 
 export type AlbumTab = 'prints' | 'awards' | 'looks' | 'rivals' | 'pairs';
 const TABS: [AlbumTab, string][] = [['prints', 'Prints'], ['awards', 'Achievements'], ['looks', 'Looks'], ['rivals', 'Rivals'], ['pairs', 'Secret pairs']];
 
-const nice = (at: number) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+export const nice = (at: number) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export function albumPage(tab: AlbumTab, p: Profile, prints: Print[]): string {
   const body: Record<AlbumTab, () => string> = {

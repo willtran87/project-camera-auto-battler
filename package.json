@@ -13,6 +13,7 @@
     "test:browser": "vitest run --project browser",
     "typecheck": "tsc --noEmit",
     "balance": "vite-node scripts/balance.ts",
+    "levels": "vite-node scripts/levels.ts",
     "models": "node scripts/blender.mjs",
     "pack": "vite-node scripts/pack-models.mjs"
   },

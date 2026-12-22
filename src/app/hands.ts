@@ -4,21 +4,23 @@ import { say } from '../voices';
 import type { SetId } from '../data/choices';
 import { ALL_ITEMS, ITEM_BY_ID } from '../data/items';
 import { LOOK_BY_ID } from '../data/looks';
-import type { TraitId } from '../data/types';
+import type { Star, TraitId } from '../data/types';
 import { featuresFor } from '../game/schedule';
-import { combo, equip, moveUnit, sellValue, teamSize } from '../game/state';
+import { combo, equip } from '../game/state';
 import type { Mode } from '../game/state';
 import { itemUrl } from '../render/assets';
-import { isHomeCell } from '../sim/hex';
 import { choiceCard, featureCard, unitCard } from '../ui/cards';
+import type { Sift } from '../ui/catalogue';
 import * as sheets from '../ui/sheets';
 import type { AlbumTab } from '../ui/sheets';
 import type { App } from './app';
+import { buzz } from './buzz';
 import { savePrints } from './photos';
 import { saveProfile, unlocked } from './profile';
 import { saveSettings } from './settings';
 import type { Settings } from './settings';
 import { decodeRun } from './share';
+import { sameSpot } from './table';
 
 type Drag =
   | { kind: 'unit'; uid: number; x: number; y: number; moved: boolean }
@@ -32,6 +34,8 @@ export class Hands {
   drag: Drag | null = null;
   hoverX = -1;
   hoverY = -1;
+  /** Where the pointer was while turning the camera on the stand. */
+  private turning: number | null = null;
 
   constructor(private readonly app: App) {}
 
@@ -51,12 +55,25 @@ export class Hands {
       const outlook = this.app.shop.outlook(id);
       this.app.hud.showCard(unitCard({ id, star: 1, items: [] }, '', outlook), r, 'above');
       this.app.hud.hint(outlook.traits.map((x) => x.id));
-    } else if (trait) this.app.hud.traitCard(this.app.me, trait as TraitId, r);
+    } else if (trait) this.traitCard(t);
     else if (player) this.scout(+player, r);
     else if (kit) this.app.hud.itemCard(this.app.me.kit[+kit], r, new Set([...this.app.me.kit.filter((_, i) => i !== +kit), ...this.app.me.units.flatMap((u) => u.items)]));
     else if (note) this.app.hud.showCard(choiceCard(note, this.app.hud.assignmentEnds(g)), r);
     else if ('odds' in t.dataset) this.app.hud.oddsCard(this.app.me, r);
     else this.app.hud.purseCard(g, this.app.me, r);
+  }
+
+  /** On the test table, the right-hand team's traits are on the right. */
+  private traitCard(t: HTMLElement) {
+    const { test, me, hud } = this.app;
+    hud.traitCard(me, t.dataset.trait as TraitId, t.getBoundingClientRect(), test.on ? test.team(t.closest('.theirs') ? 1 : 0).map((u) => u.id) : undefined);
+  }
+
+  /** Narrow down the shelf, whichever page it is on. */
+  private sift(change: Partial<Sift>, focus: string) {
+    this.app.catalogue.filter(change);
+    if (this.app.test.on) this.app.test.pick();
+    this.app.hud.part('sheet').querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
   }
 
   scout(id: number, near: DOMRect) {
@@ -91,7 +108,17 @@ export class Hands {
         this.app.shop.changed();
       }
       else if (d.tune) this.app.hear(d.tune as SetId);
-      else if (d.toggle || d.text) this.app.setting(d);
+      else if (d.cost !== undefined) this.sift({ cost: +d.cost }, `[data-cost="${d.cost}"]`);
+      else if (d.star) {
+        if (this.app.test.on) this.app.test.setStar(+d.star as Star);
+        else this.app.catalogue.look(this.app.catalogue.showing, +d.star as Star);
+      } else if (d.pickTrait) this.app.catalogue.trait(d.pickTrait as TraitId);
+      else if (d.add) this.app.test.pick(+d.add as 0 | 1);
+      else if (d.everyone) this.app.test.everyone(+d.everyone[0] as 0 | 1, +d.everyone[1] as Star);
+      else if (d.wear) this.app.test.kit(d.wear);
+      // Enter on a piece of kit. With a mouse or a finger it is dragged.
+      else if (d.kit && e.isTrusted && e.detail === 0) this.app.cursor.take(+d.kit);
+      else if (d.toggle || d.text || d.quality) this.app.setting(d);
       else if (d.watch) {
         if (!this.app.busy && +d.watch !== this.app.arena.watching) this.app.arena.show(+d.watch);
       } else if (d.setMode || d.push) {
@@ -126,9 +153,13 @@ export class Hands {
         again.innerHTML = sheets.resultsPage({ g: this.app.game!, me: this.app.me, prints: [p], kept: this.app.keptIds(), canWatch: false });
         t.innerHTML = again.querySelector(`[data-keep="${p.id}"]`)!.innerHTML;
       } else if (d.player) this.scout(+d.player, t.getBoundingClientRect());
-      else if (d.trait) this.app.hud.traitCard(this.app.me, d.trait as TraitId, t.getBoundingClientRect());
+      else if (d.trait) this.traitCard(t);
       else if (d.note || 'purse' in d || 'odds' in d) this.peek(t);
-      else if (d.guide) this.app.hud.guideCard(d.guide, t.getBoundingClientRect());
+      else if (d.guide) {
+        if (this.app.catalogue.on) this.app.catalogue.look(d.guide);
+        else if (this.app.test.on) this.app.test.add(d.guide);
+        else this.app.hud.guideCard(d.guide, t.getBoundingClientRect());
+      }
     });
     root.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -137,6 +168,13 @@ export class Hands {
       if (friend) return this.app.newRun({ friend });
       this.app.hud.sheet('page friends', sheets.friendPage("That isn't a team code. It should start with AF1 and be copied in one piece."));
       root.querySelector<HTMLTextAreaElement>('#code')!.value = code;
+    });
+    root.addEventListener('change', (e) => {
+      const t = e.target as HTMLSelectElement;
+      const file = (e.target as HTMLInputElement).files?.[0];
+      if (file) void this.app.openCopy(file);
+      else if (t.dataset.sift) this.sift({ [t.dataset.sift]: t.value }, `[data-sift="${t.dataset.sift}"]`);
+      else if (t.dataset.team) this.app.test.choose(+t.dataset.team as 0 | 1, t.value);
     });
     root.addEventListener('input', (e) => {
       const v = (e.target as HTMLInputElement).dataset.volume as 'music' | 'effects' | 'around' | undefined;
@@ -180,23 +218,42 @@ export class Hands {
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       if (this.app.busy && this.app.arena.hurry) return this.app.arena.hurry();
+      if (this.app.catalogue.on) {
+        this.turning = e.clientX;
+        this.app.catalogue.stand.held = true;
+        return;
+      }
       if (!this.app.game) return this.app.title.poke(e.clientX, e.clientY);
       if (this.app.paused) return;
       const uid = this.pickUnit(e.clientX, e.clientY);
-      if (uid === null) return this.app.arena.battle ? this.app.arena.inspect(null) : this.app.shop.select(null);
-      if (this.app.shop.canAct) this.drag = { kind: 'unit', uid, x: e.clientX, y: e.clientY, moved: false };
+      if (uid === null) return this.app.arena.battle ? this.app.arena.inspect(null) : this.app.table.select(null);
+      if (this.app.table.canAct) this.drag = { kind: 'unit', uid, x: e.clientX, y: e.clientY, moved: false };
       else if (this.app.arena.battle) this.app.arena.inspect(uid === this.app.arena.inspected ? null : uid);
     });
     addEventListener('pointermove', (e) => {
       this.hoverX = e.clientX;
       this.hoverY = e.clientY;
+      if (this.turning !== null) {
+        this.app.catalogue.stand.turn((e.clientX - this.turning) * 0.011);
+        this.turning = e.clientX;
+        return;
+      }
       if (this.drag) return this.dragTo(e.clientX, e.clientY);
+      // Back to the mouse, so the keyboard's frame can go.
+      if (e.isTrusted && this.app.cursor.holding === null && this.app.cursor.kit === null && Math.hypot(e.movementX, e.movementY) > 2) this.app.cursor.hide();
       if (e.target !== canvas) return;
+      if (this.app.catalogue.on) return void (canvas.style.cursor = 'grab');
       const over = this.app.game && this.pickUnit(e.clientX, e.clientY) !== null;
       canvas.style.cursor = over ? (this.app.arena.battle ? 'pointer' : 'grab') : '';
       if (this.app.shop.selected === null && this.app.game?.phase === 'shop') this.explainMark(over ? null : this.app.stage.groundAt(e.clientX, e.clientY), e);
     });
     addEventListener('pointerup', (e) => this.drop(e.clientX, e.clientY));
+    for (const type of ['pointerup', 'pointercancel'] as const) {
+      addEventListener(type, () => {
+        this.turning = null;
+        this.app.catalogue.stand.held = false;
+      });
+    }
     addEventListener('pointercancel', () => this.cancelDrag());
     addEventListener('keydown', (e) => this.key(e));
     addEventListener('resize', () => {
@@ -239,6 +296,8 @@ export class Hands {
       e.preventDefault();
       return this.app.arena.hurry();
     }
+    // Nothing works while there is no picture, or while another tab is playing.
+    if (this.app.hud.stopped) return;
     if (k === 'm') {
       this.app.settings.muted = !this.app.settings.muted;
       this.app.applySettings();
@@ -246,22 +305,26 @@ export class Hands {
       if (this.app.hud.sheetKind === 'menu') this.app.openMenu();
       return;
     }
+    if (table && this.app.cursor.key(k)) return e.preventDefault();
     if (k === 'escape') {
       const dragging = this.drag !== null;
       this.cancelDrag();
       if (dragging) return;
       if (this.app.arena.inspected !== null) return this.app.arena.inspect(null);
-      if (this.app.shop.selected !== null) return this.app.shop.select(null);
+      if (this.app.table.selected !== null) return this.app.table.select(null);
       this.app.hud.hideCard();
       if (this.app.hud.sheetKind === 'menu') return this.app.closeMenu();
       if (this.app.hud.sheetKind === 'page') return this.app.act('close-page');
       if (this.app.game && this.app.hud.peeking) return this.app.hud.peek(false);
       return this.app.game ? this.app.openMenu() : undefined;
     }
+    if (this.app.catalogue.on && (k === 'arrowleft' || k === 'arrowright') && !(e.target as HTMLElement).matches('select')) return this.app.catalogue.stand.turn(k === 'arrowleft' ? -0.12 : 0.12);
     if (!this.app.game) return;
     if (this.app.hud.sheetKind === 'choice' && /^[1-9]$/.test(k)) return void this.app.hud.part('sheet').querySelectorAll<HTMLElement>('.offers button, .stall button')[+k - 1]?.click();
     if (!table) return;
-    if (k === ' ' && this.app.arena.replaying) this.app.act('pause');
+    if (this.app.arena.battle && (k === 'arrowleft' || k === 'arrowright')) this.app.arena.cycle(k === 'arrowleft' ? -1 : 1);
+    else if (k === ' ' && this.app.arena.replaying) this.app.act('pause');
+    else if (k === ' ' && this.app.test.on) void this.app.test.fight();
     else if (k === ' ') {
       if (performance.now() - this.app.shop.opened > 700) void this.app.arena.fight();
     }
@@ -269,8 +332,8 @@ export class Hands {
     else if (k === 'f') this.app.shop.xp();
     else if (k === 'z') this.app.shop.undo();
     else if (k === 'e') {
-      const uid = this.pickUnit(this.hoverX, this.hoverY) ?? this.app.shop.selected;
-      if (uid !== null) this.app.shop.sell(uid);
+      const uid = this.pickUnit(this.hoverX, this.hoverY) ?? this.app.table.selected;
+      if (uid !== null) this.app.table.sell(uid);
     } else if (/^[1-6]$/.test(k)) this.app.shop.buy(+k - 1);
   }
 
@@ -285,7 +348,7 @@ export class Hands {
     if (!d.moved && Math.hypot(x - d.x, y - d.y) < 6) return;
     if (!d.moved) {
       d.moved = true;
-      this.app.shop.select(null);
+      this.app.table.select(null);
       document.body.classList.add('dragging');
       if (d.kind === 'unit') this.app.views.get(d.uid)!.held = true;
       else {
@@ -305,16 +368,16 @@ export class Hands {
       else this.app.stage.mark(null, null);
       return;
     }
-    const u = this.app.me.units.find((q) => q.uid === d.uid)!;
+    const { table } = this.app;
     const selling = this.app.hud.overTable(y);
-    this.app.hud.sellZone(`Drop here to sell for ${sellValue(u)} gold`, selling);
+    this.app.hud.sellZone(table.sellText(d.uid), selling);
     const p = this.app.stage.groundAt(x, y, 0.5);
     if (p) this.app.views.get(d.uid)!.put(p.setY(0.5));
     const g = this.app.stage.groundAt(x, y);
     const spot = g && !selling ? this.app.stage.spotAt(g) : null;
     if (!spot) this.app.stage.mark(null, null);
-    else if ('cell' in spot) this.app.stage.mark(spot.cell, null, isHomeCell(spot.cell));
-    else this.app.stage.mark(null, spot.bench);
+    else if ('cell' in spot) this.app.stage.mark(spot.cell, null, table.spots().some((s) => sameSpot(s, spot)));
+    else this.app.stage.mark(null, table === this.app.test ? null : spot.bench);
   }
 
   drop(x: number, y: number) {
@@ -326,30 +389,36 @@ export class Hands {
     if (d.kind === 'kit') {
       if (!d.moved) return;
       if (overUnit === null) return;
-      const u = this.app.me.units.find((q) => q.uid === overUnit)!;
-      const makes = combo(u.items, d.id)?.makes;
-      if (!equip(this.app.me, d.index, overUnit)) return this.app.shop.refuse('That camera already carries three pieces of kit.');
-      const v = this.app.views.get(overUnit)!;
-      v.cast();
-      this.app.stage.fx.ring(v.root.position, 1.2, makes ? '#ffd451' : '#ffffff');
-      if (makes) {
-        sound.upgrade();
-        this.app.stage.fx.pop(v.centre(), 2, '#ffe9a8', 0.35);
-        this.app.hud.strip(ITEM_BY_ID[makes].name, ITEM_BY_ID[makes].text);
-      } else sound.clip();
-      return this.app.shop.changed();
+      return this.giveKit(d.index, overUnit);
     }
-    if (!d.moved) return this.app.shop.select(d.uid);
-    if (this.app.hud.overTable(y)) return this.app.shop.sell(d.uid);
+    const { table } = this.app;
+    if (!d.moved) return table.select(d.uid);
+    if (this.app.hud.overTable(y)) return table.sell(d.uid);
     const spot = g ? this.app.stage.spotAt(g) : null;
     if (!spot) return;
-    const result = moveUnit(this.app.me, d.uid, spot);
-    const size = teamSize(this.app.me);
-    if (result === 'full') return this.app.shop.refuse(`You can field ${size} cameras. Buy experience to add more.`);
-    if (result === 'invalid') return this.app.shop.refuse('Place cameras on your half, the left side of the paper.');
+    const wrong = table.move(d.uid, spot);
+    if (wrong) return this.app.shop.refuse(wrong);
     sound.place();
-    say(this.app.me.units.find((u) => u.uid === d.uid)!.id, 'hello');
-    this.app.shop.changed();
+    buzz('tap');
+    say(table.unit(d.uid)!.id, 'hello');
+    table.changed();
+  }
+
+  /** Put a piece of kit on a camera. */
+  giveKit(index: number, uid: number) {
+    const { me, shop, stage } = this.app;
+    const id = me.kit[index];
+    const makes = combo(me.units.find((q) => q.uid === uid)!.items, id)?.makes;
+    if (!equip(me, index, uid)) return shop.refuse('That camera already carries three pieces of kit.');
+    const v = this.app.views.get(uid)!;
+    v.cast();
+    stage.fx.ring(v.root.position, 1.2, makes ? '#ffd451' : '#ffffff');
+    if (makes) {
+      sound.upgrade();
+      stage.fx.pop(v.centre(), 2, '#ffe9a8', 0.35);
+      this.app.hud.strip(ITEM_BY_ID[makes].name, ITEM_BY_ID[makes].text);
+    } else sound.clip();
+    shop.changed();
   }
 
   cancelDrag() {
@@ -363,7 +432,7 @@ export class Hands {
     else {
       const v = this.app.views.get(d.uid);
       if (v) v.held = false;
-      if (d.moved) this.app.shop.refresh();
+      if (d.moved) this.app.table.refresh();
     }
   }
 }

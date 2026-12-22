@@ -40,7 +40,8 @@ export const SHOP_ODDS: Record<number, [number, number, number, number, number]>
   9: [10, 16, 26, 32, 16],
 };
 export type Mode = 'auto' | 'program' | 'manual';
-export type Phase = 'shop' | 'battle' | 'over';
+/** 'test' is the test table, which only looks like a run. */
+export type Phase = 'shop' | 'battle' | 'over' | 'test';
 
 export interface OwnedUnit {
   uid: number;

@@ -1,7 +1,7 @@
 // Runs the Blender build scripts headless, splitting the work across processes, then packs the
 // models for the game (scripts/pack-models.mjs).
 //   npm run models                     everything
-//   npm run models -- cameras          one script: cameras, items, props, fx, life, arena or sets
+//   npm run models -- cameras          one script: cameras, items, props, fx, life, arena, sets or icon
 //   npm run models -- cameras aewon    one or more ids
 //   npm run models -- cameras --no-render aewon   skip portrait renders
 import { spawn } from 'node:child_process';
@@ -81,10 +81,10 @@ if (which) await build([which]);
 else {
   await build(['cameras', 'items', 'props', 'fx', 'life', 'arena']);
   // The studio's picture is taken of the finished arena, so the sets wait for it.
-  if (!failed) await build(['sets']);
+  if (!failed) await build(['sets', 'icon']);
 }
 if (failed) process.exit(1);
-if (which !== 'items') {
+if (which !== 'items' && which !== 'icon') {
   const pack = spawn(process.execPath, [join(root, 'node_modules', 'vite-node', 'dist', 'cli.mjs'), join(root, 'scripts', 'pack-models.mjs')], { cwd: root, stdio: 'inherit' });
   pack.on('close', (code) => process.exit(code ?? 1));
 }

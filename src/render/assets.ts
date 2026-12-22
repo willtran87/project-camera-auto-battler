@@ -12,7 +12,7 @@ export const itemUrl = (id: string) => `${base}items/${id}.webp`;
 
 const models = data.models as unknown as Record<string, { v: string; height: number; box?: number[]; shelf?: number[]; lens?: [number, number, number, number] }>;
 /** Everything besides the table and the cameras: kit, pins, straps, gold parts, bits that fly off, what abilities bring on, passers-by and the podium. */
-export const PROPS = Object.keys(models).filter((id) => /^(kit|sticker|bit|fx|star|move|title|win)_|^(applebox|lookstrap)$/.test(id));
+export const PROPS = Object.keys(models).filter((id) => /^(kit|sticker|bit|fx|star|move|table|title|win)_|^(applebox|lookstrap)$/.test(id));
 /** The props the title screen needs. */
 const EARLY = PROPS.filter((id) => id.startsWith('title_'));
 /** How far a camera's body reaches: left, right, bottom, top, back, front, and how high it is at three points along the top. */

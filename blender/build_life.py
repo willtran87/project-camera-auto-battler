@@ -32,6 +32,7 @@ lib.PALETTE.update({
     'fur': ('#e58a3c', 0.0, 0.9, {}),
     'fur_light': ('#fbe3c4', 0.0, 0.9, {}),
     'carpet': ('#b3141f', 0.0, 0.95, {}),
+    'focus': ('#ffffff', 0.0, 0.5, {'emit': ('#ffffff', 0.9)}),
     'bulb': ('#ffe9b0', 0.0, 0.4, {'emit': ('#ffd98a', 2.2)}),
 })
 
@@ -464,6 +465,37 @@ def title_back(k):
 
 
 # --------------------------------------------------------------- winning a run
+
+@prop('table_stand', yaw=-20, pitch=18)
+def table_stand(k):
+    """A turntable for product shots. The disc turns; its top is the ground the camera stands on."""
+    k.cyl(1.34, .2, (0, 0, -.3), 'black', bevel=.04, n=56, seg=3)
+    k.torus(1.335, .018, (0, 0, -.25), 'gold', n=56, k=8)
+    k.box((.62, .16, .13), (0, -1.33, -.3), 'black', .03, 2)
+    k.box((.3, .02, .07), (-.1, -1.415, -.3), 'glass_amber', .005, 1)
+    k.cyl(.04, .05, (.2, -1.43, -.3), 'red', '-Y', .008, 16, seg=1)
+    disc = part(k, 'Disc')
+    disc.cyl(1.24, .15, (0, 0, -.115), 'white', bevel=.03, n=64, seg=3)
+    disc.cyl(1.1, .012, (0, 0, -.036), 'offwhite', bevel=.004, n=64, seg=1)
+    disc.cyl(.97, .02, (0, 0, -.034), 'rubber', bevel=.004, n=64, seg=1)
+    # a mark for every ten degrees, and a longer one for every thirty
+    for i in range(36):
+        a = 2 * math.pi * i / 36
+        long = i % 3 == 0
+        disc.box((.018 if long else .011, .1 if long else .055, .006), (1.165 * math.sin(a), -1.165 * math.cos(a), -.038), 'red' if i == 0 else 'black', 0, 1, (0, 0, math.degrees(a)))
+
+
+@prop('table_frame', yaw=-20, pitch=38)
+def table_frame(k):
+    """The focus frame that marks a place on the table when playing with the keyboard."""
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            # white on black, so that it stands out on paper of any colour
+            k.box((.46, .19, .06), (sx * .655, sy * .8, .04), 'black', .025, 2)
+            k.box((.19, .46, .06), (sx * .8, sy * .655, .04), 'black', .025, 2)
+            k.box((.36, .1, .09), (sx * .665, sy * .8, .07), 'focus', .025, 2)
+            k.box((.1, .36, .09), (sx * .8, sy * .665, .07), 'focus', .025, 2)
+
 
 @prop('win_podium', yaw=-16, pitch=16)
 def win_podium(k):

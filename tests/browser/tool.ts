@@ -40,6 +40,8 @@ const tool = {
       Object.assign(g, { market: null, assignmentOffer: null });
     }
     await window.autofocus.startRun(g);
+    // Nobody is hurrying here, so Space may start the battle straight away.
+    window.autofocus.shop.opened = -1e6;
   },
 
   /** Where a cell or a camera is on the screen. */

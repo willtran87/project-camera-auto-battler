@@ -10,6 +10,7 @@ void main() {
 /** Forty points spread over a disc, like the opening of a lens. Bright ones count for more, so lamps turn into round spots. */
 const FRAGMENT = `uniform sampler2D map;
 uniform vec2 reach;
+uniform float coarse;
 varying vec2 at;
 void main() {
   vec3 sum = vec3(0.0);
@@ -17,7 +18,7 @@ void main() {
   for (int i = 0; i < 40; i++) {
     float r = sqrt((float(i) + 0.5) / 40.0);
     float a = float(i) * 2.39996323;
-    vec3 c = texture2D(map, at + vec2(cos(a), sin(a)) * r * reach).rgb;
+    vec3 c = texture2D(map, at + vec2(cos(a), sin(a)) * r * reach, coarse).rgb;
     float w = 1.0 + 14.0 * pow(min(c.r, min(c.g, c.b)), 9.0);
     sum += c * w;
     total += w;
@@ -62,7 +63,7 @@ export class SoftFocus {
 
   private make(how: THREE.ShaderMaterialParameters) {
     const m = new THREE.Mesh(this.shape, new THREE.ShaderMaterial({
-      uniforms: { map: { value: null }, depth: { value: 0 }, reach: { value: new THREE.Vector2() } }, vertexShader: VERTEX, fragmentShader: FRAGMENT, depthWrite: false, toneMapped: false, ...how,
+      uniforms: { map: { value: null }, depth: { value: 0 }, reach: { value: new THREE.Vector2() }, coarse: { value: 0 } }, vertexShader: VERTEX, fragmentShader: FRAGMENT, depthWrite: false, toneMapped: false, ...how,
     }));
     m.frustumCulled = false;
     m.matrixAutoUpdate = false;
@@ -78,8 +79,20 @@ export class SoftFocus {
     if (t.image.width === w && t.image.height === h) return t;
     t.dispose();
     const next = new THREE.FramebufferTexture(w, h);
-    next.minFilter = next.magFilter = THREE.LinearFilter;
+    // Smaller copies of itself fill the gaps between the forty points.
+    next.generateMipmaps = true;
+    next.minFilter = THREE.LinearMipmapLinearFilter;
+    next.magFilter = THREE.LinearFilter;
     return next;
+  }
+
+  /** What has just been drawn, with the smaller copies of itself that Three doesn't make for this kind of texture. */
+  private copy(r: THREE.WebGLRenderer, t: THREE.FramebufferTexture) {
+    r.copyFramebufferToTexture(t);
+    const gl = r.getContext();
+    r.state.bindTexture(gl.TEXTURE_2D, (r.properties.get(t) as { __webglTexture: WebGLTexture }).__webglTexture);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    r.state.unbindTexture();
   }
 
   /** Before the picture: draw the place by itself at half size, and keep a copy. */
@@ -93,7 +106,7 @@ export class SoftFocus {
     r.shadowMap.autoUpdate = false;
     r.setViewport(0, 0, w * k, h * k);
     r.render(scene, camera);
-    r.copyFramebufferToTexture(this.map);
+    this.copy(r, this.map);
     r.setViewport(0, 0, this.size.x * k, this.size.y * k);
     r.shadowMap.autoUpdate = autoUpdate;
   }
@@ -110,24 +123,26 @@ export class SoftFocus {
         const u = p.material.uniforms;
         u.map.value = this.map;
         u.depth.value = (far + near) / (far - near) - (2 * far * near) / ((far - near) * d);
-        this.spread(u.reach.value, wide * this.amount);
+        this.spread(u, wide * this.amount);
       });
       r.render(this.scene, camera);
     }
     if (this.pull > 0.01) {
       r.getDrawingBufferSize(this.size);
       this.whole = this.fit(this.whole, this.size.x, this.size.y);
-      r.copyFramebufferToTexture(this.whole);
+      this.copy(r, this.whole);
       const u = this.pane.material.uniforms;
       u.map.value = this.whole;
-      this.spread(u.reach.value, 26 * this.pull);
+      this.spread(u, 26 * this.pull);
       r.render(this.front, camera);
     }
     r.autoClear = true;
   }
 
-  private spread(out: THREE.Vector2, px: number) {
-    out.set((px / 900) * (innerHeight / innerWidth), px / 900);
+  private spread(u: Record<string, THREE.IUniform>, px: number) {
+    u.reach.value.set((px / 900) * (innerHeight / innerWidth), px / 900);
+    // About as far apart as the points are, in pixels of the copy.
+    u.coarse.value = Math.max(0, Math.log2((px / 900) * u.map.value.image.height * 0.4));
   }
 
   /** Give the memory back when nobody needs it. */
