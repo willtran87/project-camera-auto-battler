@@ -115,7 +115,7 @@ export const UNITS: UnitDef[] = [
     },
   },
   {
-    id: 'tuff', name: 'Olympuss Tuff', brand: 'olympuss', classes: ['action'], cost: 2,
+    id: 'tuff', name: 'Olumpus Tuff', brand: 'olympuss', classes: ['action'], cost: 2,
     hp: 800, atk: 48, speed: 0.6, range: MELEE, armor: 45, coat: 45, mana: 80, startMana: 20,
     ability: {
       name: 'Fully submersible',
@@ -180,7 +180,7 @@ export const UNITS: UnitDef[] = [
     },
   },
   {
-    id: 'ohem1', name: 'Olympuss OhEm-1', brand: 'olympuss', classes: ['slr'], cost: 3,
+    id: 'ohem1', name: 'Olumpus OhEm-1', brand: 'olympuss', classes: ['slr'], cost: 3,
     hp: 760, atk: 60, speed: 0.7, range: 3, armor: 35, coat: 30, mana: 65, startMana: 0,
     ability: {
       name: 'Zooko zap',
@@ -266,7 +266,7 @@ export const UNITS: UnitDef[] = [
     },
   },
   {
-    id: 'tripp35', name: 'Olympuss Tripp 35', brand: 'olympuss', classes: ['compact'], cost: 1,
+    id: 'tripp35', name: 'Olumpus Tripp 35', brand: 'olympuss', classes: ['compact'], cost: 1,
     hp: 540, atk: 46, speed: 0.7, range: 3, armor: 25, coat: 25, mana: 55, startMana: 10,
     ability: {
       name: 'Needs no battery',
@@ -429,7 +429,7 @@ export const UNITS: UnitDef[] = [
     },
   },
   {
-    id: 'mewtwo', name: 'Olympuss Mew-II', brand: 'olympuss', classes: ['compact'], cost: 5,
+    id: 'mewtwo', name: 'Olumpus Mew-II', brand: 'olympuss', classes: ['compact'], cost: 5,
     hp: 900, atk: 80, speed: 0.9, range: 3, armor: 35, coat: 35, mana: 85, startMana: 20,
     ability: {
       name: 'Everyone wants one',

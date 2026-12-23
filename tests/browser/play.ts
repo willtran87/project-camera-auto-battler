@@ -12,7 +12,7 @@ export function useBrowser() {
 }
 
 interface Options extends BrowserContextOptions {
-  /** Settings to start with. The first-run guide is off unless asked for. */
+  /** Settings to start with. The first-run guide and the opening are off unless asked for. */
   prefs?: Record<string, unknown>;
   /** Run timers and animations this many times faster. */
   fast?: number;
@@ -41,7 +41,7 @@ export async function open(t: TestContext, { prefs = {}, fast = 1, stored = {}, 
     Element.prototype.animate = function (frames, o) {
       return animate.call(this, frames, typeof o === 'number' ? o / k : { ...o, duration: Number(o?.duration ?? 0) / k, delay: Number(o?.delay ?? 0) / k });
     };
-  }, { keep: { 'autofocus.prefs': { coached: true, muted: true, ...prefs }, ...stored }, k: fast });
+  }, { keep: { 'autofocus.prefs': { coached: true, film: false, muted: true, ...prefs }, ...stored }, k: fast });
   if (same) await ctx.addInitScript(() => {
     let s = 1;
     window.reseed = (n) => { s = n; };
@@ -56,11 +56,11 @@ export async function open(t: TestContext, { prefs = {}, fast = 1, stored = {}, 
   return page;
 }
 
-/** Load or reload the game and wait until it can be played. */
+/** Load or reload the game and wait until it can be played, or until the opening is waiting for a click. */
 export async function load(page: Page) {
   await page.goto(inject('game'));
   await page.addScriptTag({ type: 'module', url: '/tests/browser/tool.ts' });
-  await page.waitForFunction(() => window.autofocus?.ready && window.tool, null, { timeout: 45_000 });
+  await page.waitForFunction(() => (window.autofocus?.ready || window.autofocus?.opening.film) && window.tool, null, { timeout: 45_000 });
 }
 
 export const screen = (page: Page, name: string) => page.waitForFunction((s) => document.getElementById('hud')?.dataset.screen === s, name, { timeout: 20_000 });

@@ -9,4 +9,5 @@ blender/preview
 *.stackdump
 server/data
 release
+exports
 tests/pictures/new

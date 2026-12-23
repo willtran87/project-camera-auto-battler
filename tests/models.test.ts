@@ -1,3 +1,5 @@
+import { TWISTS } from '../src/data/twists';
+import { ASSIGNMENTS, PERK_BY_ID, perkBase } from '../src/data/choices';
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { encodeModel, paletteOf, readGlb } from '../scripts/modelEncoder';
@@ -73,8 +75,8 @@ describe('packed models', () => {
       const { parts } = await open(id);
       expect(new Set(parts.map((p) => `${p.node} ${p.leather}`)).size).toBe(parts.length);
       for (const p of parts) {
-        // Sets get room of their own when they are first shown.
-        if (!/^(set|title)_/.test(id)) {
+        // Sets and the opening get room of their own when they are first shown.
+        if (!/^(set|title|open)_/.test(id)) {
           const u = (/^(move|rival)_/.test(id) ? around : id.startsWith('air_') ? air : used)[p.leather ? 'leather' : 'paint'];
           u.verts += p.verts;
           u.indices += p.indices;
@@ -98,9 +100,10 @@ describe('packed models', () => {
   it('stays small', () => {
     const size = (kind: RegExp) => [...packed].reduce((s, [id, b]) => s + (kind.test(id) ? b.length : 0), 0);
     // What a run waits for, what follows by itself, and what is only fetched on the way to a place.
-    expect(size(/^(?!set_|rival_|air_|rare_|lose_)/)).toBeLessThan(5.2e6);
-    expect(size(/^(rival|air|rare|lose)_/)).toBeLessThan(0.75e6);
-    expect(size(/^set_/)).toBeLessThan(1.4e6);
+    expect(size(/^(?!set_|rival_|air_|rare_|lose_|open_)/)).toBeLessThan(4.8e6);
+    expect(size(/^(rival|air|rare|lose)_/)).toBeLessThan(0.55e6);
+    expect(size(/^set_/)).toBeLessThan(1e6);
+    expect(size(/^open_/)).toBeLessThan(0.4e6);
   });
 
   it('refuses a model it could not restore exactly', () => {
@@ -108,4 +111,57 @@ describe('packed models', () => {
     const bent: Glb = { ...glb, primitives: glb.primitives.map((p, i) => (i ? p : { ...p, uv: p.uv.map((v) => v + 0.001) })) };
     expect(() => encodeModel(bent, palette)).toThrow(/texture coordinates/);
   });
+});
+
+it('turns what is printed on a label along with the label', () => {
+  const off: string[] = [];
+  let [camera, pairs] = ['', 0];
+  let labels: { on: string; turn: number }[] = [];
+  for (const line of readFileSync('blender/backs.py', 'utf8').split(/\r?\n/)) {
+    const begins = /^@back\('([^']+)'/.exec(line);
+    if (begins) [camera, labels] = [begins[1], []];
+    const call = /^\s+(\w+)\.(panel|text)\((.*)\)\s*$/.exec(line);
+    if (!call) continue;
+    const all = call[3].split(/,(?![^(]*\))/).map((s) => s.trim());
+    const place = all.filter((s) => !/^\w+=/.test(s));
+    const on = [call[1], place[0], place[1]].join();
+    const turn = Number(all.find((s) => s.startsWith('turn='))?.slice(5) ?? place[call[2] === 'panel' ? 7 : 8] ?? 0);
+    if (call[2] === 'panel') labels.push({ on, turn });
+    else for (const l of labels.filter((x) => x.on === on && (x.turn || turn))) {
+      pairs++;
+      if (l.turn !== turn) off.push(`${camera}: ${place[2]} is turned by ${turn} on a label turned by ${l.turn}`);
+    }
+  }
+  expect(off).toEqual([]);
+  expect(pairs).toBeGreaterThanOrEqual(6);
+});
+
+it('saves no camera and no piece of kit with lettering that hangs over an edge or sinks in', () => {
+  // The measuring itself needs Blender: check_words in blender/lib.py stops the build. Here: nothing gets around it.
+  for (const [file, after] of [['build_cameras', 'lib.export_glb('], ['build_items', 'lib.frame_and_render(']]) {
+    const code = readFileSync(`blender/${file}.py`, 'utf8');
+    const checked = code.indexOf('lib.check_words(k');
+    expect(checked, file).toBeGreaterThan(0);
+    expect(code.indexOf('sys.exit(', checked), file).toBeLessThan(code.indexOf(after));
+    expect(code.indexOf(after), file).toBeGreaterThan(checked);
+  }
+  // Flat words on a round barrel hang in the air at both ends: only engrave() follows the curve.
+  const flat: string[] = [];
+  for (const file of ['build_cameras', 'build_items']) {
+    let barrel = false;
+    for (const line of readFileSync(`blender/${file}.py`, 'utf8').split(/\r?\n/)) {
+      if (line.startsWith('def ')) barrel = false;
+      if (line.includes('k.lens(')) barrel = true;
+      if (barrel && /k\.text\(.*'top'/.test(line) && /mmm|ZOOO|1:\d|MEGA|FOCUSS|MACRO/.test(line)) flat.push(`${file}: ${line.trim()}`);
+    }
+  }
+  expect(flat).toEqual([]);
+});
+
+it('has a picture for every perk, assignment and special run', () => {
+  const there = new Set(readdirSync('public/cards'));
+  // The improved version of a perk shares its picture.
+  const perks = Object.keys(PERK_BY_ID).map((id) => `perk_${perkBase(id)}`);
+  const missing = [...perks, ...ASSIGNMENTS.map((a) => `job_${a.id}`), ...TWISTS.map((w) => `twist_${w.id}`)].filter((x) => !there.has(`${x}.webp`));
+  expect(missing).toEqual([]);
 });

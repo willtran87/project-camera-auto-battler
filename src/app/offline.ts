@@ -23,6 +23,7 @@ export function renew() {
   if (!waiting) return location.reload();
   navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
   waiting.postMessage('switch');
-  // Normally that takes a moment. If nothing comes of it, start again all the same.
-  setTimeout(() => location.reload(), 5000);
+  // Normally that takes a moment. But while this page keeps the old version busy, the browser may put it off for as long as
+  // the page is there. Then start again all the same: the new version takes over in between, and fetches the page once more (scripts/sw.js).
+  setTimeout(() => location.reload(), 1500);
 }

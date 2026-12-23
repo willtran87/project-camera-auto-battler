@@ -21,11 +21,11 @@ async function playOut(p: Page): Promise<number> {
   for (;;) {
     const s = await p.evaluate(() => {
       const a = window.autofocus;
-      return { screen: a.hud.screen as string, sheet: a.hud.sheetKind as string | null, round: (a.game?.round ?? 0) as number, busy: a.busy as boolean };
+      return { screen: a.hud.screen as string, sheet: a.hud.sheetKind as string | null, round: (a.game?.round ?? 0) as number, busy: a.busy as boolean, says: (document.querySelector('.toast')?.textContent ?? '') as string };
     });
     if (s.screen === 'over') return played;
     if (s.round !== round) [round, since] = [s.round, Date.now()];
-    expect(Date.now() - since, `time spent in round ${round}, on ${s.screen} with ${s.sheet}`).toBeLessThan(20_000);
+    expect(Date.now() - since, `time spent in round ${round}, on ${s.screen} with ${s.sheet}, saying "${s.says}"`).toBeLessThan(20_000);
     if (s.sheet?.startsWith('choice')) {
       const c = p.locator('.offers button, .stall button:not([disabled]), [data-act="leave-market"]');
       const n = await c.count();
@@ -70,6 +70,12 @@ describe('hours of play in one sitting', () => {
   it(`stays the same size over ${RUNS} runs`, { timeout: 20 * 60_000 }, async (t) => {
     const p = await open(t, { viewport: { width: 1000, height: 600 }, fast: 60, prefs: { mode: 'program', speed: 4, muted: false } });
     await p.evaluate(async () => { await window.autofocus.loading; window.autofocus.stage.renderer.setAnimationLoop(null); });
+    // Every place keeps its scenery from the first time it is seen, and which of them a run leads to is down to luck.
+    for (const place of ['street', 'beach', 'moon', 'concert', 'safari', 'studio']) {
+      await p.evaluate((x) => window.autofocus.stage.goTo(x, window.autofocus.assets), place);
+      await p.waitForFunction((x) => window.autofocus.stage.mirrors.has(x), place);
+      await p.evaluate(() => window.tool.run(1));
+    }
     const seen: Count[] = [];
     let played = 0;
     for (let i = 0; i < RUNS; i++) {

@@ -130,6 +130,16 @@ describe('shop and bench', () => {
 });
 
 describe('a whole run', () => {
+  it.each(['auto', 'program', 'manual'] as const)('has a camera on every table from the first battle on (%s)', (mode) => {
+    const bare: string[] = [];
+    for (let seed = 1; seed <= 250; seed++) {
+      const g = newGame(seed * 7919, mode);
+      beginBattles(g);
+      for (const p of g.players) if (!p.human && !boardUnits(p).length) bare.push(`${p.name} in run ${g.seed}`);
+    }
+    expect(bare).toEqual([]);
+  });
+
   it.each([11, 12, 13])('plays seed %i to a finish without breaking the pool', (seed) => {
     const g = newGame(seed, 'program', 'x', true);
     while (g.phase !== 'over') {

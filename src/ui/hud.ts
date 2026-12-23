@@ -126,7 +126,9 @@ export class Hud {
       const start = this.el.sheet.querySelector<HTMLElement>('.start')?.offsetHeight ?? 0;
       // The group stands low in the picture, so it only has to move up for an unusually tall panel.
       const bottom = upright ? start : Math.max(0, start - innerHeight * 0.16) * 2 + Math.max(0, innerWidth / innerHeight - 1.78) * innerHeight * 0.3;
-      return { left: 0, right: 0, top: upright ? 11 * rem : 0, bottom };
+      // On a tall screen there is more height than the group needs. It stands low in that, so that the paper runs on to the panel.
+      const top = 11 * rem;
+      return { left: 0, right: 0, top: upright ? top + Math.max(0, innerHeight - start - top - innerWidth * 0.72) * 0.9 : 0, bottom };
     }
     const top = box('top').bottom;
     if (this.screen === 'shop') {
@@ -321,9 +323,7 @@ export class Hud {
       const wanted = goal?.units.includes(id);
       return `<button class="slide cost-${d.cost} ${state === 'gold' ? 'poor' : ''}" data-buy="${i}" data-key="b-${i}" style="--i:${i}"
           aria-label="${[`Buy ${d.name} for ${d.cost} gold.`, note && `${note}.`, wanted ? 'Part of your goal.' : ''].filter(Boolean).join(' ')}">
-        <span class="window"><img src="${portraitUrl(id)}" alt="" draggable="false" />
-          <span class="slide-traits">${([d.brand!, ...d.classes] as TraitId[]).map((t) => `<span>${traitIcon(t)}<span>${TRAITS[t].name}</span></span>`).join('')}</span></span>
-        <span class="label"><span>${slideName(d)}</span><b>${d.cost}</b></span>
+        ${slideFace(d)}
         ${note ? `<span class="note">${note}</span>` : ''}${wanted ? '<span class="wanted">Goal</span>' : ''}${ones >= 2 ? PENCIL_RING : ''}</button>`;
     }).join('');
     const pay = income(g, p);
@@ -545,7 +545,7 @@ export class Hud {
   }
 
   /** Close the shutter, change the scene behind it, and open it again. */
-  async wipe(change: () => void) {
+  async wipe(change: () => void, behind = '') {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return change();
     const el = this.el.iris;
     if (!el.innerHTML) el.innerHTML = irisBlades();
@@ -553,8 +553,10 @@ export class Hud {
     await new Promise((r) => setTimeout(r, 260));
     change();
     el.className = 'iris closed';
-    // Let the new scene draw once before showing it.
-    await new Promise((r) => setTimeout(r, 90));
+    // Let the new scene settle before showing it, along with anything else that is worth drawing once where nobody sees it.
+    if (behind) el.insertAdjacentHTML('beforebegin', `<div class="rehearsal" aria-hidden="true" inert>${behind}</div>`);
+    await even();
+    el.parentElement!.querySelector(':scope > .rehearsal')?.remove();
     el.className = 'iris opening';
     setTimeout(() => el.className === 'iris opening' && (el.className = 'iris'), 320);
   }
@@ -788,6 +790,34 @@ export function slideName(d: UnitDef): string {
   const brand = d.brand ? TRAITS[d.brand].name : '';
   return brand && d.name.startsWith(`${brand} `) ? `<span class="brand">${brand} </span>${d.name.slice(brand.length + 1)}` : d.name;
 }
+
+/** What a slide shows: the camera and what kind it is, and below it who made it, its name and its price. A narrow one has no line for the maker, and shows the sign with the others instead. */
+export function slideFace(d: UnitDef, beside = ''): string {
+  const tag = (t: TraitId, kind = '') => `<span${kind}>${traitIcon(t)}<span>${TRAITS[t].name}</span></span>`;
+  return `<span class="window"><img src="${portraitUrl(d.id)}" alt="" draggable="false" />${beside}
+          <span class="slide-traits">${d.brand ? tag(d.brand, ' class="maker"') : ''}${d.classes.map((t) => tag(t)).join('')}</span></span>
+        <span class="label">${d.brand ? traitIcon(d.brand) : ''}<span>${slideName(d)}</span><b>${d.cost}</b></span>`;
+}
+
+/** Wait until the page has been drawn without a hitch for a tenth of a second, but no longer than two seconds in all. */
+const even = () => new Promise<void>((done) => {
+  // Nothing is drawn in a tab that is out of sight.
+  setTimeout(done, 2000);
+  let last = performance.now();
+  let since = last;
+  /** The shortest time between two pictures, as a slow computer is slow all the time. */
+  let usual = 0;
+  const look = () => {
+    const now = performance.now();
+    const gap = now - last;
+    if (gap > Math.max(45, usual * 2.2)) since = now;
+    usual = usual ? Math.min(usual, gap) : gap;
+    last = now;
+    if (now - since > 110) done();
+    else requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+});
 
 /** Seven overlapping blades, each turned a seventh further. */
 const irisBlades = () => `<svg viewBox="-100 -100 200 200" preserveAspectRatio="xMidYMid slice">${Array.from({ length: 7 }, (_, i) =>

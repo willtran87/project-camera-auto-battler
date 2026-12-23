@@ -17,6 +17,7 @@ import { BattleView } from '../render/battleView';
 import type { Combat, Team } from '../sim/combat';
 import { liveCard } from '../ui/cards';
 import { payoff } from '../ui/payoff';
+import { rehearsal } from '../ui/rehearsal';
 import { keepReport, keepStory } from '../ui/report';
 import { escape } from '../ui/text';
 import { whyLost } from '../ui/why';
@@ -56,6 +57,8 @@ export class Arena {
   photo: { around: THREE.Vector3[]; in: number } | null = null;
   developed: HTMLCanvasElement | null = null;
   reportIn = 0;
+  /** Whether the browser has had a chance to work out how to draw what comes with a battle. */
+  private rehearsed = false;
   /** Cuts short whatever is being shown between battle and shop. */
   hurry: (() => void) | null = null;
   /** Showing a battle that is long over. */
@@ -96,10 +99,10 @@ export class Arena {
     return false;
   }
 
-  /** `forced` when the time at a shared table is up. */
   /** Seconds spent in the shop before this battle. */
   private shopped = 0;
 
+  /** `forced` when the time at a shared table is up. */
   async fight(forced = false) {
     const g = this.app.game!;
     this.shopped = Math.round((performance.now() - this.app.shop.opened) / 1000);
@@ -127,7 +130,8 @@ export class Arena {
       this.app.stage.frame(this.app.hud.insets(), 'battle');
       music.play('battle', this.app.me.hp <= DANGER);
       this.show(this.list.indexOf(this.mine!));
-    });
+    }, this.rehearsed ? '' : rehearsal());
+    this.rehearsed = true;
     this.app.busy = false;
     const { pair } = this.mine!;
     const foe = this.rivalOf(pair.away);

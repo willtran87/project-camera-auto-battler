@@ -81,7 +81,11 @@ afterAll(() => {
 /** Compare what is on the screen now with the picture of that name. */
 async function check(page: Page, name: string, { shrink = SHRINK, off = OFF, most = SHARE } = {}) {
   await settled(page);
-  await page.waitForFunction(() => [...document.images].every((i) => i.complete || i.loading === 'lazy'), null, { timeout: 10_000 });
+  // Those that wait until they are scrolled to only matter if they can be seen.
+  await page.waitForFunction(() => [...document.images].every((i) => {
+    const { top, bottom, left, right } = i.getBoundingClientRect();
+    return i.complete || (i.loading === 'lazy' && !(i.checkVisibility() && bottom > 0 && right > 0 && top < innerHeight && left < innerWidth));
+  }), null, { timeout: 20_000 });
   // The browser throws away what was drawn once it has shown it, so draw again as part of its own round.
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => {
     window.autofocus.frame(0);
@@ -166,6 +170,15 @@ describe('looks the same as before', () => {
         window.tool.run(0.5);
       }, group);
       await check(page, `cameras-${i + 1}`);
+    }
+    // Your own team is seen from behind.
+    for (const [i, group] of [small.slice(0, 18), small.slice(18, 36), small.slice(36), groups[2]].entries()) {
+      await page.evaluate((list) => {
+        window.reseed(7);
+        window.tool.parade(list, list.length < 9 ? 3.4 : 1.55, Math.PI + 0.25);
+        window.tool.run(0.5);
+      }, group);
+      await check(page, `backs-${i + 1}`);
     }
     await page.evaluate(async () => {
       const app = window.autofocus;

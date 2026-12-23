@@ -55,9 +55,9 @@ export const TRAITS: Record<TraitId, TraitDef> = {
     levels: [{ need: 2, text: 'Shield worth 50% of max health' }, { need: 3, text: 'Shield worth 120% of max health', rare: true }],
   },
   olympuss: {
-    id: 'olympuss', name: 'Olympuss', kind: 'brand',
-    text: 'Weather sealing for the whole team, with extra for the Olympusses.',
-    levels: [{ need: 2, text: '+15 armor and coating, +40 for Olympuss' }, { need: 3, text: '+30 armor and coating, +90 for Olympuss', rare: true }],
+    id: 'olympuss', name: 'Olumpus', kind: 'brand',
+    text: 'Weather sealing for the whole team, with extra for the Olumpuses.',
+    levels: [{ need: 2, text: '+15 armor and coating, +40 for Olumpus' }, { need: 3, text: '+30 armor and coating, +90 for Olumpus', rare: true }],
   },
   slr: {
     id: 'slr', name: 'SLR', kind: 'class',

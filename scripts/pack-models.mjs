@@ -13,6 +13,30 @@ const glbs = new Map(ids.map((id) => [id, readGlb(new Uint8Array(readFileSync(jo
 const palette = paletteOf([...glbs.values()]);
 const round = (n) => +n.toFixed(6);
 
+/**
+ * How far a body reaches towards one side (axis 0 to 2, sign 1 or -1) at places given by the other two axes. Counts
+ * whole faces, because a large flat one has no corners in its middle.
+ */
+function reachOf(glb, axis, sign, places) {
+  const [q, r] = [0, 1, 2].filter((a) => a !== axis);
+  const far = places.map(() => 0);
+  for (const p of glb.primitives) {
+    if (p.node !== 'Body') continue;
+    for (let t = 0; t < p.index.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((i) => p.index[t + i] * 3).map((i) => [p.position[i], p.position[i + 1], p.position[i + 2]]);
+      const area = (b[q] - a[q]) * (c[r] - a[r]) - (c[q] - a[q]) * (b[r] - a[r]);
+      if (Math.abs(area) < 1e-9) continue;
+      places.forEach(([x, y], i) => {
+        const u = ((x - a[q]) * (c[r] - a[r]) - (c[q] - a[q]) * (y - a[r])) / area;
+        const v = ((b[q] - a[q]) * (y - a[r]) - (x - a[q]) * (b[r] - a[r])) / area;
+        if (u >= 0 && v >= 0 && u + v <= 1) far[i] = Math.max(far[i], sign * (a[axis] + u * (b[axis] - a[axis]) + v * (c[axis] - a[axis])));
+      });
+    }
+  }
+  return far;
+}
+const grid = (x, y, step, nx, ny) => Array.from({ length: (2 * nx + 1) * (2 * ny + 1) }, (_, i) => [x + ((i % (2 * nx + 1)) - nx) * step, y + (Math.floor(i / (2 * nx + 1)) - ny) * step]);
+
 mkdirSync(to, { recursive: true });
 const models = {};
 const empty = () => ({ paint: { verts: 0, indices: 0 }, leather: { verts: 0, indices: 0 } });
@@ -43,10 +67,13 @@ for (const [id, glb] of glbs) {
         box[axis + 1] = Math.max(box[axis + 1], v);
       });
     }
+    // The back is where kit is worn: around the middle, below the eyepiece. A lead or a knob there doesn't count.
+    box[4] = -reachOf(glb, 2, -1, grid(0, box[3] * 0.5, 0.1, 4, 2)).sort((a, b) => b - a)[7];
     models[id].box = box.map((v) => +v.toFixed(3));
     // How high the body stands at its left shoulder, middle and right shoulder.
     models[id].shelf = [-0.32, 0, 0.32].map((at) => {
-      let y = 0;
+      // The surface right under the kit, or an edge a little further away that it would otherwise sink behind.
+      let y = Math.max(...reachOf(glb, 1, 1, grid(at, -0.02, 0.05, 1, 1)));
       for (const p of glb.primitives) {
         if (p.node !== 'Body') continue;
         for (let i = 0; i < p.position.length; i += 3) if (Math.abs(p.position[i] - at) < 0.13 && Math.abs(p.position[i + 2] + 0.02) < 0.16) y = Math.max(y, p.position[i + 1]);
@@ -74,8 +101,8 @@ for (const [id, glb] of glbs) {
     const [, z] = reach(body, (d) => d > r * 0.77 && d < r * 1.08);
     models[id].lens = [x, y, z, r].map((v) => +v.toFixed(3));
   }
-  // Sets, and what stands behind the title, get buffers of their own when they are first needed.
-  if (/^(set|title)_/.test(id)) {
+  // Sets, what stands behind the title and the opening get buffers of their own when they are first needed.
+  if (/^(set|title|open)_/.test(id)) {
     before += readFileSync(join(from, `${id}.glb`)).length;
     after += zip.length;
     continue;

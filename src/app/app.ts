@@ -4,6 +4,7 @@ import type { AchievementDef } from '../data/achievements';
 import type { SetId } from '../data/choices';
 import { ITEM_BY_ID } from '../data/items';
 import { lookPhrase } from '../data/looks';
+import { HEROES } from '../data/opening';
 import { UNIT_BY_ID } from '../data/units';
 import { startEndless } from '../game/round';
 import { alivePlayers, newGame, surplus, upgradeSave } from '../game/state';
@@ -39,6 +40,7 @@ import { ACTIONS, useKeys } from './keys';
 import { Live } from './live';
 import { Packing } from './packing';
 import { Notes } from './notes';
+import { Opening } from './opening';
 import { PhotoMode } from './photoMode';
 import { posterOf } from './poster';
 import { Puzzles } from './puzzles';
@@ -64,6 +66,8 @@ import { learn, translate } from '../ui/words';
 const SAVE = 'autofocus.run';
 /** Set for one reload, to go straight back to the run. */
 const RESUME = 'autofocus.resume';
+/** Set for one reload, when it is the game that reloads: straight to the title, without the film. */
+const STRAIGHT = 'autofocus.straight';
 const PLAY_HERE = { label: 'Play here instead', run: () => void takeTable().then(() => location.reload()) };
 
 /** The game as a whole: loading, screens, runs from start to finish, and the frame loop. The rest is in its four parts. */
@@ -97,6 +101,7 @@ export class App {
   readonly puzzles = new Puzzles(this);
   readonly live = new Live(this);
   readonly board = new DailyBoard(this);
+  readonly opening = new Opening(this);
   readonly notes = new Notes();
   readonly views = new Map<number, UnitView>();
   /** Settles when every camera has been loaded. */
@@ -132,6 +137,9 @@ export class App {
     this.hud.loading(0, sheets.titlePage(this.settings, null, this.profile, null, null));
     // Let the loading screen appear before starting on the heavy work.
     await pause();
+    let film = !this.reloaded() && this.opening.due;
+    // Whoever is in the film stands behind the title when it ends.
+    if (film) this.title.cast = [...HEROES];
     try {
       this.stage = new Stage(document.getElementById('view') as HTMLCanvasElement);
       this.applySettings();
@@ -143,30 +151,40 @@ export class App {
       await Promise.all([this.stage.prepare(), this.assets.first(this.title.cast, (s) => {
         this.hud.loading(s);
         this.stage.upload();
+      }), film && this.opening.load().catch((e) => {
+        // The game is fine without it.
+        console.warn(e);
+        film = false;
       })]);
     } catch (e) {
       return this.failed(e);
     }
+    // By the time there is something to play, the instruments are ready.
+    if (!this.settings.muted) void music.ready();
     this.overlay = new Overlay(document.getElementById('plates')!, this.stage);
     this.hands.bind();
     this.pad.onAction = (a) => this.hands.press(ACTIONS.find((x) => x.id === a)!.key);
-    this.arrive();
+    const over = film ? this.opening.play(true) : Promise.resolve();
+    if (!film) this.arrive();
     let last = performance.now();
     this.stage.renderer.setAnimationLoop((now) => {
       this.keepUp(now - last);
       this.notes.frame(now - last);
       // The first picture's time can lie before `last`: it is when the browser began on it.
-      const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
+      const real = Math.max(0, (now - last) / 1000);
+      const dt = Math.min(0.05, real);
       last = now;
       try {
-        this.frame(dt);
+        this.frame(dt, real);
         this.wrong = Math.max(0, this.wrong - dt * 0.5);
       } catch (e) {
         this.trouble(e);
       }
     });
-    this.loading = this.loadRest();
+    this.loading = this.loadRest(over);
     this.loading.catch(() => {});
+    await over;
+    if (film) this.arrive();
   }
 
   /** The title for the first time, coming into focus. */
@@ -179,15 +197,30 @@ export class App {
     this.stage.pullFocus();
   }
 
+  /** The film again, for whoever asks for it. */
+  private async watchFilm() {
+    try {
+      await this.opening.load();
+    } catch (e) {
+      console.warn(e);
+      return this.hud.toast("The film couldn't be loaded. Check your connection.");
+    }
+    // Something else may have been started in the meantime.
+    if (this.game || this.opening.on || this.hud.screen !== 'title') return;
+    this.clearTable();
+    await this.opening.play(false);
+    this.arrive();
+  }
+
   /** Stop waiting for a quiet moment to load the rest. */
   private hurry: () => void = () => {};
 
   /** What the title screen can do without. */
-  async loadRest() {
-    // The camera pulls focus on the title, and nothing should make that stutter. Whoever is in a hurry to play doesn't get to see it anyway.
+  async loadRest(film: Promise<void>) {
+    // The camera pulls focus on the title, and nothing should make that stutter, nor the film before it. Whoever is in a hurry to play doesn't get to see it anyway.
     const quiet = new Promise<void>((r) => {
       this.hurry = r;
-      setTimeout(r, 1900);
+      void film.then(() => setTimeout(r, 1900));
     });
     await Promise.all([this.assets.rest(this.title.cast, quiet), quiet.then(() => this.stage.prepareEffects())]);
     this.ready = true;
@@ -200,6 +233,7 @@ export class App {
 
   /** Another tab is playing now. This one stops, and keeps its hands off what is stored. */
   private leaveTable() {
+    this.opening.finish();
     closeStore();
     this.stage?.renderer.setAnimationLoop(null);
     sound.muted = true;
@@ -208,6 +242,7 @@ export class App {
 
   /** The graphics card was reset. It usually comes back within a second or two. */
   private lostPicture() {
+    this.opening.finish();
     this.hud.notice('The graphics card was reset. Getting the picture back.');
     setTimeout(() => {
       if (this.stage.lost) this.hud.notice("The picture isn't coming back by itself. Your run is saved up to the last time you were in the shop.", { label: 'Reload the game', run: renew });
@@ -226,7 +261,7 @@ export class App {
   private useOpenCopy() {
     if (!this.copied || !useCopy(this.copied)) return this.hud.toast("There isn't enough room in this browser for that copy. Nothing has changed.");
     closeStore();
-    location.reload();
+    this.reload();
   }
 
   /** A newer version has been downloaded. It never interrupts a battle. */
@@ -263,6 +298,23 @@ export class App {
     this.notes.fault(e);
     const run = this.game && !this.game.live ? this.saved() : null;
     this.hud.toast('Something went wrong. If the game seems stuck, start it again.', 'bad', { label: run ? `Back to the start of round ${run.round}` : 'Start again', act: 'start-over' });
+  }
+
+  /** Load the page again because something changed, not because somebody comes to play. */
+  private reload() {
+    try { sessionStorage.setItem(STRAIGHT, '1'); } catch { /* Then it starts with the film. */ }
+    location.reload();
+  }
+
+  /** Whether the game has just done that. */
+  private reloaded() {
+    try {
+      const was = sessionStorage.getItem(STRAIGHT) !== null;
+      sessionStorage.removeItem(STRAIGHT);
+      return was;
+    } catch {
+      return false;
+    }
   }
 
   /** Whether this is a reload to get back to a run. */
@@ -345,7 +397,7 @@ export class App {
   private keepUp(gap: number) {
     const { settings: s, steady } = this;
     if (s.quality !== 'auto') return;
-    if (this.busy || this.paused || !this.ready || document.hidden) return steady.skip();
+    if (this.busy || this.paused || this.opening.on || !this.ready || document.hidden) return steady.skip();
     const verdict = steady.frame(gap);
     if (!verdict) return;
     s.eased = { level: steady.level, at: Date.now(), done: steady.done };
@@ -642,6 +694,7 @@ export class App {
       case 'album': return this.showAlbum();
       case 'special': return this.hud.sheet('page special-runs', specialPage(this.profile), true);
       case 'howto': return this.howto.open();
+      case 'opening': return void this.watchFilm();
       case 'credits': return this.hud.sheet('page credits', creditsPage(), true);
       case 'puzzles': return this.puzzles.list();
       case 'puzzle-try': return void this.puzzles.fight();
@@ -748,6 +801,7 @@ export class App {
     else if (d.toggle === 'shake') s.shake = !s.shake;
     else if (d.toggle === 'roams') s.roams = !s.roams;
     else if (d.toggle === 'gentle') s.gentle = !s.gentle;
+    else if (d.toggle === 'film') s.film = !s.film;
     else if (d.toggle === 'safeColours') s.safeColours = !s.safeColours;
     else if (d.toggle === 'buzz') s.buzz = !s.buzz;
     else if (d.text) s.text = +d.text as Settings['text'];
@@ -756,7 +810,7 @@ export class App {
       s.language = d.language as Settings['language'];
       saveSettings(s);
       // Everything on the screen was written in the old one.
-      return location.reload();
+      return this.reload();
     }
     else if (d.quality) {
       s.quality = d.quality as Settings['quality'];
@@ -787,8 +841,20 @@ export class App {
     return screen === 'over' && this.winners.on ? 'won' : screen;
   }
 
-  frame(dt: number) {
+  /** `real` is how long it has really been, for what has to stay with its sound. */
+  frame(dt: number, real = dt) {
     this.pad.update(dt);
+    if (this.opening.on) {
+      this.time += dt;
+      try {
+        return this.opening.update(real);
+      } catch (e) {
+        // Then without the rest of it.
+        console.error(e);
+        this.notes.fault(e);
+        return this.opening.finish();
+      }
+    }
     if (this.paused) {
       this.stage.render(dt);
       return this.photo.develop();

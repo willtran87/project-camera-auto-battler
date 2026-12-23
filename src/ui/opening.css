@@ -1,0 +1,50 @@
+/* The opening: black bars, the brackets of the autofocus, and signs instead of words. */
+.film { --bar: 10vh; position: fixed; inset: 0; z-index: 90; color: #fff6ea; user-select: none; overflow: hidden; }
+.film.over { background: #000; opacity: 0; transition: opacity 0.5s ease-out; pointer-events: none; }
+.film.over > * { display: none; }
+/* Nothing of the game itself shows, or can be reached, while it plays. */
+.filming :is(#hud, #plates) { visibility: hidden; }
+
+.film-bar { position: absolute; inset: 0 0 auto; height: var(--bar); background: #000; }
+.film-bar.low { inset: auto 0 0; }
+
+/* Drawn at about the size it is shown at. It is there from the start, too faint to see: the first time it is drawn takes a moment. */
+.film-focus { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0.002; will-change: transform, opacity; }
+.film-focus.on { opacity: 1; }
+.film-focus i { position: absolute; width: 37.8vh; height: 30vh; translate: -50% -50%; --c: #fff6ea; --s: 6vh; --w: 0.45vh;
+  background: linear-gradient(var(--c) 0 0) 0 0 / var(--s) var(--w), linear-gradient(var(--c) 0 0) 0 0 / var(--w) var(--s), linear-gradient(var(--c) 0 0) 100% 0 / var(--s) var(--w), linear-gradient(var(--c) 0 0) 100% 0 / var(--w) var(--s),
+    linear-gradient(var(--c) 0 0) 0 100% / var(--s) var(--w), linear-gradient(var(--c) 0 0) 0 100% / var(--w) var(--s), linear-gradient(var(--c) 0 0) 100% 100% / var(--s) var(--w), linear-gradient(var(--c) 0 0) 100% 100% / var(--w) var(--s);
+  background-repeat: no-repeat; }
+.film-focus.found i { --c: #59f08c; }
+
+.film-gate { position: absolute; inset: 0; display: none; place-content: center; justify-items: center; gap: 2.6rem; background: #000; }
+.waiting .film-gate { display: grid; }
+.film svg { display: block; fill: currentColor; }
+/* A shutter button, more or less. */
+.film-gate button { display: grid; place-items: center; width: 11rem; height: 11rem; padding: 0; border: 0.22rem solid currentColor; border-radius: 50%; background: none; color: inherit; cursor: pointer; transition: background 0.2s, color 0.2s, scale 0.2s; animation: film-breathe 2.4s ease-in-out infinite; }
+.film-gate button svg { width: 5.4rem; }
+.film-gate button:is(:hover, :focus-visible) { background: #fff6ea; color: #0a0508; }
+.film-gate button:active { scale: 0.93; }
+.film-sound { width: 2.6rem; color: #a4958f; }
+.film-sound .line { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; animation: film-heard 2.4s ease-in-out infinite; }
+/* Before it begins, the two of them stand side by side: start it, or skip it. */
+.waiting:not(.quiet) .film-gate { padding-right: 9.4rem; }
+.waiting:not(.quiet) .film-skip { left: calc(50% + 3.2rem); top: calc(50% - 6.1rem); right: auto; bottom: auto; display: grid; place-items: center; width: 7rem; height: 7rem; padding: 0; border: 0.18rem solid currentColor; border-radius: 50%; opacity: 0.85; animation: none; }
+.waiting:not(.quiet) .film-skip svg { width: 3.4rem; }
+.waiting:not(.quiet) .film-skip:is(:hover, :focus-visible) { background: #fff6ea; color: #0a0508; opacity: 1; }
+/* Watching it again: there has been a click already. */
+.quiet .film-gate > * { display: none; }
+
+/* It steps back once it has been seen, and comes forward for whoever reaches for it. */
+.film-skip { position: absolute; right: max(1.6rem, env(safe-area-inset-right)); bottom: max(1.1rem, env(safe-area-inset-bottom)); padding: 0.9rem 1.2rem; border: 0; background: none; color: #e6d8d0; cursor: pointer; opacity: 0.45; animation: film-rest 1.2s 3s backwards; transition: opacity 0.2s; }
+.film-skip svg { width: 2.6rem; }
+.film-skip:is(:hover, :focus-visible) { opacity: 1; animation: none; }
+.film button:focus-visible { outline: 0.2rem solid var(--ours); outline-offset: 0.35rem; }
+.upright .film-skip svg { width: 3.2rem; }
+
+@keyframes film-rest { from { opacity: 1; } }
+@keyframes film-breathe { 50% { box-shadow: 0 0 0 0.9rem rgb(255 246 234 / 0.1); } }
+@keyframes film-heard { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .film *, .film { animation: none !important; transition: none !important; }
+}

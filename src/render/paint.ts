@@ -57,6 +57,36 @@ if (depth > 0.0) {
   ['#include <metalnessmap_fragment>', 'float metalnessFactor = max(vSurface.y, gilt * 0.75);'],
 ];
 
+/** What use has done to a surface, for pictures taken from close by: smudges, scratches, the grain of wood, and dust on top. These go over the ones above. */
+export const WORN_VERTEX: [string, string][] = [
+  ['varying vec2 vSurface;', 'varying vec2 vSurface;\nvarying vec3 vSpot;\nvarying vec3 vSide;\nvarying float vGrain;'],
+  ['vSurface = texelFetch(palette, ivec2(entry, 2), 0).rg;', 'vec4 surface = texelFetch(palette, ivec2(entry, 2), 0);\nvSurface = surface.rg;\nvGrain = surface.b;\nvSpot = position;\nvSide = normal;'],
+];
+export const WORN_FRAGMENT: [string, string][] = [
+  ['varying vec2 vSurface;', 'varying vec2 vSurface;\nvarying vec3 vSpot;\nvarying vec3 vSide;\nvarying float vGrain;\nuniform sampler2D wear;'],
+  ['float roughnessFactor = mix(vSurface.x, 0.3, gilt);', `float roughnessFactor = mix(vSurface.x, 0.3, gilt);
+{
+  // Laid on from three sides, so that it needs no layout of its own.
+  vec3 side = pow(abs(normalize(vSide)), vec3(5.0));
+  side /= side.x + side.y + side.z;
+  vec3 worn = texture2D(wear, vSpot.zy * 0.83).rgb * side.x + texture2D(wear, vSpot.xz * 0.83 + 0.31).rgb * side.y + texture2D(wear, vSpot.xy * 0.83 + 0.67).rgb * side.z;
+  float painted = step(1.5, vGrain);
+  totalEmissiveRadiance *= 1.0 - painted;
+  float glass = max(painted, 1.0 - smoothstep(0.08, 0.2, vSurface.x));
+  float lamp = step(0.02, max(vGlow.r, max(vGlow.g, vGlow.b)));
+  float firm = (1.0 - glass) * (1.0 - lamp);
+  diffuseColor.rgb *= mix(1.0, mix(0.42, 1.45, worn.b), step(0.5, vGrain));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012), painted);
+  roughnessFactor = mix(roughnessFactor, 0.05, painted);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42), worn.g * 0.13 * firm * (1.0 - vSurface.y));
+  roughnessFactor = clamp(roughnessFactor + (worn.r - 0.5) * 0.42 * firm * roughnessFactor + worn.g * 0.12 * firm + worn.r * worn.r * 0.05 * glass, 0.02, 1.0);
+  // Dust lies on what faces up, and in what faces nobody.
+  float dust = clamp((0.08 + 0.5 * smoothstep(0.15, 0.95, normalize(vSide).y)) * smoothstep(0.2, 1.0, worn.r), 0.0, 1.0) * 0.55 * firm;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.155, 0.118), dust);
+  roughnessFactor = mix(roughnessFactor, 0.95, dust);
+}`],
+];
+
 export const swap = (source: string, swaps: [string, string][]) => swaps.reduce((s, [a, b]) => s.replace(a, b), source);
 
 export class Paint {
@@ -73,7 +103,8 @@ export class Paint {
     PALETTE.forEach((m, i) => {
       values.set(m.color, i * 4);
       values.set(m.emissive, (w + i) * 4);
-      values.set([m.roughness, m.metalness], (w * 2 + i) * 4);
+      // The third is for pictures from close by: 1 is wood, and 2 what is dark glass there: painted highlights, and screens, which are off.
+      values.set([m.roughness, m.metalness, /^wood/.test(m.name) ? 1 : m.name === 'glint' || /^(lcd_|screen|signal_green$)/.test(m.name) ? 2 : 0], (w * 2 + i) * 4);
     });
     this.table = new THREE.DataTexture(values, w, 3, THREE.RGBAFormat, THREE.FloatType);
     this.table.needsUpdate = true;
@@ -96,9 +127,20 @@ export class Paint {
     return m;
   }
 
-  /** The same paint for what is too far away for any haze: a painted sky. */
-  clear() {
-    return this.make({ fog: false });
+  /** The same paint and leather after years of use, for pictures from close by. `wear` is what shows of that. */
+  worn(wear: THREE.Texture) {
+    const old = (m: THREE.MeshStandardMaterial) => {
+      const first = m.onBeforeCompile;
+      m.onBeforeCompile = (shader, r) => {
+        first.call(m, shader, r);
+        shader.uniforms.wear = { value: wear };
+        shader.vertexShader = swap(shader.vertexShader, WORN_VERTEX);
+        shader.fragmentShader = swap(shader.fragmentShader, WORN_FRAGMENT);
+      };
+      m.customProgramCacheKey = () => 'worn';
+      return m;
+    };
+    return { paint: old(this.make({})), leather: old(this.make({ normalMap: this.grain, normalScale: new THREE.Vector2(0.8, -0.8) })) };
   }
 
   setGrain(image: ImageBitmap) {

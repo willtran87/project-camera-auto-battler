@@ -7,12 +7,14 @@ Conventions
     body is then lifted onto its legs.
 """
 import math
+import random
 import os
 
 import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -200,6 +202,10 @@ class Kit:
         self.xf = Matrix.Identity(4)
         # Parts the game moves by themselves, such as propellers: name -> (Kit, where its origin goes).
         self.extra = {}
+        # Everything that is written on it: (part, words, which way it faces, how far the letters stand out).
+        self.words = []
+        # The segments of the last lens: (radius, middle, length, style).
+        self.rings = []
 
     # -- internals
     def _emit(self, bm, mats, matrix):
@@ -353,7 +359,43 @@ class Kit:
         o2 = bpy.data.objects.new('part', me)
         bpy.context.scene.collection.objects.link(o2)
         self.parts.append(o2)
+        self.words.append((o2, s, (self.xf.to_3x3() @ orient.to_3x3() @ Vector((0, 0, 1))).normalized(), depth))
         return o2
+
+    def _bent(self, s, size, m, f, depth, spacing, face, bend, way):
+        """Lettering that is not flat: written around the origin, bent, and then put where the kit is."""
+        keep, self.xf = self.xf, Matrix.Identity(4)
+        ob = self.text(s, size, (0, 0, 0), m, face, f, depth, spacing=spacing)
+        self.xf = keep
+        me = ob.data
+        lo, hi = ([g(v.co[i] for v in me.vertices) for i in range(3)] for g in (min, max))
+        bend(me.vertices, lo, hi)
+        me.transform(keep)
+        self.words[-1] = (ob, s, (keep.to_3x3() @ Vector(way)).normalized(), depth)
+        return ob
+
+    def around(self, s, size, r, z, m, f='sans', turn=0, spacing=1.0, depth=0.006):
+        """Lettering that follows the front of an upright drum of radius r."""
+        t = math.radians(turn)
+
+        def bend(verts, lo, hi):
+            for v in verts:
+                a, d = v.co.x / r + t, r + .003 - v.co.y
+                v.co = (d * math.sin(a), -d * math.cos(a), v.co.z + z)
+        return self._bent(s, size, m, f, depth, spacing, 'front', bend, (math.sin(t), -math.cos(t), 0))
+
+    def engrave(self, s, size, ring=-1, m='ink', f='sans', turn=0, spacing=1.0, o=0):
+        """Lettering printed on top of a segment of the last lens. It follows the curve and is never longer than the segment."""
+        r, (x, y, z), ln, style = self.rings[ring]
+        assert style != 'knurl', f'{s}: nobody can read what is written on a grip'
+        t = math.radians(turn)
+
+        def bend(verts, lo, hi):
+            fit = min(1, (ln - .032) / (hi[1] - lo[1]), 1.7 * r / (hi[0] - lo[0]))
+            for v in verts:
+                a, d = (v.co.x - (lo[0] + hi[0]) / 2) * fit / r + t, r + o + .003
+                v.co = (x + d * math.sin(a), y + (v.co.y - (lo[1] + hi[1]) / 2) * fit, z + d * math.cos(a))
+        return self._bent(s, size, m, f, 0, spacing, 'top', bend, (math.sin(t), 0, math.cos(t)))
 
     def torus(self, R, r, loc, m, axis='Z', n=40, k=10, rot=(0, 0, 0), arc=360):
         bm = bmesh.new()
@@ -419,8 +461,10 @@ class Kit:
         """
         sgn = -1 if facing == '-Y' else 1
         d = 0.0
+        self.rings = []
         for i, (r, ln, m, style) in enumerate(segs):
             c = (x, y + sgn * (d + ln / 2), z)
+            self.rings.append((r, c, ln, style))
             last = i == len(segs) - 1
             if last:
                 g = glass_r or r * 0.78
@@ -494,6 +538,143 @@ class Kit:
         self.parts = []
         return ob
 
+
+
+def check_words(k, edge=.01):
+    """What is written on a kit and does not lie on it: hanging over an edge, sunk into something, or closer to an edge than that."""
+    letters = {ob.name for ob, *_ in k.words}
+    verts, faces = [], []
+    for ob in k.parts:
+        if ob.name not in letters:
+            n = len(verts)
+            verts += [v.co.copy() for v in ob.data.vertices]
+            faces += [[n + i for i in p.vertices] for p in ob.data.polygons]
+    tree = BVHTree.FromPolygons(verts, faces)
+    wrong = []
+    for ob, s, way, depth in k.words:
+        me = ob.data
+        me.update()
+        most = {'hangs in the air': 0, 'is sunk in': 0, 'touches an edge': 0}
+        n = 0
+        for p in me.polygons:
+            if p.normal.dot(way) < .5:
+                continue
+            u = p.normal.orthogonal().normalized()
+            v = p.normal.cross(u)
+            for i in p.vertices:
+                q = me.vertices[i].co
+                n += 1
+
+                def gap(at):
+                    hit = tree.ray_cast(at + p.normal * 1e-4, -p.normal, 2)[3]
+                    return 9 if hit is None else hit - 2 * depth
+                up = tree.ray_cast(q + p.normal * 1e-4, p.normal, .03)[3]
+                if up is not None:
+                    most['is sunk in'] += 1
+                elif gap(q) > .006:
+                    most['hangs in the air'] += 1
+                elif any(gap(q + d * edge) > .011 for d in (u, v, -u, -v)):
+                    most['touches an edge'] += 1
+        assert n, f'{s}: no letters'
+        wrong += [f'"{s}" {what} ({count / n:.0%})' for what, count in most.items() if count]
+    return wrong
+
+
+def drop_hidden(ob, tries=1800, glances=350000):
+    """Take out faces that can't be seen from anywhere: ends of barrels inside barrels, backs of letters.
+
+    First look at the model from outside, from all around, near and far: whatever shows is needed. From every other
+    face, look out in all directions, from points all over it and from both its sides, because the game draws both.
+    A face goes only when no look gets out. Shading and texture coordinates of what stays don't change.
+    Returns how many faces went.
+    """
+    from mathutils.bvhtree import BVHTree
+    me = ob.data
+    co = [v.co.copy() for v in me.vertices]
+    polys = [tuple(p.vertices) for p in me.polygons]
+    normals = [p.normal.copy() for p in me.polygons]
+    areas = [p.area for p in me.polygons]
+    tree = BVHTree.FromPolygons(co, polys)
+    me.calc_loop_triangles()
+    tris = [[] for _ in polys]
+    for t in me.loop_triangles:
+        tris[t.polygon_index].append(tuple(t.vertices))
+
+    # Always the same looks, so the same model comes out of every build.
+    rnd = random.Random(7)
+    lo = Vector([min(c[a] for c in co) for a in range(3)])
+    hi = Vector([max(c[a] for c in co) for a in range(3)])
+    mid, size = (lo + hi) / 2, (hi - lo).length / 2
+
+    def way(a, b):
+        z = 1 - 2 * a
+        r = math.sqrt(max(0, 1 - z * z))
+        return Vector((r * math.cos(2 * math.pi * b), r * math.sin(2 * math.pi * b), z))
+    shown = set()
+    for i in range(glances // 250):
+        eye = mid + way(rnd.random(), rnd.random()) * size * (1.05, 1.4, 2.2, 5)[i % 4]
+        for _ in range(250):
+            to = Vector([rnd.uniform(lo[a], hi[a]) for a in range(3)])
+            hit = tree.ray_cast(eye, to - eye)
+            if hit[0] is not None:
+                shown.add(hit[2])
+
+    ways = [way((i + .5) / 4096, i * .6180339887 % 1) for i in range(4096)]
+
+    def spots(i):
+        """Close along the edges, where a face peeps out from under another, and all over the middle."""
+        n, vs = normals[i], polys[i]
+        inset = min(.0015, .12 * math.sqrt(areas[i]))
+        for a, b in zip(vs, vs[1:] + vs[:1]):
+            e = co[b] - co[a]
+            if e.length < 1e-6:
+                continue
+            into = n.cross(e).normalized() * inset
+            m = min(40, 1 + int(e.length / .025))
+            for q in range(m):
+                yield co[a] + e * ((q + .5) / m) + into
+        for a, b, c in tris[i]:
+            a, b, c = co[a], co[b], co[c]
+            m = min(16, 1 + int(max((b - a).length, (c - a).length, (c - b).length) / .05))
+            for q in range(m):
+                for r in range(m - q):
+                    u, v = (q + 1 / 3) / m, (r + 1 / 3) / m
+                    yield a + (b - a) * u + (c - a) * v
+
+    def seen(i):
+        n = normals[i]
+        pts = list(spots(i))
+        # Every spot looks in directions of its own, so together they miss no narrow gap.
+        for t in range(max(tries, len(pts) * 40)):
+            d = ways[(t * 1597 + 11) % 4096]
+            if tree.ray_cast(pts[t % len(pts)] + n * (2e-5 if d.dot(n) > 0 else -2e-5), d)[0] is None:
+                return True
+        return False
+    gone = {i for i in range(len(polys)) if i not in shown and normals[i].length > .5 and not seen(i)}
+    if not gone:
+        return 0
+    keep = np.empty(len(me.loops) * 3, np.float32)
+    me.corner_normals.foreach_get('vector', keep)
+    mark = me.attributes.new('was_normal', 'FLOAT_VECTOR', 'CORNER')
+    mark.data.foreach_set('vector', keep)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.faces[i] for i in gone], context='FACES')
+    bm.to_mesh(me)
+    bm.free()
+    left = np.empty(len(me.loops) * 3, np.float32)
+    me.attributes['was_normal'].data.foreach_get('vector', left)
+    me.attributes.remove(me.attributes['was_normal'])
+    # As plain vectors: the usual way of setting them rounds, and no two corners would share a normal any more.
+    if 'custom_normal' in me.attributes:
+        me.attributes.remove(me.attributes['custom_normal'])
+    me.attributes.new('custom_normal', 'FLOAT_VECTOR', 'CORNER').data.foreach_set('vector', left)
+    me.update()
+    now = np.empty(len(me.loops) * 3, np.float32)
+    me.corner_normals.foreach_get('vector', now)
+    assert abs(now - left).max() < 1e-5, 'the shading changed'
+    return len(gone)
 
 def _box_uv(me, scale=3.4):
     uv = me.uv_layers.get('UVMap') or me.uv_layers.new(name='UVMap')

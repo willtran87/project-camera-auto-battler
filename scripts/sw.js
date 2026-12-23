@@ -26,11 +26,22 @@ self.addEventListener('activate', (e) => {
     const keep = new Set(Object.keys(FILES).map(keyOf));
     await Promise.all((await store.keys()).filter((r) => !keep.has(r.url)).map((r) => store.delete(r)));
     await self.clients.claim();
+    // Whoever asked for this version and grew tired of waiting has started the old one again by now. Take them along.
+    if (!asked) return;
+    const open = await self.clients.matchAll({ type: 'window' });
+    // Not waited for: their pages come from here, once this is done.
+    for (const c of open) if (!asked.has(c.id)) c.navigate(c.url).catch(() => {});
   })());
 });
 
+/** The pages that were open when somebody asked to switch. They notice by themselves when it has happened. */
+let asked = null;
 self.addEventListener('message', (e) => {
-  if (e.data === 'switch') self.skipWaiting();
+  if (e.data !== 'switch') return;
+  e.waitUntil((async () => {
+    asked = new Set((await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).map((c) => c.id));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('fetch', (e) => {

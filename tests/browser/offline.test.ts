@@ -36,18 +36,23 @@ describe('the finished game', () => {
       p.on('pageerror', (e) => wrong.push(e.message));
       const { port } = server!.httpServer.address() as { port: number };
       await p.goto(`http://localhost:${port}/`);
-      await p.waitForSelector('[data-act="new"]', { timeout: 45_000 });
+      // Every visit begins with the opening film, without a connection as well.
+      const title = async () => {
+        await p.click('.film-skip', { timeout: 45_000 });
+        await p.waitForSelector('[data-act="new"]', { timeout: 45_000 });
+      };
+      await title();
       const manifest = await p.evaluate(async () => { const m = await (await fetch(document.querySelector<HTMLLinkElement>('link[rel=manifest]')!.href)).json(); return { name: m.name, icons: await Promise.all(m.icons.map(async (i: { src: string }) => (await fetch(i.src)).headers.get('content-type'))) }; });
       expect(manifest).toEqual({ name: 'Autofocus', icons: ['image/png', 'image/png', 'image/png'] });
       await p.evaluate(() => navigator.serviceWorker.ready);
 
       await ctx.setOffline(true);
       await p.reload();
-      await p.waitForSelector('[data-act="new"]', { timeout: 45_000 });
+      await title();
       await p.click('[data-act="new"]');
       await p.waitForFunction(() => document.getElementById('hud')!.dataset.screen === 'shop', null, { timeout: 30_000 });
       // Every place the game can go to is there as well.
-      expect(await p.evaluate(async () => Promise.all(['models/set_moon.bin', 'sets/moon.webp', 'icons/icon-192.png'].map(async (f) => (await fetch(f)).ok)))).toEqual([true, true, true]);
+      expect(await p.evaluate(async () => Promise.all(['models/set_moon.bin', 'models/open_mirror.bin', 'film/dawn.webp', 'sets/moon.webp', 'icons/icon-192.png'].map(async (f) => (await fetch(f)).ok)))).toEqual([true, true, true, true, true]);
       await ctx.setOffline(false);
 
       // Somebody puts a new version up.
@@ -55,10 +60,11 @@ describe('the finished game', () => {
       await writeFile(page, (await readFile(page, 'utf8')).replace('<title>Autofocus</title>', '<title>Autofocus 2</title>'));
       await writeFile(worker, (await readFile(worker, 'utf8')).replace(/"index\.html":"\w+"/, '"index.html":"new"'));
       await p.reload();
+      await title();
       await p.waitForSelector('[data-act="update"]', { timeout: 45_000 });
       expect(await p.title()).toBe('Autofocus');
       await Promise.all([p.waitForNavigation(), p.click('[data-act="update"]')]);
-      await p.waitForSelector('[data-act="new"]', { timeout: 45_000 });
+      await title();
       expect(await p.title()).toBe('Autofocus 2');
       expect(await p.evaluate(async () => (await (await caches.open('autofocus-files')).keys()).filter((r) => r.url.includes('index.html')).length)).toBe(1);
       expect(wrong).toEqual([]);

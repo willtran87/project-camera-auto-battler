@@ -60,6 +60,8 @@ that completes a set. Different cameras that share a brand or a type switch on t
   "Meet the cameras" shows each one on a turntable.
 - **Other ways to play**: quick runs of about 10 rounds, runs with a twist (one a week is the same for
   everyone), a daily shoot, and a dozen puzzles.
+- **An opening film** of one minute, whenever the game is loaded: what the first camera there ever was did to all
+  the others, and who stood up to it. There is not a word in it. It can be skipped, watched again from the settings, and turned off there.
 - **Afterwards**: how each battle was decided, endless mode after a win, tiers up to +5 on Manual, the
   history of your runs, mastery for every camera, a poster of your result, team codes that seat a friend's
   saved run at your table and battle codes that let somebody watch a battle.
@@ -83,8 +85,9 @@ that completes a set. Different cameras that share a brand or a type switch on t
 | `npm run levels` | Checks that every trait level beats the one below it |
 | `npm run models` | Rebuilds all models, portraits and icons with Blender, then packs them |
 | `npm run models -- cameras aewon` | Rebuilds just the listed cameras |
-| `npm run models -- sets` | Rebuilds one kind: `cameras`, `items`, `props`, `fx` (abilities), `life` (what moves about, podium, turntable), `arena`, `sets` or `icon` |
+| `npm run models -- sets` | Rebuilds one kind: `cameras`, `items`, `props`, `fx` (abilities), `life` (what moves about, podium, turntable), `opening`, `vista` (the skies and ground of the opening film: some minutes on a graphics card), `arena`, `sets` or `icon` |
 | `npm run pack` | Packs `blender/models` for the game again, without Blender |
+| `npm run film` | Makes a video of the opening film, `exports/autofocus-opening.mp4`. Needs Chrome and ffmpeg. `npm run film -- 3840 2160` for another size |
 
 The model scripts look for Blender in `C:\Program Files\Blender Foundation`. Set `BLENDER` to use
 another copy, and `BLENDER_WORKERS` to change how many run at once (4 by default).
@@ -101,10 +104,12 @@ finished build at some address, it keeps a copy for that address. To be rid of i
 | `src/sim` | The battle simulation. Deterministic, no rendering |
 | `src/game` | Economy, shop, lobby, special rounds and rival AI |
 | `src/app` | Runs the game. `app.ts` ties together the shop, battles (`arena.ts`), test table, camera browser and input (`hands.ts`, `cursor.ts`, `gamepad.ts`), and what lasts between runs |
-| `src/audio.ts`, `music.ts`, `scores.ts`, `ambience.ts`, `voices.ts` | Every sound, the tunes, the places and the cameras' voices, made in code. There are no audio files |
+| `src/audio.ts`, `ambience.ts`, `voices.ts` | Every sound, the places and the cameras' voices, made in code. There are no audio files |
+| `src/scores.ts`, `orchestra.ts`, `music.ts` | The music: a calm piece and a battle for each of the six places, written out as notes and all built on the theme of the opening film; the instruments, worked out in the background (`orchestra.worker.ts`) the first time they are needed; and who plays when |
 | `src/render` | Three.js stage, model loading and batching, camera animation, effects, battle playback |
 | `src/ui` | Interface. `hud.ts` is the table, `sheets.ts` the pages and choices, `coach.ts` the first-run guide |
-| `blender` | `lib.py` (parts such as lenses, dials and prisms) and one build script each for cameras, items, props, abilities, life, sets, the arena and the icon |
+| `blender` | `lib.py` (parts such as lenses, dials and prisms), `backs.py` (the back of every camera: eyepieces, screens, wheels and film doors) and one build script each for cameras, items, props, abilities, life, the opening, its skies and ground (`build_vista.py`, rendered to `public/film`), sets, the arena and the icon |
+| `src/data/opening.ts` | The opening film by the clock: shots, and the moments picture and sound share. `src/app/opening.ts` directs it, `src/overture.ts` is its music, `src/render/film.ts` lights and films it, with `scenery.ts` (sky, ground, sun, dust), `rays.ts` (beams), `spray.ts` (sparks, splinters and clods of earth), `tracks.ts` (footprints) and `darkroom.ts` (depth of field, glow, motion blur, film grain) |
 | `src/words` | German, Spanish and French, by the English they stand for |
 | `server` | Shared tables and the daily board: one file, no dependencies |
 | `scripts` | Running Blender, packing models, balance, word lists, releases, and the worker that keeps the game offline (`sw.js`) |
@@ -124,6 +129,15 @@ finished build at some address, it keeps a copy for that address. To be rid of i
 - **A slow computer gets a lighter picture**, but only after most of half a minute under 43 frames a second,
   and only if that helps (`src/app/steady.ts`). Smooth edges, soft shadows, outlines and reflections stay.
 
+## Work on the opening film
+
+With `npm run dev`, start the film and type `autofocus.opening.seek(44)` in the browser's console to go straight to
+second 44. Every shot sets itself up, so any moment can be looked at by itself. While the first screen waits, every shot
+is drawn once unseen, so that nothing has to be made ready during the film; if that shows the computer is slow, the film
+is drawn with fewer pixels. A test plays the film from start to end
+and measures that it never flashes more than three times in a second. Nothing in it is said or written: whatever has to be
+understood has to be seen to happen.
+
 ## Change or add a text
 
 Write it in English where it is used. `npm run words` then lists it as missing, and the tests fail until it
@@ -133,8 +147,10 @@ piece in the code; sentences put together from halves can't be translated.
 
 ## Add a camera
 
-1. Write a function in `blender/build_cameras.py` decorated with `@cam('myid')`, then run
-   `npm run models -- cameras myid`.
+1. Write a function in `blender/build_cameras.py` decorated with `@cam('myid')` and one for its back in
+   `blender/backs.py` with `@back('myid')` (your own team is seen from behind), then run
+   `npm run models -- cameras myid`. Write on a flat side with `k.text`, around a drum with `k.around` and on
+   a lens with `k.engrave`. The build stops and names the word if any lettering hangs over an edge or sinks in.
 2. Add its entry to `src/data/units.ts` with the same id.
 3. Add its ability to `src/sim/abilities.ts`. The tests fail if this is missing or if the ability
    text refers to a number that doesn't exist.

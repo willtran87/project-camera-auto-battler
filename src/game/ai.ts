@@ -132,6 +132,8 @@ function goShopping(g: Game, p: Player, skill: Skill, jitter: () => number) {
     if (canBuy(p, slot) === 'bench') clearBench(g, p);
     buy(g, p, slot);
   }
+  // However odd their taste, nobody turns up without a camera.
+  for (const { id, slot } of order) if (id && !p.units.length) buy(g, p, slot);
 }
 
 /** Shuffle a camera or two onto the marks that suit them. */

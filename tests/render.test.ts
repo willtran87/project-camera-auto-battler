@@ -7,7 +7,7 @@ import { ModelBatch } from '../src/render/batch';
 import { FxLayer } from '../src/render/fx';
 import type { Model, ModelPart } from '../src/render/modelCodec';
 import { breathe, pause } from '../src/render/pace';
-import { FRAGMENT_SWAPS, PALETTE, Paint, VERTEX_SWAPS, swap } from '../src/render/paint';
+import { FRAGMENT_SWAPS, PALETTE, Paint, VERTEX_SWAPS, WORN_FRAGMENT, WORN_VERTEX, swap } from '../src/render/paint';
 import { rehearsed } from '../src/render/rehearse';
 import { write } from '../src/ui/overlay';
 import { reportRows } from '../src/ui/report';
@@ -27,6 +27,10 @@ describe('paint', () => {
     for (const [a] of VERTEX_SWAPS) expect(vertexShader.split(a).length, a).toBe(2);
     for (const [a] of FRAGMENT_SWAPS) expect(fragmentShader.split(a).length, a).toBe(2);
     expect(swap(fragmentShader, FRAGMENT_SWAPS)).toContain('vec4( vBase, opacity )');
+    // What use has done to them goes on top of that.
+    const [vertex, fragment] = [swap(vertexShader, VERTEX_SWAPS), swap(fragmentShader, FRAGMENT_SWAPS)];
+    for (const [a] of WORN_VERTEX) expect(vertex.split(a).length, a).toBe(2);
+    for (const [a] of WORN_FRAGMENT) expect(fragment.split(a).length, a).toBe(2);
   });
 
   it('keeps every material at full precision', () => {
@@ -38,6 +42,8 @@ describe('paint', () => {
       expect([...v.subarray(glow, glow + 3)]).toEqual(m.emissive.map(Math.fround));
       const surface = (PALETTE.length * 2 + i) * 4;
       expect([...v.subarray(surface, surface + 2)]).toEqual([m.roughness, m.metalness].map(Math.fround));
+      // The opening film is no place for what the screens on their backs show.
+      if (m.name.startsWith('lcd_')) expect(v[surface + 2], m.name).toBe(2);
     });
   });
 
@@ -186,7 +192,7 @@ describe('rehearsal', () => {
 
 describe('loading', () => {
   const blank = (() => {
-    const text = new TextEncoder().encode(JSON.stringify({ nodes: {}, parts: [], positionValues: 0, normalValues: 0 }));
+    const text = new TextEncoder().encode(JSON.stringify({ nodes: {}, parts: [], position: [0, 0], normal: [0, 0] }));
     const b = new Uint8Array(4 + text.length);
     new DataView(b.buffer).setUint32(0, text.length, true);
     b.set(text, 4);
@@ -200,6 +206,7 @@ describe('loading', () => {
       grain: async () => ({}) as ImageBitmap,
       portrait: async () => ({}) as ImageBitmap,
       around: async () => ({}) as ImageBitmap,
+      vista: async () => ({}) as ImageBitmap,
     };
     const grain = vi.fn();
     return { asked, defined, grain, assets: new Assets((id) => defined.push(id), grain, from) };

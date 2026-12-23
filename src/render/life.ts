@@ -421,7 +421,7 @@ export class Life {
   // ---------------------------------------------------------- the concert
 
   private concert() {
-    const beat = SCORES.concert.bpm / 60;
+    const beat = SCORES.concert.battle.bpm / 60;
     let t = 0;
     /** Seconds of going wild left, and where the crowd surfer is just now. */
     let wild = 0;

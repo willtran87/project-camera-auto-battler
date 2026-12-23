@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
 
+import backs  # noqa: E402
 import extras  # noqa: E402,F401  (its colours)
 import lib  # noqa: E402
 from lib import Kit, LEG_H, ROOT, euler  # noqa: E402
@@ -130,7 +131,7 @@ def aewon(k):
     y = k.lens(0, -d / 2 - .03, .34, [
         (.3, .07, 'chrome', 'knurl'), (.29, .05, 'black', ''), (.31, .1, 'rubber', 'knurl'), (.28, .07, 'black', '')],
         'glass_amber', .2)
-    k.text('FD 50mmm 1:1.4ish', .045, (0, -d / 2 - .145, .34 + .29), 'ink', 'top')
+    k.engrave('FD 50mmm 1:1.4ish', .045)
     k.lugs(w, h - .09)
     k.muzzle = (0, y, .34)
 
@@ -153,7 +154,7 @@ def eoz5dee(k):
     y = k.lens(0, -d / 2 - .03, .38, [
         (.34, .08, 'black', ''), (.36, .15, 'rubber', 'knurl'), (.345, .06, 'black', ''),
         (.394, .028, 'red', ''), (.38, .12, 'black', '')], 'glass_purple', .29)
-    k.text('L', .12, (.25, -d / 2 - .29, .38 + .26), 'red', 'top', 'slab')
+    k.engrave('L', .08, m='red', f='slab', turn=26)
     k.muzzle = (0, y, .38)
 
 
@@ -185,8 +186,8 @@ def coolpicks(k):
     w, h, d = 1.08, .7, .32
     grip_body(k, w, h, d, .25, .2)
     f = hump(k, h, 'black', .46, .2, .4, -.05, .28)
-    k.text('Nikkon', .1, (0, f - .003, h + .07), 'ink', f='wide', spacing=.95)
-    k.text('Coolpicks', .075, (.33, -d / 2 - .003, h - .075), 'ink', f='sans')
+    k.text('Nikkon', .086, (0, f - .003, h + .075), 'ink', f='wide', spacing=.95)
+    k.text('Coolpicks', .07, (.365, -d / 2 - .003, h - .075), 'ink', f='sans')
     k.dial(.08, .05, (-.36, .05, h), 'black', 'satin')
     k.button(.036, (-.41, -.24, h - .01), 'black_soft', 'satin')
     k.box((.02, .02, .3), (-.2, -d / 2 - .004, .32), 'yellow', .004, 1)
@@ -194,8 +195,8 @@ def coolpicks(k):
     y = k.lens(0, -d / 2 + .01, .36, [
         (.35, .16, 'black', ''), (.33, .12, 'rubber', 'knurl'), (.31, .16, 'black_soft', ''), (.29, .02, 'satin', ''),
         (.28, .2, 'black', ''), (.288, .024, 'yellow', ''), (.27, .16, 'black', '')], 'glass_green', .215)
-    k.text('3000mmm', .075, (0, -d / 2 - .07, .36 + .351), 'ink', 'top')
-    k.text('ZOOOM', .07, (0, -d / 2 - .36, .36 + .311), 'yellow', 'top')
+    k.engrave('3000mmm', .075, 4)
+    k.engrave('ZOOOM', .07, 2, 'yellow')
     k.muzzle = (0, y, .36)
 
 
@@ -221,7 +222,7 @@ def eff3(k):
     y = k.lens(0, -d / 2 - .03, .29, [
         (.29, .05, 'chrome', ''), (.3, .06, 'black', 'knurl'), (.285, .05, 'black', ''),
         (.32, .11, 'rubber', 'knurl'), (.295, .07, 'black', '')], 'glass_green', .21)
-    k.text('1:1.4', .05, (0, -d / 2 - .165, .29 + .29), 'yellow', 'top')
+    k.engrave('1:1.4', .05, m='yellow')
     k.lugs(w, h - .08)
     k.xf = base
     k.muzzle = (0, y, .56)
@@ -233,8 +234,8 @@ def zee9(k):
     grip_body(k, w, h, d, .28, .22, bevel=.05)
     f = hump(k, h, 'black', .56, .27, .44, -.05, .26, .03)
     k.text('Nikkon', .115, (0, f - .003, h + .1), 'ink', f='wide', spacing=.92)
-    k.text('Zee', .17, (.47, -d / 2 - .003, h - .14), 'ink', f='sans')
-    k.text('9', .17, (.47, -d / 2 - .003, h - .3), 'yellow', f='sans')
+    k.text('Zee', .14, (.42, -d / 2 - .003, h - .12), 'ink', f='sans')
+    k.text('9', .14, (.545, -d / 2 - .003, h - .12), 'yellow', f='sans')
     k.box((.13, .02, .022), (-.45, -d / 2 - .235, h - .24), 'yellow', .004, 1)
     k.button(.04, (-.5, -.28, h - .01), 'red', 'satin')
     k.button(.034, (-.6, -.26, .1), 'black_soft')
@@ -246,7 +247,7 @@ def zee9(k):
     y = k.lens(0, -d / 2 - .03, .52, [
         (.39, .1, 'black', ''), (.41, .14, 'rubber', 'knurl'), (.4, .05, 'black', ''), (.434, .026, 'yellow', ''),
         (.42, .16, 'black', '')], 'glass_green', .335, recess=.055)
-    k.text('Z 50mmm 1:1.2', .065, (0, -d / 2 - .29, .52 + .401), 'ink', 'top')
+    k.engrave('Z 50mmm 1:1.2', .065)
     k.muzzle = (0, y, .52)
 
 
@@ -256,7 +257,7 @@ def zee9(k):
 def rxhundo(k):
     w, h, d = 1.04, .58, .24
     k.extrude(slab_outline(w, d, .1), h, (0, 0, h / 2), 'black', 'XY', .022, 3)
-    k.text('SONNY', .1, (-.3, -d / 2 - .003, h - .085), 'ink', f='slab')
+    k.text('SONNY', .08, (-.325, -d / 2 - .003, h - .08), 'ink', f='slab')
     k.text('RX-Hundo', .06, (.34, -d / 2 - .003, .07), 'satin', f='sans')
     k.box((.13, .014, .08), (.41, -d / 2 - .002, h - .1), 'blue', .006, 2)
     k.text('ZEIZZ', .046, (.41, -d / 2 - .011, h - .1), 'ink', f='sans')
@@ -279,8 +280,8 @@ def alfa7(k):
     grip_body(k, w, h, d, .23, .18, bevel=.026)
     f = prism(k, 0, h, 'black', .42, .2, .34, -.03, .28, .7, .02)
     k.text('SONNY', .1, (0, f - .003, h + .085), 'ink', f='slab')
-    k.text('a', .16, (.46, -d / 2 - .003, h - .1), 'orange', f='script')
-    k.text('7', .13, (.545, -d / 2 - .003, h - .1), 'ink', f='sans')
+    k.text('a', .15, (.4, -d / 2 - .003, h - .1), 'orange', f='script')
+    k.text('7', .12, (.475, -d / 2 - .003, h - .1), 'ink', f='sans')
     k.dial(.075, .05, (-.3, .05, h), 'black', 'black_soft')
     k.dial(.06, .045, (-.5, .06, h), 'black', 'black_soft')
     k.button(.036, (-.47, -.21, h - .006), 'satin', 'black_soft')
@@ -291,7 +292,7 @@ def alfa7(k):
         (.3, .06, 'black', ''), (.315, .12, 'rubber', 'knurl'), (.31, .06, 'black', ''),
         (.338, .026, 'orange', ''), (.325, .11, 'black', '')], 'glass_purple', .24)
     k.box((.07, .07, .012), (.13, -d / 2 - .25, .345 + .286), 'red', .008, 1, (0, 24, 0))
-    k.text('G', .07, (.135, -d / 2 - .25, .345 + .297), 'ink', 'top')
+    k.engrave('G', .055, 2, turn=24.5, o=.009)
     k.muzzle = (0, y, .345)
 
 
@@ -338,11 +339,11 @@ def instacks(k):
     window(k, -.2, -.185, .76, .1, .08, 'white')
     k.cyl(.075, .05, (-.36, -.17, .56), 'white', '-Y', .02)
     k.cyl(.05, .03, (-.36, -.2, .56), 'satin', '-Y', .01)
-    k.text('instacks', .085, (.0, -.185, .085), 'white', f='script')
-    k.cyl(.33, .06, (.03, -.17, .4), 'white', '-Y', .025)
-    y = k.lens(.03, -.2, .4, [
-        (.29, .07, 'white', ''), (.27, .08, 'satin', 'knurl'), (.25, .06, 'white', '')], 'glass_purple', .175)
-    k.muzzle = (.03, y, .4)
+    k.text('instacks', .08, (-.23, -.183, .13), 'white', f='script')
+    k.cyl(.3, .06, (.03, -.17, .43), 'white', '-Y', .025)
+    y = k.lens(.03, -.2, .43, [
+        (.275, .07, 'white', ''), (.27, .08, 'satin', 'knurl'), (.25, .06, 'white', '')], 'glass_purple', .175)
+    k.muzzle = (.03, y, .43)
 
 
 @cam('x100vee', boot='black', sock='wood_light', stance=.26)
@@ -381,7 +382,7 @@ def geefx(k):
     y = k.lens(0, -d / 2 - .03, .43, [
         (.4, .1, 'black', 'cone:.44'), (.45, .16, 'rubber', 'knurl'), (.44, .05, 'black', ''),
         (.473, .026, 'green', ''), (.46, .13, 'black', '')], 'glass_green', .36, recess=.06)
-    k.text('GF 100 MEGA', .07, (0, -d / 2 - .33, .43 + .441), 'ink', 'top')
+    k.engrave('GF 100 MEGA', .07)
     k.muzzle = (0, y, .43)
 
 
@@ -406,7 +407,7 @@ def queue2(k):
     y = k.lens(0, -d / 2 + .004, .28, [
         (.3, .06, 'black', ''), (.285, .09, 'black', 'knurl'), (.265, .05, 'black_soft', ''),
         (.28, .07, 'black', 'knurl'), (.265, .05, 'black', '')], 'glass_red', .19)
-    k.text('MACRO', .05, (0, -d / 2 - .175, .28 + .266), 'yellow', 'top')
+    k.engrave('MACRO', .05, 2, 'yellow')
     # square bayonet hood
     k.box((.44, .1, .03), (0, y - .02, .28 + .235), 'black', .01, 2)
     k.box((.44, .1, .03), (0, y - .02, .28 - .235), 'black', .01, 2)
@@ -448,8 +449,8 @@ def emm6(k):
 def x2dee(k):
     w, h, d = 1.28, .76, .34
     grip_body(k, w, h, d, .27, .24, 'graphite', 'black_soft', .055)
-    f = hump(k, h, 'graphite', .56, .17, .42, -.03, .38, .04)
-    k.text('HASSLEBLAD', .07, (0, f - .003, h + .055), 'ink', f='wide', spacing=.95)
+    f = hump(k, h, 'graphite', .66, .17, .42, -.03, .48, .04)
+    k.text('HASSLEBLAD', .06, (0, f - .003, h + .098), 'ink', f='wide', spacing=.95)
     k.cyl(.07, .016, (.47, -d / 2 - .004, h - .16), 'satin', '-Y')
     k.text('H', .1, (.47, -d / 2 - .014, h - .16), 'black', f='slab')
     k.text('X2Dee', .07, (.45, -d / 2 - .003, .09), 'ink', f='sans')
@@ -459,7 +460,7 @@ def x2dee(k):
     y = k.lens(0, -d / 2 - .03, .39, [
         (.38, .1, 'graphite', ''), (.395, .17, 'black_soft', 'knurl'), (.385, .06, 'graphite', ''),
         (.413, .026, 'orange', ''), (.4, .11, 'graphite', '')], 'glass_amber', .31)
-    k.text('100 MEGAPICKLES', .06, (0, -d / 2 - .09, .39 + .381), 'ink', 'top')
+    k.engrave('100 MEGAPICKLES', .055)
     k.muzzle = (0, y, .39)
 
 
@@ -491,7 +492,7 @@ def seeem500(k):
     y = k.lens(0, -.24, .38, [
         (.33, .06, 'chrome', ''), (.3, .07, 'black', ''), (.33, .06, 'chrome', 'knurl'), (.31, .05, 'blue', ''),
         (.33, .07, 'chrome', 'knurl'), (.31, .09, 'black', '')], 'glass_blue', .225)
-    k.text('One small step 80mmm', .042, (0, -.35, .38 + .301), 'ink', 'top')
+    k.engrave('One small step 80mmm', .042)
     # mission patch
     k.cyl(.09, .012, (w / 2 + .012, .06, .5), 'blue', 'X')
     k.cyl(.045, .016, (w / 2 + .016, .04, .52), 'offwhite', 'X')
@@ -507,8 +508,8 @@ def onestepp(k):
     k.extrude(prof, 1.02, (0, 0, 0), 'white', 'YZ', .035, 3)
     k.box((1.03, .84, .05), (0, -.05, .025), 'black', .02, 2)
     # print slot
-    k.box((.84, .03, .07), (0, -.458, .155), 'black', .01, 2)
-    k.photo((0, -.58, .13), .52, .5, (62, 0, 0))
+    k.box((.84, .03, .055), (0, -.458, .125), 'black', .01, 2)
+    k.photo((0, -.58, .105), .52, .5, (72, 0, 0))
     # lens panel
     k.box((.92, .05, .36), (0, -.215, .56), 'black', .025, 3, (-6, 0, 0))
     window(k, -.33, -.235, .6, .12, .12)
@@ -522,8 +523,8 @@ def onestepp(k):
         k.box((.045, .012, .09), (x, -.349, .3), c, .001, 1, (-74, 0, 0))
         k.box((.045, .21, .012), (x, -.35, .303), c, .001, 1, (15, 0, 0))
         k.box((.045, .012, .09), (x, -.4625, .225), c, .001, 1)
-    k.text('Polaroyd', .1, (-.28, -.465, .235), 'black', f='sans')
-    k.text('OneStepp', .06, (.33, -.465, .235), 'black', f='sans')
+    k.text('Polaroyd', .072, (-.29, -.463, .205), 'black', f='sans')
+    k.text('OneStepp', .06, (.32, -.463, .205), 'black', f='sans')
     y = k.lens(0, -.225, .56, [(.17, .05, 'black_soft', 'knurl'), (.155, .06, 'black', '')], 'glass_amber', .115)
     k.muzzle = (0, y, .56)
 
@@ -554,7 +555,12 @@ def sxseventea(k):
     k.cyl(.055, .04, (-.32, -.365, .4), 'red', '-Y', .014)
     k.cyl(.07, .035, (.31, -.365, .4), 'black_soft', '-Y')
     k.box((.1, .02, .02), (.31, -.39, .4), 'ink', .004, 1)
-    k.text('Polaroyd SX-Seventea', .058, (0, -.383, .235), 'ink', f='sans')
+    # on the leaning front, to either side of the lens
+    keep = k.xf
+    k.xf = keep @ Matrix.Translation((0, -.358, .36)) @ euler((-7, 0, 0))
+    k.text('Polaroyd', .058, (-.3, -.013, -.12), 'ink', f='sans')
+    k.text('SX-Seventea', .058, (.3, -.013, -.12), 'ink', f='sans')
+    k.xf = keep
     k.photo((0, -.62, .07), .56, .5, (80, 0, 0))
     k.muzzle = (0, y, .38)
 
@@ -620,22 +626,21 @@ def komoodo(k):
         for i in range(4):
             k.box((.03, .52, .045), (sx * s / 2, .08, .2 + i * .12), 'offwhite', .012, 2)
     k.box((s - .1, .02, s - .1), (0, -.31, s / 2), 'black', .03, 3)
-    k.text('KOMOODO', .075, (0, -.322, .095), 'ink', f='wide')
-    k.text('REDD', .1, (s / 2 + .02, .06, .69), 'red', 'right', 'wide')
-    k.text('REDD', .1, (-s / 2 - .02, .06, .69), 'red', 'left', 'wide')
+    k.text('KOMOODO', .044, (-.22, -.323, .08), 'ink', f='wide')
+    k.text('REDD', .1, (s / 2 + .003, .06, .69), 'red', 'right', 'wide')
+    k.text('REDD', .1, (-s / 2 - .003, .06, .69), 'red', 'left', 'wide')
     k.box((.34, .3, .02), (-.12, .1, s + .004), 'black', .008, 1)
     k.box((.29, .24, .016), (-.12, .1, s + .014), 'screen', .006, 1)
     k.button(.05, (.24, -.08, s), 'red', 'black')
     k.button(.03, (.24, .08, s), 'black_soft')
     k.button(.03, (.24, .19, s), 'black_soft')
-    # wifi stub, battery pack
+    # wifi stub
     k.cyl(.03, .2, (.33, .36, s + .09), 'black', bevel=.014)
-    k.box((.5, .2, .56), (0, .52, .38), 'black_soft', .03, 3)
     k.cyl(.34, .04, (0, -.325, .43), 'red', '-Y')
     y = k.lens(0, -.34, .43, [
         (.3, .06, 'black', ''), (.33, .08, 'black_soft', 'knurl'), (.31, .05, 'black', ''),
         (.33, .08, 'black_soft', 'knurl'), (.31, .03, 'red', ''), (.33, .08, 'black', '')], 'glass_red', .25)
-    k.text('T1.5 to go', .05, (0, -.505, .43 + .311), 'ink', 'top')
+    k.engrave('T1.5 to go', .05)
     k.muzzle = (0, y, .43)
 
 
@@ -646,11 +651,11 @@ def vrapture(k):
         for i in range(5):
             k.box((.03, .56, .04), (sx * .435, .12, .2 + i * .11), 'graphite', .01, 2)
         k.box((.03, .62, .04), (sx * .435, .1, .79), 'red', .008, 1)
+        k.text('REDD', .078, (sx * .433, .12, .715), 'red', 'right' if sx > 0 else 'left', 'wide')
     k.box((.76, .02, .76), (0, -.3, .47), 'graphite', .03, 3)
-    k.text('REDD', .13, (0, -.313, .8), 'red', f='wide')
     # rods and matte box
     for sx in (-1, 1):
-        k.cyl(.026, .95, (sx * .2, -.42, .07), 'satin', '-Y')
+        k.cyl(.026, .9, (sx * .2, -.4, .07), 'satin', '-Y')
     k.cyl(.35, .04, (0, -.32, .42), 'red', '-Y')
     k.lens(0, -.33, .42, [
         (.31, .07, 'black', ''), (.335, .08, 'black_soft', 'knurl'), (.31, .06, 'black', ''),
@@ -674,7 +679,6 @@ def vrapture(k):
     for sx in (.3, .37):
         k.cyl(.018, .32, (sx, .44, 1.02), 'black', bevel=.012)
     k.box((.6, .24, .66), (0, .6, .46), 'black_soft', .03, 3)
-    k.box((.3, .012, .06), (0, .724, .66), 'led_blue', .008, 1)
     k.muzzle = (0, -.88, .42)
 
 
@@ -693,7 +697,7 @@ def kay1000(k):
     y = k.lens(0, -d / 2 - .03, .32, [
         (.29, .05, 'chrome', ''), (.3, .06, 'black', 'knurl'), (.28, .04, 'satin', ''),
         (.305, .09, 'black', 'knurl'), (.28, .05, 'black', '')], 'glass_purple', .19)
-    k.text('1:2ish 50mmm', .045, (0, -d / 2 - .16, .32 + .281), 'black', 'top')
+    k.engrave('1:2ish 50mmm', .045)
     # a student's stickers
     k.cyl(.075, .008, (.5, -d / 2 - .002, .22), 'yellow', '-Y', .002)
     k.text(':)', .1, (.503, -d / 2 - .009, .222), 'black', f='sans', rot=-90)
@@ -724,11 +728,11 @@ def six7(k):
     y = k.lens(0, -d / 2 - .03, .4, [
         (.38, .07, 'black', ''), (.41, .1, 'rubber', 'knurl'), (.38, .05, 'black', ''), (.42, .1, 'rubber', 'knurl'),
         (.4, .1, 'black', '')], 'glass_amber', .32, recess=.06)
-    k.text('105mmm 1:2.4', .055, (0, -d / 2 - .225, .4 + .381), 'yellow', 'top')
+    k.engrave('105mmm 1:2.4', .055, m='yellow')
     k.muzzle = (0, y, .4)
 
 
-# --------------------------------------------------------------- Olympuss
+# --------------------------------------------------------------- Olumpus
 
 @cam('tuff', boot='black', sock='red', stance=.24)
 def tuff(k):
@@ -742,8 +746,8 @@ def tuff(k):
         k.box((.09, .02, .025), (-.47, -d / 2 - .045, z), 'red', .006, 1)
     for x, z in ((-.29, .1), (.45, .1), (.45, h - .11), (-.2, h - .11)):
         k.cyl(.026, .018, (x, -d / 2 - .02, z), 'chrome', '-Y', .005, 6)
-    k.text('OLYMPUSS', .06, (.13, -d / 2 - .02, h - .1), 'ink', f='wide')
-    k.text('Tuff', .1, (.38, -d / 2 - .02, .13), 'yellow', f='script')
+    k.text('OLUMPUS', .06, (.13, -d / 2 - .02, h - .1), 'ink', f='wide')
+    k.text('Tuff', .085, (.335, -d / 2 - .02, .1), 'yellow', f='script')
     k.box((.13, .02, .07), (.36, -d / 2 - .018, h - .21), 'flash', .01, 2)
     k.dial(.085, .04, (.36, .02, h), 'black', 'satin')
     k.button(.045, (-.32, 0, h - .004), 'chrome', 'black')
@@ -763,8 +767,8 @@ def ohem1(k):
     w, h, d = 1.12, .6, .3
     classic_body(k, w, h, d, 'black', 'leather', .16, .07, .05)
     f = prism(k, 0, h, 'black', .48, .2, .32, -.02, .22, .5, .014)
-    k.text('OLYMPUSS', .052, (0, f - .003, h + .1), 'ink', f='wide', spacing=.9)
-    k.text('OhEm-1', .08, (.38, -d / 2 - .002, h - .08), 'ink', f='sans')
+    k.text('OLUMPUS', .052, (0, f - .003, h + .1), 'ink', f='wide', spacing=.9)
+    k.text('OhEm-1', .07, (.41, -d / 2 - .002, h - .075), 'ink', f='sans')
     k.dial(.08, .06, (-.22, .02, h), 'black', 'satin')
     k.button(.032, (-.34, -.04, h), 'chrome', 'black')
     k.cyl(.07, .03, (-.44, .04, h + .015), 'satin')
@@ -775,7 +779,7 @@ def ohem1(k):
     y = k.lens(0, -d / 2 - .07, .3, [
         (.3, .06, 'black', ''), (.31, .1, 'rubber', 'knurl'), (.314, .03, 'blue', ''), (.3, .07, 'black', '')],
         'glass_blue', .225)
-    k.text('ZOOKO 50mmm', .048, (0, -d / 2 - .1, .3 + .301), 'ink', 'top')
+    k.engrave('ZOOKO 50mmm', .048)
     # little lightning bolt
     bolt = [(-.02, .1), (.05, .1), (.02, .03), (.06, .03), (-.03, -.1), (-.005, -.01), (-.045, -.01)]
     k.extrude(bolt, .012, (-.43, -d / 2 - .006, .28), 'yellow', 'XZ', .002, 1)
@@ -820,15 +824,6 @@ def bellows(k, y0, y1, a, b, m, dark='rubber', folds=7):
         g = 0 if out else .07
         k.box((w - g, abs(y1 - y0) / n * (.62 if out else 1.3), h - g), (0, y0 + (y1 - y0) * t, z),
               m if out else dark, .014, 1)
-
-
-def round_text(k, s, size, r, z, m, f='sans', turn=0, spacing=1.0):
-    """Lettering that follows the front of an upright drum of radius r."""
-    me = k.text(s, size, (0, -r - .003, z), m, f=f, spacing=spacing).data
-    for v in me.vertices:
-        a = v.co.x / r + math.radians(turn)
-        d = -v.co.y
-        v.co.x, v.co.y = d * math.sin(a), -d * math.cos(a)
 
 
 def rotor(k, i, x, y, z, r, m='black', tip='orange', hub='graphite'):
@@ -945,7 +940,7 @@ def superate(k):
     y = k.lens(0, -.39, z, [
         (.225, .05, 'satin', ''), (.235, .11, 'rubber', 'knurl'), (.215, .1, 'black', ''), (.232, .026, 'yellow', ''),
         (.225, .1, 'black_soft', 'knurl'), (.25, .1, 'black', '')], 'glass_amber', .195, recess=.05)
-    k.text('ZOOOM', .05, (0, -.6, z + .216), 'ink', 'top')
+    k.engrave('ZOOOM', .05, 2)
     rod(k, (.2, -.6, z + .06), (.33, -.6, z + .1), .018, 'chrome', n=12)
     k.muzzle = (0, y, z)
 
@@ -1012,14 +1007,14 @@ def bryo(k):
     k.muzzle = (0, y, z)
 
 
-# --------------------------------------------------------------- more Olympuss, Sonny, Leeka, Fudgifilm, Hassleblad
+# --------------------------------------------------------------- more Olumpus, Sonny, Leeka, Fudgifilm, Hassleblad
 
 @cam('tripp35', boot='orange', sock='black', stance=.25)
 def tripp35(k):
     w, h, d = 1.2, .68, .3
     f = -d / 2
     classic_body(k, w, h, d, 'satin', 'leather', .2, .08, .08)
-    k.text('OLYMPUSS', .05, (-.4, f - .002, h - .055), 'black', f='wide', spacing=.9)
+    k.text('OLUMPUS', .05, (-.4, f - .002, h - .055), 'black', f='wide', spacing=.9)
     k.text('TRIPP 35', .075, (-.39, f - .002, h - .14), 'black', f='sans')
     window(k, .3, f, h - .085, .16, .09, 'black')
     window(k, .5, f, h - .085, .07, .06, 'black', 'flash')
@@ -1039,7 +1034,7 @@ def tripp35(k):
             k.lathe([(0, -.01), (.0235, -.01), (.017, .008), (0, .012)], (r * math.cos(a), f + y, z + r * math.sin(a)), 'flash', '-Y', 8)
     y = k.lens(0, f - .09, z, [(.205, .045, 'black', 'knurl'), (.195, .06, 'black_soft', ''), (.2, .035, 'satin', '')],
                'glass_blue', .16, recess=.03)
-    k.text('Zooko 40mmm', .034, (0, f - .165, z + .196), 'ink', 'top')
+    k.engrave('Zooko 40mmm', .034, 1)
     k.lugs(w - .02, h - .1)
     k.muzzle = (0, y, z)
 
@@ -1050,7 +1045,7 @@ def eyetoi(k):
     k.extrude(slab_outline(.78, .56, .15), .15, (0, .02, .075), 'graphite', 'XY', .03, 3)
     k.extrude(slab_outline(.5, .34, .14), .03, (0, .02, .16), 'silver_blue', 'XY', .01, 2)
     k.cyl(.12, .1, (0, .03, .21), 'black', r2=.1)
-    k.text('EyeToi', .13, (0, -.263, .078), 'ink', f='script')
+    k.text('EyeToi', .1, (0, -.263, .08), 'ink', f='script')
     z, d = .61, .5
     f = -d / 2
     pod = [(.49 * math.cos(a) * (1 + .06 * abs(math.cos(a) * math.sin(a))), z + .38 * math.sin(a) * (1 + .1 * abs(math.cos(a) * math.sin(a))))
@@ -1066,8 +1061,7 @@ def eyetoi(k):
     k.text('SONNY', .07, (0, f - .023, z + .225), 'ink', f='slab')
     y = k.lens(0, f - .01, z - .05, [
         (.205, .06, 'black', ''), (.225, .1, 'blue', 'knurl'), (.205, .06, 'black', '')], 'glass_blue', .162, recess=.035)
-    k.text('FOCUSS', .04, (0, f - .12, z - .05 + .226), 'ink', 'top')
-    rod(k, (.12, .2, .55), (.2, .42, .25), .024, 'rubber', n=12)
+    k.engrave('FOCUSS', .04)
     k.muzzle = (0, y, z - .05)
 
 
@@ -1111,8 +1105,8 @@ def quiksnapp(k):
     for up, m, grow in ((0, 'blue', .024), (.052, 'ink', .016)):
         pts = [(-w / 2 - .008, .09), (w / 2 + .008, .09)] + [(x, z + up) for x, z in reversed(crest)]
         k.extrude([(x * (.98 + grow), z) for x, z in pts], d + grow, (0, 0, 0), m, 'XZ', .004, 1, angle=60)
-    k.text('Quik', .15, (-.42, f - .015, .505), 'ink', f='slab')
-    k.text('Snapp', .15, (-.36, f - .015, .37), 'yellow', f='slab')
+    k.text('Quik', .14, (-.43, f - .003, .505), 'ink', f='slab')
+    k.text('Snapp', .13, (-.385, f - .003, .39), 'yellow', f='slab')
     k.text('FUDGIFILM', .054, (.375, f - .017, .155), 'ink', f='wide', spacing=.92)
     k.text('400', .11, (-.45, f - .017, .165), 'ink', f='wide')
     k.box((.27, .05, .16), (.41, f - .012, h - .125), 'black', .02, 2)
@@ -1150,7 +1144,7 @@ def xpann(k):
     y = k.lens(0, f - .03, z, [
         (.29, .05, 'graphite', ''), (.3, .08, 'black', 'knurl'), (.28, .05, 'graphite', ''), (.303, .022, 'orange', ''),
         (.29, .08, 'black', '')], 'glass_amber', .215)
-    k.text('45mmm so wide', .045, (0, f - .185, z + .281), 'ink', 'top')
+    k.engrave('45mmm so wide', .045)
     k.lugs(w - .02, h - .1)
     k.muzzle = (0, y, z)
 
@@ -1177,7 +1171,7 @@ def miny4(k):
     k.box((.13, .16, .1), (0, -.42, .3), 'grey', .03, 2)
     k.box((.56, .28, .52), (0, -.57, .29), m, .09, 5)
     k.box((.48, .02, .44), (0, -.707, .29), 'gloss', .06, 3)
-    k.text('DJEye', .085, (0, -.719, .455), 'ink', f='wide', spacing=.92)
+    k.text('DJEye', .07, (0, -.719, .468), 'ink', f='wide', spacing=.92)
     y = k.lens(0, -.706, .25, [(.185, .045, 'drone_dark', ''), (.175, .045, 'black', '')], 'glass_blue', .148, recess=.025)
     k.muzzle = (0, y, .25)
 
@@ -1333,7 +1327,7 @@ def sinnar(k):
     bellows(k, -.44, .48, (.72, .72, z), (.92, .92, z), 'bellows', 'rubber', 8)
     # ground glass and hood at the back
     k.box((.92, .05, .92), (0, .58, z), 'black', .015, 2)
-    k.box((.8, .02, .8), (0, .608, z), 'screen', .008, 1)
+    k.box((.8, .02, .8), (0, .608, z), 'gloss', .008, 1)
     k.box((1.0, .34, .03), (0, .72, z + .53), 'foam_dark', .01, 1, (-10, 0, 0))
     # lens board, name plate and eye
     f = -.55
@@ -1341,7 +1335,7 @@ def sinnar(k):
     k.box((.56, .05, .13), (0, f, z + .455), 'red', .015, 2)
     k.text('SINNAR', .1, (0, f - .027, z + .453), 'ink', f='wide')
     k.text('8x10', .08, (-.29, f - .003, z - .335), 'ink', f='slab')
-    k.text('NO MERCY', .05, (-.2, f - .003, z + .335), 'red', f='wide')
+    k.text('NO MERCY', .038, (-.33, -.553, .27), 'red', f='wide')
     y = k.lens(0, f, z, [
         (.32, .06, 'chrome', ''), (.3, .07, 'black', ''), (.325, .09, 'rubber', 'knurl'), (.3, .05, 'black', ''),
         (.322, .028, 'red', ''), (.31, .1, 'black', '')], 'glass_red', .245, recess=.06)
@@ -1396,7 +1390,7 @@ def obscura(k):
     f = -d / 2
     k.box((.74, .04, .15), (0, f - .05, top + .05), 'black', .015, 2)
     k.text('OBSCURA', .115, (0, f - .073, top + .05), 'gold', f='wide')
-    k.text('est. 1021', .058, (0, f - .068, top + .17), 'ink', f='slab')
+    k.text('est. 1021', .058, (0, f - .003, top + .17), 'ink', f='slab')
     # the eye: a brass porthole with a lens far too good for a shed
     z = .56
     k.box((.76, .05, .72), (0, f - .02, z - .02), 'wood', .03, 2)
@@ -1445,8 +1439,8 @@ def rolly(k):
     k.cyl(.13, .1, (0, 0, b + h + .06), 'black_soft', n=32)
     k.cyl(.075, .06, (0, 0, b + h + .12), 'black', n=24)
     k.box((.03, .16, .05), (0, 0, b + h + .135), 'black_soft', .008, 1)
-    round_text(k, 'KODAKK', .075, r, b + h - .1, 'yellow', 'wide', spacing=.9)
-    round_text(k, 'ASA 400ish', .07, r, b + .13, 'ink', 'sans')
+    k.around('KODAKK', .075, r, b + h - .1, 'yellow', 'wide', spacing=.9)
+    k.around('ASA 400ish', .07, r, b + .13, 'ink', 'sans')
     # felt lip and a tongue of film curling away behind
     k.box((.09, .07, h - .1), (r + .01, .06, b + h / 2), 'black', .02, 2, (0, 0, -12))
     path = []
@@ -1494,7 +1488,7 @@ def six45(k):
     y = k.lens(.1, -d / 2 - .15, z, [
         (.375, .07, 'black', ''), (.4, .13, 'rubber', 'knurl'), (.38, .035, 'black', ''), (.386, .026, 'green', ''),
         (.41, .12, 'black', '')], 'glass_green', .315, recess=.06)
-    k.text('55mmm 1:2.8ish', .05, (.1, -d / 2 - .19, z + .376), 'ink', 'top')
+    k.engrave('55mmm 1:2.8ish', .05)
     # mirror lock-up lever, thrown down
     k.cyl(.055, .05, (.535, -d / 2 - .07, .2), 'chrome', 'X', n=22)
     k.box((.04, .05, .19), (.57, -d / 2 - .07, .28), 'green', .014, 2, (18, 0, 0))
@@ -1516,9 +1510,10 @@ def meetupp(k):
         q = rounded([(s * .33, b + .055), (s * (w / 2 - .06), b + .055), (s * (w / 2 - .06), b + h - .055), (s * .33, b + h - .055)][::s], .12, 6)
         k.extrude(q, .03, (0, f - .008, 0), 'graphite', 'XZ', .012, 2)
         for i in range(7):
-            for j in range(4):
+            # One row fewer on the side with the name.
+            for j in range(1 if s < 0 else 0, 4):
                 k.cyl(.0125, .012, (s * (.43 + i * .056), f - .026, b + .115 + j * .077), 'black', '-Y', 0, 8)
-    k.text('Loggitek', .07, (-.6, f - .026, b + .032), 'ink', f='sans')
+    k.text('Loggitek', .07, (-.6, f - .026, b + .11), 'ink', f='sans')
     k.box((.3, .02, .024), (0, f - .034, b + h + .005), 'signal_green', .008, 2)
     # the turret in the middle leans over to whoever is talking
     k.cyl(.335, .13, (0, f - .035, z), 'gloss', '-Y', .03, 44)
@@ -1577,7 +1572,7 @@ def wundx(k):
     f = hump(k, h, 'black', .76, .27, .46, -.05, .4)
     k.text('Cannon', .155, (0, f - .003, h + .095), 'ink', f='slab', depth=.01)
     k.text('EOZ', .085, (.48, -d / 2 - .003, h - .1), 'ink', f='slab')
-    k.text('1 DeeEx', .105, (.45, -d / 2 - .003, h - .215), 'red', f='sans')
+    k.text('1 DeeEx', .09, (.475, -d / 2 - .003, h - .205), 'red', f='sans')
     k.box((.3, .19, .014), (.45, .04, h + .003), 'lcd', .005, 1)
     k.button(.042, (-.5, -.3, h - .01), 'black_soft', 'satin')
     k.dial(.06, .035, (-.48, -.15, h - .005), 'black_soft')
@@ -1588,13 +1583,13 @@ def wundx(k):
     y = k.lens(.04, -d / 2 - .03, z, [
         (.38, .09, 'white', ''), (.4, .12, 'rubber', 'knurl'), (.385, .12, 'white', ''), (.42, .03, 'red', ''),
         (.45, .13, 'white', ''), (.47, .06, 'black', '')], 'glass_purple', .36, recess=.07)
-    k.text('L ULTRASONICISH', .06, (.04, -d / 2 - .29, z + .388), 'black', 'top', 'sans')
+    k.engrave('L ULTRASONICISH', .06, 2, 'black')
     k.box((.1, .24, .1), (.04, -d / 2 - .24, z - .41), 'white', .02, 2)
     # accreditation on a string
-    k.box((.012, .012, .3), (.7, -.12, .86), 'red', 0, 1, (0, 4, 0))
-    k.box((.02, .22, .3), (.7, -.12, .58), 'white', .008, 2)
-    k.box((.024, .2, .08), (.702, -.12, .67), 'red', .004, 1)
-    k.box((.024, .09, .1), (.702, -.165, .54), 'wood_light', .004, 1)
+    k.box((.012, .012, .3), (.7, -.17, .86), 'red', 0, 1, (0, 4, 0))
+    k.box((.02, .22, .3), (.7, -.17, .58), 'white', .008, 2)
+    k.box((.024, .2, .08), (.702, -.17, .67), 'red', .004, 1)
+    k.box((.024, .09, .1), (.702, -.215, .54), 'wood_light', .004, 1)
     k.lugs(w, h - .12)
     k.muzzle = (.04, y, z)
 
@@ -1606,8 +1601,8 @@ def karousel(k):
     k.extrude(slab_outline(w, d, .12), h, (0, 0, h / 2), 'satin', 'XY', .04)
     k.extrude(slab_outline(w + .02, d + .02, .12), .07, (0, 0, .05), 'black', 'XY', .02)
     k.box((w - .16, .03, .2), (0, f - .004, .26), 'black', .015, 2)
-    k.text('KODAKK', .085, (-.4, f - .021, .305), 'yellow', f='wide', spacing=.88)
-    k.text('Karousel', .1, (-.4, f - .021, .2), 'ink', f='script')
+    k.text('KODAKK', .08, (-.32, f - .021, .305), 'yellow', f='wide', spacing=.88)
+    k.text('Karousel', .1, (-.33, f - .021, .21), 'ink', f='script')
     for i in range(5):
         k.box((.012, .03, .15), (.42 + i * .035, f - .012, .26), 'graphite', .003, 1)
     for s in (-1, 1):
@@ -1649,17 +1644,16 @@ def mewtwo(k):
     k.extrude(cover, .11, (0, f - .035, 0), 'champagne', 'XZ', .045, 5)
     for i in range(4):
         k.box((.016, .02, .2), (-.33 + i * .034, f - .09, h / 2), 'satin', .006, 2)
-    k.text('OLYMPUSS', .044, (.2, f - .02, h - .075), 'ink', f='wide', spacing=.88)
+    k.text('OLUMPUS', .044, (.2, f - .02, h - .087), 'ink', f='wide', spacing=.88)
     k.text('Mew-II', .085, (-.42, f - .09, .13), 'black', f='script')
     k.box((.17, .02, .08), (.43, f - .02, .47), 'flash', .015, 2)
     window(k, .16, f - .012, .49, .1, .06, 'graphite')
     k.cyl(.02, .02, (.27, f - .02, .49), 'led_red', '-Y', .004, 14)
     k.cyl(.045, .03, (-.3, .0, h - .004), 'black', n=24)
-    k.box((.22, .12, .012), (.1, .02, h - .002), 'lcd', .005, 1)
     z = .28
     k.cyl(.225, .03, (.14, f - .022, z), 'graphite', '-Y', .01)
     y = k.lens(.14, f - .035, z, [(.205, .055, 'black', ''), (.19, .055, 'satin', ''), (.195, .035, 'black', '')], 'glass_blue', .145, recess=.025)
-    k.text('35mmm F2.8ish', .03, (.14, f - .125, z + .192), 'ink', 'top')
+    k.engrave('35mmm F2.8ish', .03, 0)
     # a wrist strap with a bead on it
     k.torus(.05, .012, (w / 2 + .02, .04, .42), 'chrome', 'X', 16, 6)
     k.cyl(.05, .05, (w / 2 + .05, .05, .3), 'red', n=18, bevel=.015)
@@ -1769,7 +1763,13 @@ def build(id_, render=True):
     k = Kit()
     k.muzzle = (0, -.5, .4)
     fn(k)
+    backs.dress(id_, k)
+    for kit in (k, *(kit for kit, _ in k.extra.values())):
+        wrong = lib.check_words(kit) if kit.words else []
+        if wrong:
+            sys.exit(f'{id_}: lettering that does not lie on the camera: ' + ', '.join(wrong))
     body = k.join('Body')
+    lib.drop_hidden(body)
     lift = LEG_H
     body.location = (0, 0, lift)
     legs = [lib.make_leg('LegL', stance, boot, sock), lib.make_leg('LegR', -stance, boot, sock)]

@@ -87,4 +87,36 @@ describe('battles', () => {
     await shop(p);
     expect(await me(p, (m) => JSON.stringify([m.gold, m.hp, m.units]))).toBe(before);
   });
+
+  it.concurrent('get ready to be drawn behind the closed shutter once, and leave nothing behind', async (t) => {
+    const p = await open(t, { viewport: { width: 900, height: 560 } });
+    await p.evaluate(() => {
+      const seen: { shut: boolean; pieces: number; loose: number; pictures: number }[] = [];
+      Object.assign(window, { seen });
+      new MutationObserver((list) => {
+        for (const { addedNodes } of list) for (const n of addedNodes) if (n instanceof HTMLElement && n.matches('.rehearsal')) seen.push({
+          shut: document.querySelector('.iris')!.classList.contains('closed') && n.inert,
+          pieces: n.querySelectorAll('.sheet, .card, .banner, .plate, .float').length,
+          // Nothing in it may be mistaken for the real thing by the game or by a key.
+          loose: [...n.querySelectorAll('*')].filter((e) => e.id || [...e.attributes].some((a) => a.name.startsWith('data-'))).length,
+          pictures: new Set([...n.querySelectorAll('img')].map((i) => i.src)).size,
+        });
+      }).observe(document.getElementById('hud')!, { childList: true, subtree: true });
+    });
+    await p.evaluate(() => window.tool.to(9, { seed: 44 }));
+    await shop(p);
+    for (let i = 0; i < 2; i++) {
+      await p.evaluate(() => void window.autofocus.arena.fight(true));
+      await screen(p, 'battle');
+      await until(p, () => !window.autofocus.busy);
+      expect(await p.locator('.rehearsal').count()).toBe(0);
+      if (i) break;
+      await p.evaluate(() => window.tool.to(10, { seed: 44 }));
+      await shop(p);
+    }
+    const seen = await p.evaluate(() => (window as unknown as { seen: { shut: boolean; pieces: number; loose: number; pictures: number }[] }).seen);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ shut: true, loose: 0, pictures: 1 });
+    expect(seen[0].pieces).toBeGreaterThan(7);
+  });
 });

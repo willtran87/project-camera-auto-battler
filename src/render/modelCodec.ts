@@ -4,6 +4,7 @@
  * The format is lossless: every position, normal and texture coordinate comes back bit for bit.
  * It is small because the numbers are arranged so gzip can find the repeats:
  *   - floats are looked up in a sorted list of the distinct values, instead of written out each time;
+ *   - so are whole points and directions, many of which several vertices share;
  *   - bytes of equal significance sit next to each other;
  *   - indices are stored as the step from the previous one;
  *   - texture coordinates are box-projected in Blender (lib.py, _box_uv), so only the chosen side is
@@ -27,8 +28,9 @@ export interface ModelHeader {
   /** Where each node sits, in metres. */
   nodes: Record<string, [number, number, number]>;
   parts: PartHeader[];
-  positionValues: number;
-  normalValues: number;
+  /** How many different numbers there are, and how many different vectors made of them. */
+  position: [number, number];
+  normal: [number, number];
 }
 
 export interface ModelPart extends PartHeader {
@@ -67,6 +69,8 @@ function planes(src: Uint8Array, at: number, count: number, width: number): Uint
   return out;
 }
 
+const unzigzag = (z: number) => (z >>> 1) ^ -(z & 1);
+
 export function decodeModel(bytes: Uint8Array): Model {
   const size = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true);
   const header = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + size))) as ModelHeader;
@@ -79,18 +83,41 @@ export function decodeModel(bytes: Uint8Array): Model {
     return v;
   };
 
-  /** x of every vertex, then every y, then every z; woven back together here. */
-  const floats = (distinct: number) => {
-    const bits = take(distinct, 4);
-    for (let i = 1; i < distinct; i++) bits[i] += bits[i - 1];
+  const vectors = ([values, count]: [number, number]) => {
+    const bits = take(values, 4);
+    for (let i = 1; i < values; i++) bits[i] += bits[i - 1];
     const value = new Float32Array(bits.buffer);
-    const which = take(verts * 3, 2);
+    // x of every distinct vector, then every y, then every z.
+    const which = take(count * 3, 2);
+    const list = new Float32Array(count * 3);
+    for (let c = 0, p = 0; c < 3; c++) {
+      let at = 0;
+      for (let i = 0; i < count; i++) list[i * 3 + c] = value[(at = (at + unzigzag(which[p++])) & 0xffff)];
+    }
+    // A vertex has a new one, or one that was used so many vectors ago.
+    const ages = take(verts, 2);
+    const recent = new Uint16Array(count);
     const out = new Float32Array(verts * 3);
-    for (let c = 0; c < 3; c++) for (let i = 0, p = c * verts, o = c; i < verts; i++, p++, o += 3) out[o] = value[which[p]];
+    let known = 0;
+    for (let i = 0, o = 0; i < verts; i++, o += 3) {
+      const age = ages[i];
+      let id = known;
+      if (age) {
+        const at = known - age;
+        id = recent[at];
+        // Most were used a moment ago, and then a call costs more than moving a few numbers.
+        if (age > 40) recent.copyWithin(at, at + 1, known);
+        else for (let j = at + 1; j < known; j++) recent[j - 1] = recent[j];
+      } else known++;
+      recent[known - 1] = id;
+      out[o] = list[id * 3];
+      out[o + 1] = list[id * 3 + 1];
+      out[o + 2] = list[id * 3 + 2];
+    }
     return out;
   };
-  const position = floats(header.positionValues);
-  const normal = floats(header.normalValues);
+  const position = vectors(header.position);
+  const normal = vectors(header.normal);
   const side = bytes.subarray(at, at + verts);
   at += verts;
   const index = take(indices, 2);
@@ -100,7 +127,7 @@ export function decodeModel(bytes: Uint8Array): Model {
   let i0 = 0;
   for (const p of header.parts) {
     let last = 0;
-    for (let i = i0; i < i0 + p.indices; i++) index[i] = last += (index[i] >>> 1) ^ -(index[i] & 1);
+    for (let i = i0; i < i0 + p.indices; i++) index[i] = last += unzigzag(index[i]);
     const paint = new Uint8Array(p.verts);
     let v = 0;
     for (const [entry, count] of p.runs) paint.fill(entry, v, (v += count));

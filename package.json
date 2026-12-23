@@ -21,7 +21,8 @@
     "balance": "vite-node scripts/balance.ts",
     "levels": "vite-node scripts/levels.ts",
     "models": "node scripts/blender.mjs",
-    "pack": "vite-node scripts/pack-models.mjs"
+    "pack": "vite-node scripts/pack-models.mjs",
+    "film": "node scripts/film.mjs"
   },
   "dependencies": {
     "@fontsource/barlow-semi-condensed": "^5.3.1",

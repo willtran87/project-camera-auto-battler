@@ -220,6 +220,10 @@ export const sound = {
     if (on) void ctx.suspend();
     else void ctx.resume();
   },
+  /** Where effects go, once there is sound. */
+  get effects(): AudioNode {
+    return effects;
+  },
   onStart(f: (c: AudioContext, out: GainNode) => void) {
     starters.push(f);
   },

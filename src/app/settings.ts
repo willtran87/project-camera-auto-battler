@@ -41,10 +41,12 @@ export interface Settings {
   text: 1 | 1.15 | 1.3;
   /** Has been through the first-run guide, or skipped it. */
   coached: boolean;
+  /** Begin with the opening film, which can be skipped, whenever the game is loaded. */
+  film: boolean;
 }
 
 const KEY = 'autofocus.prefs';
-const fresh: Settings = { name: '', language: languageOf(typeof navigator === 'undefined' ? [] : navigator.languages ?? []), mode: 'auto', push: 0, quick: false, speed: 1, music: 0.6, effects: 0.8, around: 0.5, muted: false, shake: true, roams: true, gentle: false, keys: {}, pad: {}, buzz: true, quality: 'auto', eased: { level: 0, at: 0, done: false }, safeColours: false, text: 1, coached: false };
+const fresh: Settings = { name: '', language: languageOf(typeof navigator === 'undefined' ? [] : navigator.languages ?? []), mode: 'auto', push: 0, quick: false, speed: 1, music: 0.6, effects: 0.8, around: 0.5, muted: false, shake: true, roams: true, gentle: false, keys: {}, pad: {}, buzz: true, quality: 'auto', eased: { level: 0, at: 0, done: false }, safeColours: false, text: 1, coached: false, film: true };
 
 const share = (v: unknown, or: number) => (typeof v === 'number' && v >= 0 && v <= 1 ? v : or);
 const flag = (v: unknown, or: boolean) => (typeof v === 'boolean' ? v : or);
@@ -85,6 +87,7 @@ export function parseSettings(text: string | null): Settings {
     safeColours: flag(p.safeColours, fresh.safeColours),
     text: one(p.text, [1, 1.15, 1.3], fresh.text),
     coached: flag(p.coached, fresh.coached),
+    film: flag(p.film, fresh.film),
   };
 }
 

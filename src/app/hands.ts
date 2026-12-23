@@ -58,6 +58,9 @@ export class Hands {
     if (slot) {
       const id = this.app.me.shop[+slot];
       if (!id) return;
+      // Slides that are still being dealt aren't where they will be. Look again once they are.
+      const dealt = t.getAnimations().filter((a) => a instanceof CSSAnimation);
+      if (dealt.length) return void Promise.all(dealt.map((a) => a.finished)).then(() => t.matches(':hover, :focus-visible') && this.peek(t), () => {});
       this.app.shop.twin = id;
       const outlook = this.app.shop.outlook(id);
       this.app.hud.showCard(unitCard({ id, star: 1, items: [] }, '', outlook), r, 'above');
@@ -338,6 +341,12 @@ export class Hands {
 
   private act(k: string, e: KeyboardEvent | null) {
     if (!k) return;
+    if (this.app.opening.on && k !== 'm') {
+      // Whichever button is in focus does what it says.
+      if (e?.target instanceof HTMLButtonElement && (k === 'enter' || k === ' ')) return;
+      e?.preventDefault();
+      return e?.repeat ? undefined : this.app.opening.key(k);
+    }
     if (this.app.photo.on) {
       // Holding an arrow keeps walking. Nothing else repeats.
       if ((!e?.repeat || /^arrow|^[+=-]$/.test(k)) && this.app.photo.key(k)) e?.preventDefault();

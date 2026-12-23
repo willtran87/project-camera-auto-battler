@@ -9,6 +9,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bpy  # noqa: E402
+from mathutils import Matrix  # noqa: E402
 
 import lib  # noqa: E402
 from lib import Kit, ROOT, euler  # noqa: E402
@@ -105,8 +106,8 @@ def sdcard(k):
 def nifty(k):
     k.lens(0, .25, .42, [(.3, .06, 'satin', ''), (.36, .1, 'black', ''), (.4, .16, 'rubber', 'knurl'),
                          (.385, .04, 'gold', ''), (.39, .12, 'black', '')], 'glass_purple', .28)
-    k.text('50mmm', .1, (0, .02, .42 + .37), 'yellow', 'top')
-    k.text('1:1.8ish', .06, (0, -.165, .42 + .33), 'ink')
+    k.engrave('50mmm', .1, m='yellow', turn=-26)
+    k.engrave('1:1.8ish', .07, turn=18)
 
 
 @item('strap', yaw=-20)
@@ -129,7 +130,9 @@ def cloth(k):
     k.cyl(.17, .4, (0.02, 0, .3), 'white', bevel=.04)
     k.cyl(.1, .1, (0.02, 0, .54), 'blue')
     k.box((.1, .2, .07), (.02, -.05, .62), 'blue', .02, 2)
-    k.text('SPRITZ', .085, (.02, -.176, .3), 'blue', f='wide', spacing=.9)
+    k.xf = Matrix.Translation((.02, 0, 0))
+    k.around('SPRITZ', .055, .17, .3, 'blue', 'wide', -18, .9)
+    k.xf = Matrix.Identity(4)
 
 
 # ------------------------------------------------- combined kit
@@ -272,8 +275,8 @@ def cineprime(k):
     k.knurl(.415, .09, (0, .18, z), 'rubber', '-Y', 26, .035)
     k.knurl(.43, .08, (0, -.02, z), 'rubber', '-Y', 26, .035)
     k.torus(.425, .022, (0, -.31, z), 'gold', '-Y', 48, 8)
-    k.text('T1.5', .12, (0, -.2, z + .435), 'yellow', 'top')
-    k.text('50', .11, (0, .06, z + .395), 'ink', 'top')
+    k.engrave('T1.5', .12, m='yellow', turn=-28)
+    k.engrave('50', .11, turn=10)
 
 
 @item('luckystrap', yaw=-20)
@@ -363,7 +366,7 @@ def digiback(k):
     for i in range(4):
         k.box((.1, .03, .05), (-.27 + i * .18, -.178, .105), ('red', 'satin', 'satin', 'green')[i], .01, 2)
     k.box((.26, .2, .1), (.2, .02, .92), 'orange', .025, 3)
-    k.text('100 MP', .085, (-.24, -.12, .915), 'ink', 'top', 'wide', spacing=.9)
+    k.text('100 MP', .08, (-.21, .01, .883), 'ink', 'top', 'wide', spacing=.9)
     for s in (-1, 1):
         k.box((.06, .12, .2), (s * .49, .02, .5), 'chrome', .015, 2)
 
@@ -393,7 +396,7 @@ def helmet(k):
 def propellers(k):
     k.box((.34, .42, .1), (0, 0, .2), 'orange', .04, 4)
     k.box((.22, .28, .05), (0, 0, .27), 'black', .02, 2)
-    k.text('CLIP', .1, (0, -.03, .297), 'ink', 'top', 'wide', spacing=.9)
+    k.text('CLIP', .075, (0, -.03, .297), 'ink', 'top', 'wide', spacing=.9)
     for i, (sx, sy) in enumerate(((-1, -1), (1, -1), (1, 1), (-1, 1))):
         x, y = sx * .52, sy * .42
         a = math.degrees(math.atan2(y - sy * .1, x - sx * .1))
@@ -449,7 +452,7 @@ def instantback(k):
     k.box((.04, .34, .3), (.5, 0, .5), 'red', .015, 2)
     for x in (-.34, .34):
         k.cyl(.05, .05, (x, 0, .945), 'chrome', n=20)
-    k.text('peel here', .075, (.0, -.155, .3), 'black', f='script')
+    k.text('peel here', .068, (.0, -.153, .312), 'black', f='script')
 
 
 @item('reddot', yaw=-18, pitch=10)
@@ -465,7 +468,9 @@ def reddot(k):
             k.cyl(.14, .012, (-.2 + i * .4, .025 - j * .034, .36 + j * .36 - .06), 'red', '-Y', .003, 34, rot=(-6, 0, 0))
     k.torus(.14, .006, (.2, .06, .3), 'grey', '-Y', 34, 5)
     k.cyl(.27, .05, (.2, -.24, .34), 'red', '-Y', .02, 52, rot=(-10, 0, -8))
-    k.text('Leeka', .19, (.2, -.285, .345), 'ink', f='script', depth=.012)
+    k.xf = Matrix.Translation((.2, -.24, .34)) @ euler((-10, 0, -8))
+    k.text('Leeka', .19, (0, -.028, .005), 'ink', f='script')
+    k.xf = Matrix.Identity(4)
 
 
 @item('leakytape', yaw=-30, pitch=20)
@@ -482,7 +487,9 @@ def leakytape(k):
         b = math.radians(90 + a)
         k.xf = euler((0, 0, 0))
         k.extrude([(-.02, .56), (.02, .56), (.05, .76 + .06 * (i % 2)), (-.05, .76 + .06 * (i % 2))], .02, (0, 0, .5), ('yellow', 'red')[i % 2], 'XZ', .004, 1, (0, a, 0))
-    k.text('LEAKY', .095, (.31, -.02, .034), 'black', 'top', 'wide', spacing=.86)
+    k.xf = Matrix.Translation((.33, 0, .02)) @ euler((0, 4, 0))
+    k.text('LEAKY', .062, (.075, -.01, .009), 'black', 'top', 'wide', spacing=.86)
+    k.xf = Matrix.Identity(4)
 
 
 if __name__ == '__main__':
@@ -495,6 +502,9 @@ if __name__ == '__main__':
         lib.reset()
         k = Kit()
         fn(k)
+        wrong = lib.check_words(k) if k.words else []
+        if wrong:
+            sys.exit(f'{id_}: lettering that does not lie on it: ' + ', '.join(wrong))
         ob = k.join('Item')
         bpy.context.view_layer.update()
         lib.frame_and_render(lib.setup_studio(192), [ob], os.path.join(out, id_ + '.webp'), yaw=yaw, pitch=pitch)

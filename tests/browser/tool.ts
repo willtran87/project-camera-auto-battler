@@ -73,8 +73,8 @@ const tool = {
     return combat;
   },
 
-  /** Set cameras out in rows for a group picture, with nothing in front of them. */
-  parade(ids: string[], gap = 1.55) {
+  /** Set cameras out in rows for a group picture, with nothing in front of them. `turn` is how far they look away from us. */
+  parade(ids: string[], gap = 1.55, turn = 0) {
     const perRow = Math.min(9, ids.length);
     const app = window.autofocus;
     app.toTitle();
@@ -82,7 +82,7 @@ const tool = {
     app.title.lineup = ids.map((id, i) => {
       const v = new UnitView(id, app.stage.cameras, 1);
       v.put(new Vector3((i % perRow - (perRow - 1) / 2) * gap, 0, Math.floor(i / perRow) * 2.3 - 2.6));
-      v.face(0, true);
+      v.face(turn, true);
       return v;
     });
     app.title.stuntIn = 1e9;

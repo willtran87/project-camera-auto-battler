@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { copy, fit } from './copy';
 
 const VERTEX = `uniform float depth;
 varying vec2 at;
@@ -75,38 +76,18 @@ export class SoftFocus {
     return this.scene;
   }
 
-  private fit(t: THREE.FramebufferTexture, w: number, h: number) {
-    if (t.image.width === w && t.image.height === h) return t;
-    t.dispose();
-    const next = new THREE.FramebufferTexture(w, h);
-    // Smaller copies of itself fill the gaps between the forty points.
-    next.generateMipmaps = true;
-    next.minFilter = THREE.LinearMipmapLinearFilter;
-    next.magFilter = THREE.LinearFilter;
-    return next;
-  }
-
-  /** What has just been drawn, with the smaller copies of itself that Three doesn't make for this kind of texture. */
-  private copy(r: THREE.WebGLRenderer, t: THREE.FramebufferTexture) {
-    r.copyFramebufferToTexture(t);
-    const gl = r.getContext();
-    r.state.bindTexture(gl.TEXTURE_2D, (r.properties.get(t) as { __webglTexture: WebGLTexture }).__webglTexture);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    r.state.unbindTexture();
-  }
-
   /** Before the picture: draw the place by itself at half size, and keep a copy. */
   behind(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
     r.getDrawingBufferSize(this.size);
     const [w, h] = [Math.max(1, this.size.x >> 1), Math.max(1, this.size.y >> 1)];
-    this.map = this.fit(this.map, w, h);
+    this.map = fit(this.map, w, h);
     const k = 1 / r.getPixelRatio();
     const { autoUpdate } = r.shadowMap;
     // The shadows of the last picture will do.
     r.shadowMap.autoUpdate = false;
     r.setViewport(0, 0, w * k, h * k);
     r.render(scene, camera);
-    this.copy(r, this.map);
+    copy(r, this.map);
     r.setViewport(0, 0, this.size.x * k, this.size.y * k);
     r.shadowMap.autoUpdate = autoUpdate;
   }
@@ -129,8 +110,8 @@ export class SoftFocus {
     }
     if (this.pull > 0.01) {
       r.getDrawingBufferSize(this.size);
-      this.whole = this.fit(this.whole, this.size.x, this.size.y);
-      this.copy(r, this.whole);
+      this.whole = fit(this.whole, this.size.x, this.size.y);
+      copy(r, this.whole);
       const u = this.pane.material.uniforms;
       u.map.value = this.whole;
       this.spread(u, 26 * this.pull);
@@ -147,7 +128,7 @@ export class SoftFocus {
 
   /** Give the memory back when nobody needs it. */
   rest() {
-    if (this.map.image.width > 1) this.map = this.fit(this.map, 1, 1);
-    if (this.whole.image.width > 1) this.whole = this.fit(this.whole, 1, 1);
+    if (this.map.image.width > 1) this.map = fit(this.map, 1, 1);
+    if (this.whole.image.width > 1) this.whole = fit(this.whole, 1, 1);
   }
 }

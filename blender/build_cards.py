@@ -2,7 +2,8 @@
 
 blender -b -P blender/build_cards.py -- [ids...]
 
-perk_<id> for the perks in src/data/choices.ts, job_<id> for the assignments.
+perk_<id> for the perks in src/data/choices.ts, job_<id> for the assignments, twist_<id> for the special
+runs in src/data/twists.ts and page_<id> for pages with nothing on them yet.
 """
 import math
 import os
@@ -710,6 +711,198 @@ def page_board(k):
     k.cyl(.19, .06, (c[0], c[1] - .02, c[2]), 'gold', '-Y', .012, 30)
     k.cyl(.15, .03, (c[0], c[1] - .055, c[2]), 'offwhite', '-Y', .006, 30)
     k.text('1', .26, (c[0], c[1] - .072, c[2]), 'black', 'front', 'wide')
+
+
+# --------------------------------------------------------------- special runs
+
+@card('twist_toybox', yaw=-26, pitch=22)
+def toybox(k):
+    """The bin by the till, everything must go."""
+    k.box((1.5, 1.0, .74), (0, 0, .37), 'yellow', .05, 3)
+    k.box((1.56, 1.06, .1), (0, 0, .72), 'red', .03, 2)
+    k.box((1.38, .88, .04), (0, 0, .755), 'black', 0)
+    for x, y, z, rot, m, trim, glass, w in (
+            (-.44, .14, .62, (0, -18, 14), 'green', 'yellow', 'glass_green', .56),
+            (.06, .2, .7, (0, 8, -12), 'black', 'satin', 'glass_blue', .6),
+            (.5, .12, .6, (0, 22, -20), 'pink', 'offwhite', 'glass_purple', .54),
+            (-.18, -.22, .56, (-12, -8, 8), 'offwhite', 'red', 'glass_amber', .54),
+            (.34, -.24, .54, (-10, 12, -6), 'blue', 'offwhite', 'glass_red', .5)):
+        at(k, (x, y, z), rot)
+        little(k, m, trim, glass, w)
+    home(k)
+    rod(k, .025, 1.1, (-.66, .38, 1.2), 'wood_light', n=10)
+    at(k, (-.66, .34, 1.78), (0, -6, 0))
+    k.box((.92, .05, .46), (0, 0, 0), 'red', .03, 2)
+    k.box((.84, .02, .38), (0, -.03, 0), 'offwhite', .02, 1)
+    k.text('SALE', .27, (0, -.045, 0), 'red', f='wide', spacing=.86)
+    home(k)
+    k.text('ALL 1 OR 2', .19, (0, -.506, .34), 'black', f='wide', spacing=.86)
+
+
+@card('twist_oldmoney', yaw=-24, pitch=12)
+def oldmoney(k):
+    """A camera that has never had to look at the price."""
+    rng = random.Random(9)
+    for x, y, n in ((0, .05, 7), (-.46, .1, 5), (.46, .12, 6), (-.24, -.3, 3), (.26, -.32, 4), (-.7, -.24, 2), (.72, -.2, 2)):
+        for i in range(n):
+            k.cyl(.23, .06, (x + rng.uniform(-.018, .018), y + rng.uniform(-.018, .018), .03 + i * .066), 'gold', n=30, bevel=.012)
+    at(k, (0, .06, .47))
+    little(k, 'black', 'gold', 'glass_purple', .86)
+    # the hat, a little to one side
+    at(k, (.02, .05, 1.08), (0, 7, 0))
+    k.cyl(.36, .04, (0, 0, 0), 'black', n=36, bevel=.012)
+    k.lathe([(.21, .02), (.2, .16), (.235, .46), (.22, .48), (0, .48)], (0, 0, 0), 'black', 'Z', 34)
+    k.cyl(.212, .09, (0, 0, .075), 'red', n=34, bevel=.004)
+    home(k)
+    # and the monocle
+    ring(k, .215, .022, (0, -.25, .702), 'gold', '-Y', 40)
+
+
+@card('twist_twins', yaw=-16, pitch=12)
+def twins(k):
+    for s, tilt in ((-1, -5), (1, 5)):
+        at(k, (s * .47, 0, 0), (0, tilt, s * -7))
+        little(k, 'red', 'offwhite', 'glass_blue', .84)
+    home(k)
+    # one ribbon round the pair of them
+    k.box((1.86, .44, .1), (0, 0, .22), 'yellow', .03, 2)
+    at(k, (0, -.33, .26))
+    for s in (-1, 1):
+        k.torus(.12, .035, (s * .12, 0, .03), 'yellow', '-Y', 20, 8, (0, 0, s * 22))
+        k.box((.1, .025, .3), (s * .08, 0, -.12), 'yellow', .008, 1, (0, s * 20, 0))
+    blob(k, .06, (0, -.03, .02), 'yellow', 1, 12, 7)
+    # the sticker that sold them
+    at(k, (0, .2, .8), (0, 6, 0))
+    k.extrude([(math.cos(math.radians(i * 11.25)) * (.4 if i % 2 else .35), math.sin(math.radians(i * 11.25)) * (.4 if i % 2 else .35)) for i in range(32)], .05, (0, 0, 0), 'yellow', 'XZ', .008, 1)
+    k.text('2=1', .27, (0, -.03, .04), 'red', f='wide', spacing=.9)
+    home(k)
+
+
+@card('twist_barehands', yaw=-22, pitch=10)
+def barehands(k):
+    """The board where the kit should hang, with only the outlines left."""
+    k.box((1.7, .08, 1.24), (0, .3, .65), 'wood_light', .03, 2)
+    k.box((1.56, .03, 1.1), (0, .25, .65), 'offwhite', .01, 1)
+    y = .228
+    # a flash, a tripod, a lens and a strap that aren't there
+    k.box((.26, .012, .17), (-.55, y, 1.0), 'grey', .02, 1)
+    k.box((.13, .012, .24), (-.55, y, .81), 'grey', .015, 1)
+    for a in (-17, 0, 17):
+        k.box((.04, .012, .5), (-.06 - .075 * (a / 17), y, .77), 'grey', .008, 1, (0, a, 0))
+    k.box((.16, .012, .1), (-.06, y, 1.05), 'grey', .015, 1)
+    disc(k, .2, .012, (.48, y, .92), 'grey', n=34)
+    disc(k, .12, .016, (.48, y - .002, .92), 'offwhite', n=30)
+    ring(k, .15, .02, (.5, y, .46), 'grey', '-Y', 26)
+    for x, z in ((-.55, 1.15), (-.06, 1.15), (.48, 1.17), (.5, .66)):
+        k.cyl(.022, .11, (x, .2, z), 'satin', '-Y', .004, 12)
+    # and the one who has to do without
+    at(k, (-.3, -.36, 0), (0, 0, 8))
+    little(k, 'champagne', 'satin', 'glass_green', .66)
+    home(k)
+    k.box((1.7, 1.1, .06), (0, -.12, -.03), 'wood', .02, 2)
+
+
+@card('twist_crowd', yaw=-22, pitch=16)
+def crowd(k):
+    """Tall ones at the back, please."""
+    for i, (y, z, w) in enumerate(((-.5, 0, 1.9), (-.02, .26, 1.9), (.46, .52, 1.9))):
+        k.box((w, .5, z + .1), (0, y, (z + .1) / 2), 'wood_light' if i % 2 else 'wood', .015, 1)
+    looks = (('red', 'offwhite', 'glass_blue'), ('black', 'satin', 'glass_purple'), ('mint', 'offwhite', 'glass_red'), ('champagne', 'satin', 'glass_green'),
+             ('blue', 'offwhite', 'glass_amber'), ('yellow', 'black', 'glass_blue'), ('pink', 'offwhite', 'glass_purple'), ('green', 'yellow', 'glass_amber'),
+             ('offwhite', 'red', 'glass_green'), ('black', 'gold', 'glass_red'), ('orange', 'black', 'glass_blue'))
+    i = 0
+    for y, z, xs in ((-.5, .1, (-.62, -.02, .58)), (-.02, .36, (-.69, -.23, .23, .69)), (.46, .62, (-.69, -.23, .23, .69))):
+        for x in xs:
+            at(k, (x, y, z), (0, 0, x * 14))
+            little(k, *looks[i], .43 if len(xs) > 3 else .48)
+            i += 1
+    home(k)
+
+
+@card('twist_fragile', yaw=-30, pitch=20)
+def fragile(k):
+    k.box((1.3, .96, .84), (0, 0, .42), 'cardboard', .015, 1)
+    k.box((1.2, .86, .02), (0, 0, .845), 'black', 0)
+    for s in (-1, 1):
+        k.box((.4, .94, .025), (s * .8, 0, .93), 'cardboard', .006, 1, (0, s * -28, 0))
+    k.box((1.28, .4, .025), (0, .6, .98), 'cardboard', .006, 1, (58, 0, 0))
+    rng = random.Random(3)
+    for _ in range(46):
+        k.cyl(.05, .11, (rng.uniform(-.52, .52), rng.uniform(-.36, .36), .85 + rng.uniform(0, .07)), rng.choice(('offwhite', 'print_white', 'mint')), n=10, bevel=.018, rot=(rng.uniform(0, 180), rng.uniform(0, 180), 0))
+    at(k, (.02, .04, .82), (0, -12, 12))
+    little(k, 'black', 'satin', 'glass_purple', .74)
+    home(k)
+    # the broken glass that every carrier ignores
+    at(k, (-.36, -.486, .5))
+    k.extrude([(-.13, .24), (.13, .24), (.115, .02), (.05, -.05), (.022, -.06), (.022, -.2), (.1, -.225), (.1, -.25), (-.1, -.25), (-.1, -.225), (-.022, -.2), (-.022, -.06), (-.05, -.05), (-.115, .02)][::-1], .008, (0, 0, 0), 'red', 'XZ', 0)
+    k.extrude([(.0, .25), (.05, .25), (.02, .15), (.07, .12), (.01, -.02), (.025, .09), (-.03, .13)][::-1], .012, (0, -.004, 0), 'cardboard', 'XZ', 0)
+    home(k)
+    k.text('FRAGILE', .2, (.2, -.484, .54), 'red', f='wide', spacing=.84)
+    k.box((.66, .008, .025), (.2, -.484, .38), 'red', 0)
+    k.text('REALLY', .12, (.2, -.484, .28), 'red', f='wide', spacing=.86)
+
+
+@card('twist_perky', yaw=-26, pitch=16)
+def perky(k):
+    """A pass, a present and a mug: more than they ever pay in money."""
+    k.box((.78, .7, .56), (.34, .2, .28), 'shop_teal', .02, 2)
+    k.box((.84, .76, .14), (.34, .2, .6), 'shop_teal', .02, 2)
+    k.box((.14, .78, .71), (.34, .2, .355), 'yellow', .008, 1)
+    k.box((.86, .14, .71), (.34, .2, .355), 'yellow', .008, 1)
+    for s in (-1, 1):
+        k.torus(.14, .04, (.34 + s * .14, .2, .78), 'yellow', '-Y', 20, 8, (0, 0, s * 26))
+    blob(k, .07, (.34, .18, .74), 'yellow', 1, 12, 7)
+    # the mug that looks like a lens
+    k.lathe([(0, 0), (.2, 0), (.21, .02), (.21, .2), (.24, .24), (.24, .56), (.21, .56), (.2, .3), (0, .3)], (-.44, -.24, 0), 'black', 'Z', 36)
+    k.knurl(.247, .13, (-.44, -.24, .38), 'rubber', 'Z', 34, .014)
+    k.cyl(.243, .03, (-.44, -.24, .2), 'red', n=36, bevel=.004)
+    k.cyl(.2, .02, (-.44, -.24, .5), 'leather_plain', n=30, bevel=.002)
+    k.torus(.13, .035, (-.7, -.24, .32), 'black', '-Y', 22, 8, (0, 0, 0))
+    for i in range(2):
+        for j in range(6):
+            blob(k, .035 - j * .003, (-.5 + i * .13 + .035 * math.sin(j * 1.1 + i), -.24, .68 + j * .065), 'print_white', 1.2, 10, 6)
+    # the pass, propped against the present
+    at(k, (.36, -.3, .27), (-14, 8, 0))
+    k.box((.36, .025, .5), (0, 0, 0), 'print_white', .02, 2)
+    k.box((.36, .03, .14), (0, -.002, .18), 'red', .01, 1)
+    k.text('CREW', .1, (0, -.02, .178), 'print_white', f='wide', spacing=.86)
+    disc(k, .09, .012, (0, -.014, .02), 'mint', n=26)
+    disc(k, .05, .012, (0, -.022, .02), 'black', n=22)
+    for i in range(2):
+        k.box((.24, .006, .025), (0, -.015, -.12 - i * .06), 'graphite', 0)
+    home(k)
+
+
+@card('twist_sponsors', yaw=-18, pitch=10)
+def sponsors(k):
+    """The wall that people stand in front of, and somebody standing in front of it."""
+    k.box((1.9, .06, 1.42), (0, .34, .78), 'print_white', .01, 1)
+    for s in (-1, 1):
+        rod(k, .035, 1.56, (s * .97, .34, .78), 'satin', n=12)
+        k.box((.08, .6, .05), (s * .97, .34, .02), 'satin', .01, 1)
+    rod(k, .03, 1.94, (0, .34, 1.52), 'satin', 'X', n=12)
+    marks = ('red', 'yellow', 'green', 'blue', 'orange', 'black', 'pink')
+    for r in range(4):
+        for c in range(5):
+            m = marks[(r * 3 + c) % 7]
+            x, z = -.7 + c * .35 + (.0 if r % 2 else .0), 1.3 - r * .33
+            shape = (r * 2 + c) % 4
+            if shape == 0:
+                disc(k, .1, .012, (x, .304, z), m, n=26)
+            elif shape == 1:
+                k.box((.2, .012, .15), (x, .304, z), m, .03, 2)
+            elif shape == 2:
+                ring(k, .08, .024, (x, .304, z), m, '-Y', 24)
+            else:
+                k.extrude([(-.11, -.08), (.11, -.08), (0, .11)], .012, (x, .304, z), m, 'XZ', .003, 1)
+    k.box((1.9, .8, .04), (0, -.06, .0), 'red', .01, 1)
+    at(k, (0, -.12, .02))
+    little(k, 'black', 'satin', 'glass_blue', .8)
+    # stuck on wherever there was room
+    k.cyl(.075, .012, (-.27, -.174, .14), 'yellow', '-Y', .003, 22)
+    k.box((.15, .012, .09), (.28, -.174, .12), 'green', .01, 1, (0, -9, 0))
+    k.box((.13, .012, .08), (.27, -.174, .26), 'orange', .01, 1, (0, 7, 0))
+    home(k)
 
 
 # --------------------------------------------------------------- output

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Model, ModelPart } from './modelCodec';
 import type { Paint } from './paint';
+import type { Shell } from './solid';
 
 export interface Room {
   verts: number;
@@ -147,6 +148,16 @@ export class ModelBatch {
     this.models.set(id, { nodes: model.nodes, pieces });
   }
 
+  /** The triangles of a model as it was built, measured from its body: for whoever has to know its shape. */
+  shells(id: string): Shell[] {
+    const { nodes, pieces } = this.models.get(id)!;
+    return pieces.map(({ mesh, geometry, node }) => {
+      const { indexStart, indexCount } = mesh.getGeometryRangeAt(geometry)!;
+      const at = nodes[node].map((v, a) => v - nodes.Body[a]) as [number, number, number];
+      return { position: mesh.geometry.attributes.position.array, index: mesh.geometry.index!.array, from: indexStart, to: indexStart + indexCount, at };
+    });
+  }
+
   spawn(id: string): Figure {
     const m = this.models.get(id);
     if (!m) throw new Error(`Model "${id}" has not been loaded.`);
@@ -175,9 +186,9 @@ export class ModelBatch {
   }
 
   /** Draw everything with another material, or with its own again. */
-  dress(material: THREE.Material | null) {
+  dress(material: THREE.Material | null, leather = material) {
     this.meshes.paint.material = material ?? this.own.paint;
-    if (this.meshes.leather) this.meshes.leather.material = material ?? this.own.leather;
+    if (this.meshes.leather) this.meshes.leather.material = leather ?? this.own.leather;
   }
 
   /** Models on show, counted in batch entries. */

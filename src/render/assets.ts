@@ -17,6 +17,11 @@ const models = data.models as unknown as Record<string, { v: string; height: num
 export const PROPS = Object.keys(models).filter((id) => /^(kit|sticker|bit|fx|star|move|table|title|win)_|^(applebox|lookstrap)$/.test(id));
 /** What a run can start without: the other photographers, what is in the air, the rarest honours and the end of a lost run. */
 export const LATE = Object.keys(models).filter((id) => /^(rival|air|rare|lose)_/.test(id));
+/** What only the opening shows. */
+export const OPENING = Object.keys(models).filter((id) => id.startsWith('open_'));
+/** The skies and surfaces that go with it, all of them rendered in Blender (blender/build_vista.py). */
+export const VISTA = ['dawn', 'eclipse', 'ground', 'relief', 'wear', 'puff'] as const;
+export type Vista = Record<(typeof VISTA)[number], ImageBitmap>;
 /** The props the title screen needs. */
 const EARLY = PROPS.filter((id) => id.startsWith('title_'));
 /** How far a camera's body reaches: left, right, bottom, top, back, front, and how high it is at three points along the top. */
@@ -39,6 +44,8 @@ export interface Sources {
   portrait(id: string): Promise<ImageBitmap>;
   /** All that can be seen from the middle of a set, for lenses to reflect. */
   around(id: string): Promise<ImageBitmap>;
+  /** The sky, the ground and the dust of the opening. */
+  vista(id: string): Promise<ImageBitmap>;
 }
 
 /** Decoded by the browser away from the main thread, unlike an <img>. */
@@ -51,6 +58,7 @@ const network: Sources = {
   // WebGL can't turn an ImageBitmap the right way up while uploading it, so it is decoded that way.
   portrait: (id) => picture(portraitUrl(id), 'low', { imageOrientation: 'flipY' }),
   around: (id) => picture(`${base}sets/${id}-around.webp`, 'low', { imageOrientation: 'flipY' }),
+  vista: (id) => picture(`${base}film/${id}.webp`, 'high', { imageOrientation: 'flipY' }),
 };
 
 /**
@@ -103,6 +111,11 @@ export class Assets {
     this.setGrain(await grain);
   }
 
+  /** Cameras that can't wait for the rest, because they have a part in the opening. */
+  async early(ids: readonly string[]) {
+    await this.wave(ids, 'high');
+  }
+
   /** Every other camera. */
   async rest(shown: readonly string[], quiet?: Promise<void>, onProgress?: (share: number) => void) {
     await this.wave([...this.props.filter((id) => !EARLY.includes(id)), ...this.ids.filter((id) => !shown.includes(id))], 'low', onProgress, quiet);
@@ -128,6 +141,11 @@ export class Assets {
   /** What there is to see around one of those places. */
   around(id: string) {
     return this.from.around(id);
+  }
+
+  /** Where the opening is shot. */
+  async vista(): Promise<Vista> {
+    return Object.fromEntries(await Promise.all(VISTA.map(async (id) => [id, await this.from.vista(id)]))) as Vista;
   }
 
   /** Portraits for the prints that fly about in battle. They can come last: a print without one still works. */

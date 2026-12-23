@@ -14,14 +14,13 @@ import type { SetId } from '../data/choices';
 import { RIVALS } from '../data/rivals';
 import { TEAMS } from '../data/teams';
 import { TRAITS, traitsOf } from '../data/traits';
-import type { TraitId } from '../data/types';
 import { unitDef } from '../data/units';
 import type { Stop } from '../game/schedule';
 import { WILD_NAMES, boardUnits } from '../game/state';
 import type { Game, Mode, Player } from '../game/state';
 import { cardUrl, itemUrl, portraitUrl } from '../render/assets';
 import { isPro } from './cards';
-import { slideName } from './hud';
+import { slideFace } from './hud';
 import { masteryTab, runsTab } from './record';
 import { PENCIL_RING, traitIcon } from './icons';
 import { escape, kbd, nice, ordinal } from './text';
@@ -139,9 +138,7 @@ export function marketPage(g: Game): string {
       const d = unitDef(x.id);
       const by = x.by !== null ? g.players[x.by] : null;
       return `<button class="slide cost-${d.cost} ${by ? 'taken' : ''}" data-pick="${i}" ${by || !turn ? 'disabled' : ''} aria-label="${[x.kit ? `${d.name} with ${ITEM_BY_ID[x.kit].name}` : d.name, by ? `gone to ${escape(by.name)}` : ''].filter(Boolean).join(', ')}">
-        <span class="window"><img src="${portraitUrl(x.id)}" alt="" />${x.kit ? `<img class="with" src="${itemUrl(x.kit)}" alt="" title="${ITEM_BY_ID[x.kit].name}" />` : ''}
-          <span class="slide-traits">${([d.brand!, ...d.classes] as TraitId[]).map((t) => `<span>${traitIcon(t)}<span>${TRAITS[t].name}</span></span>`).join('')}</span></span>
-        <span class="label"><span>${slideName(d)}</span><b>${d.cost}</b></span>
+        ${slideFace(d, x.kit ? `<img class="with" src="${itemUrl(x.kit)}" alt="" title="${ITEM_BY_ID[x.kit].name}" />` : '')}
         ${by ? `<span class="sold">${escape(by.human ? 'Yours' : by.name)}</span>` : ''}</button>`;
     }).join('')}</div>${turn ? PEEK : '<button class="primary" data-act="leave-market">Back to the shop</button>'}`;
 }
@@ -181,6 +178,7 @@ export const menuPage = (s: Settings, { inRun, passing, asking, buzz, copyFrom }
     ${toggle('shake', 'Screen shake', s.shake)}
     ${toggle('roams', 'Moving view in battles', s.roams)}
     ${toggle('gentle', 'Fewer flashes', s.gentle)}
+    ${inRun ? '' : toggle('film', 'Begin with the opening film', s.film)}
     ${buzz ? toggle('buzz', 'Vibration', s.buzz) : ''}
     ${toggle('safeColours', 'Colour-blind friendly colours', s.safeColours)}
     ${inRun ? '' : choice('Language', 'language', s.language, LANGUAGES)}
@@ -188,12 +186,12 @@ export const menuPage = (s: Settings, { inRun, passing, asking, buzz, copyFrom }
     ${choice('Picture', 'quality', s.quality, [['auto', 'Automatic'], ['best', 'Best'], ['light', 'Lighter']], s.quality === 'auto' && s.eased.level ? 'Lighter for now, to keep it smooth' : '')}
     <button class="again" data-act="coach">Show the beginner's guide ${inRun ? 'from here' : 'in my next run'}</button>
   </div>
-  <dl class="keys">${KEYS.map(([k, t]) => `<div class="${k === 'Enter' ? 'key-only' : ''}"><dt>${kbd(k)}</dt><dd>${t}</dd></div>`).join('')}<div class="pad-only"><dt>${kbd('Stick')}</dt><dd>Move the pointer</dd></div><div class="pad-only"><dt>${kbd('Enter')}</dt><dd>Press, or hold to drag</dd></div></dl>
-  <div class="run"><button data-act="keys">Change keys and buttons</button>${inRun && !passing ? '<button data-act="photo">Photo mode</button>' : ''}${inRun ? '<button data-act="howto">How it works</button>' : '<button data-act="credits">Credits</button>'}</div>
+  <div class="rest"><dl class="keys">${KEYS.map(([k, t]) => `<div class="${k === 'Enter' ? 'key-only' : ''}"><dt>${kbd(k)}</dt><dd>${t}</dd></div>`).join('')}<div class="pad-only"><dt>${kbd('Stick')}</dt><dd>Move the pointer</dd></div><div class="pad-only"><dt>${kbd('Enter')}</dt><dd>Press, or hold to drag</dd></div></dl>
+  <div class="run"><button data-act="keys">Change keys and buttons</button>${inRun && !passing ? '<button data-act="photo">Photo mode</button>' : ''}${inRun ? '<button data-act="howto">How it works</button>' : '<button data-act="opening">Watch the opening film</button><button data-act="credits">Credits</button>'}</div>
   ${inRun ? '' : `<div class="takeaway">${copyFrom ? `<p role="alert">Replace your album, achievements, settings and run with the copy from ${nice(copyFrom)}?</p><button class="primary" data-act="copy-drop">Keep what I have</button><button data-act="copy-use">Replace it all</button>`
     : '<p>Your progress is kept in this browser. Take a copy to move it somewhere else.</p><button data-act="copy-save">Save a copy</button><label class="as-button">Open a copy<input type="file" accept=".json,application/json" data-copy-file /></label>'}</div>
   <div class="takeaway"><p>Trying the game out for somebody? This saves what you did and what the game runs on, for them to read. No names, and nothing is sent.</p><button data-act="notes">Save notes for the maker</button></div>
-  <button class="primary close" data-act="close-page">Done</button>`}`;
+  <button class="primary close" data-act="close-page">Done</button>`}</div>`;
 
 /** Which key and which button does what, each of them a button that waits for another. */
 export const keysPage = (s: Settings, waiting: { id: string; pad: boolean } | null = null, problem = '') => `

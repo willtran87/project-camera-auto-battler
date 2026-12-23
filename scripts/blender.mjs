@@ -1,7 +1,8 @@
 // Runs the Blender build scripts headless, splitting the work across processes, then packs the
 // models for the game (scripts/pack-models.mjs).
 //   npm run models                     everything
-//   npm run models -- cameras          one script: cameras, items, cards, props, fx, life, people, arena, sets or icon
+//   npm run models -- cameras          one script: cameras, items, cards, props, fx, life, people, opening, arena, sets, icon,
+//                                    or vista: the skies and ground of the opening film, some minutes on a graphics card
 //   npm run models -- cameras aewon    one or more ids
 //   npm run models -- cameras --no-render aewon   skip portrait renders
 import { spawn } from 'node:child_process';
@@ -60,7 +61,7 @@ async function build(scripts) {
       jobs.push(() => run(file, flags));
       continue;
     }
-    const n = Math.min(WORKERS, ids.length);
+    const n = s === 'vista' ? 1 : Math.min(WORKERS, ids.length);
     for (let i = 0; i < n; i++) jobs.push(() => run(file, [...flags, ...ids.filter((_, j) => j % n === i)]));
   }
   await Promise.all(
@@ -79,12 +80,14 @@ async function build(scripts) {
 
 if (which) await build([which]);
 else {
-  await build(['cameras', 'items', 'cards', 'props', 'fx', 'life', 'people', 'arena']);
+  await build(['cameras', 'items', 'cards', 'props', 'fx', 'life', 'people', 'opening', 'arena']);
   // The studio's picture is taken of the finished arena, so the sets wait for it.
   if (!failed) await build(['sets', 'icon']);
+  // Each of these pictures wants the graphics card to itself.
+  if (!failed) await build(['vista']);
 }
 if (failed) process.exit(1);
-if (!['items', 'cards', 'icon'].includes(which)) {
+if (!['items', 'cards', 'icon', 'vista'].includes(which)) {
   const pack = spawn(process.execPath, [join(root, 'node_modules', 'vite-node', 'dist', 'cli.mjs'), join(root, 'scripts', 'pack-models.mjs')], { cwd: root, stdio: 'inherit' });
   pack.on('close', (code) => process.exit(code ?? 1));
 }

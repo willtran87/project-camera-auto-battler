@@ -107,7 +107,7 @@ Asked for on 2026-12-22, all 50. Same rule: tick one only when it is built, test
 - [x] 25. A stronger scene for winning a run
 
 ## Sound
-- [ ] 26. The user's verdict on the music (needs the user)
+- [ ] 26. The user's verdict on the music (needs the user). They asked for something more fitting on 2026-12-22: the small band of beeps is now an orchestra that plays the film's theme, with a piece of its own for every battle
 - [x] 27. A tune per set
 - [x] 28. Short musical endings for wins, losses and the boss
 - [x] 29. Background sound per set
@@ -204,3 +204,19 @@ Asked for on 2026-12-22, all 48. Same rule: tick one only when it is built, test
 - [x] 46. A long-play test
 - [ ] 47. Real people playing (needs the user). Prepared: `PLAYTEST.md`, and "Save notes for the maker" in the settings
 - [ ] 48. Putting it online (needs the user). Prepared: `RELEASE.md` and `npm run release`
+
+# Fourth round
+
+Found by walking through every screen on a computer, a tablet and a phone.
+
+- [x] 1. Backs of all cameras modelled after the real ones
+- [x] 2. Slides show the whole camera, with its maker, name and kind
+- [x] 3. A special runs page with a picture, modelled in Blender, for every twist
+- [x] 4. All settings in sight at once on a computer
+- [x] 5. Battle report on an upright phone: both teams side by side (one was cut off)
+- [x] 6. Title text and cameras placed for phones and tablets
+- [x] 7. Inactive traits and knocked-out rivals readable in front of any scenery
+- [x] 8. Larger pictures on the puzzles, and empty pages that do not look broken
+- [x] 9. Smaller numbers over battles on a phone
+- [x] 10. The info card waits until the slides are dealt
+- [x] 11. Shorter pauses on a first visit: the browser prepares behind the closed shutter

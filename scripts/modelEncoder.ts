@@ -113,17 +113,43 @@ function sphereOf(prims: GlbPrimitive[]): PartHeader['sphere'] {
   return [c[0], c[1], c[2], far * 1.0001];
 }
 
-/** Sorted distinct values as steps, then two bytes per number saying which value it is. */
-function floatStream(a: Float32Array, verts: number): { count: number; bytes: Uint8Array[] } {
+const zigzag = (step: number) => (step << 1) ^ (step >> 31);
+
+/**
+ * Three streams: the distinct numbers, sorted, as steps; the distinct vectors in order of appearance, as steps from
+ * number to number; and for every vertex 0 for the next new vector, or how many others were used since it last was.
+ */
+function vectorStream(a: Float32Array, verts: number): { values: number; vectors: number; bytes: Uint8Array[] } {
   const bits = bitsOf(a);
   const distinct = Uint32Array.from(new Set(bits)).sort();
   if (distinct.length > 65536) throw new Error(`${distinct.length} distinct coordinates in one model; the packed format holds 65,536.`);
   const place = new Map<number, number>();
   distinct.forEach((v, i) => place.set(v, i));
-  const which = new Uint32Array(bits.length);
-  for (let i = 0; i < verts; i++) for (let c = 0; c < 3; c++) which[c * verts + i] = place.get(bits[i * 3 + c])!;
   const steps = distinct.map((v, i) => (i ? v - distinct[i - 1] : v));
-  return { count: distinct.length, bytes: [split(steps, 4), split(which, 2)] };
+
+  const known = new Map<number, number>();
+  const list: number[][] = [];
+  const recent: number[] = [];
+  const ages = Uint32Array.from({ length: verts }, (_, i) => {
+    const v = [0, 1, 2].map((c) => place.get(bits[i * 3 + c])!);
+    const key = (v[0] * 65536 + v[1]) * 65536 + v[2];
+    const id = known.get(key);
+    if (id === undefined) {
+      known.set(key, list.length);
+      recent.push(list.length);
+      list.push(v);
+      return 0;
+    }
+    const at = recent.lastIndexOf(id);
+    const age = recent.length - at;
+    recent.splice(at, 1);
+    recent.push(id);
+    return age;
+  });
+  if (list.length > 65535) throw new Error(`${list.length} distinct vectors in one model; the packed format holds 65,535.`);
+  // A step can be as wide as the list of numbers, so it wraps round at 16 bits.
+  const table = Uint32Array.from([0, 1, 2].flatMap((c) => list.map((v, i) => zigzag(((v[c] - (i ? list[i - 1][c] : 0)) << 16) >> 16) & 0xffff)));
+  return { values: distinct.length, vectors: list.length, bytes: [split(steps, 4), split(table, 2), split(ages, 2)] };
 }
 
 function split(a: Uint32Array, width: number): Uint8Array {
@@ -158,8 +184,7 @@ export function encodeModel(glb: Glb, palette: GlbMaterial[]): { bytes: Uint8Arr
       const from = index.length;
       for (const p of prims) {
         for (const i of p.index) {
-          const step = base + i - last;
-          const z = (step << 1) ^ (step >> 31);
+          const z = zigzag(base + i - last);
           if (z > 65535) throw new Error(`${node}: one part has too many vertices for the packed format.`);
           index.push(z);
           last = base + i;
@@ -171,10 +196,10 @@ export function encodeModel(glb: Glb, palette: GlbMaterial[]): { bytes: Uint8Arr
     }
   }
   const verts = parts.reduce((s, p) => s + p.verts, 0);
-  const pos = floatStream(join(Float32Array, order.map((p) => p.position)), verts);
-  const nrm = floatStream(join(Float32Array, order.map((p) => p.normal)), verts);
+  const pos = vectorStream(join(Float32Array, order.map((p) => p.position)), verts);
+  const nrm = vectorStream(join(Float32Array, order.map((p) => p.normal)), verts);
   const side = join(Uint8Array, order.map((p) => Uint8Array.from({ length: p.position.length / 3 }, (_, i) => sideOf(p, i))));
-  const header: ModelHeader = { nodes: glb.nodes, parts, positionValues: pos.count, normalValues: nrm.count };
+  const header: ModelHeader = { nodes: glb.nodes, parts, position: [pos.values, pos.vectors], normal: [nrm.values, nrm.vectors] };
   const text = new TextEncoder().encode(JSON.stringify(header));
   const size = new Uint8Array(4);
   new DataView(size.buffer).setUint32(0, text.length, true);
