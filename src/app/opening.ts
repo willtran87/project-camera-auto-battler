@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { listenTo } from '../ambience';
-import { BEATS, DRAINED, ELDER, HERO, LENGTH, LUGS, PANELS, SHOTS, VILLAINS, startOf } from '../data/opening';
+import { BEATS, DRAINED, ELDER, HERO, HEROES, LENGTH, LUGS, PANELS, SHOTS, VILLAINS, startOf } from '../data/opening';
 import type { ShotId } from '../data/opening';
 import { music } from '../music';
 import type { Overture } from '../overture';
@@ -127,6 +127,8 @@ export class Opening {
   private done: () => void = () => {};
   /** Settles when everything has been compiled. */
   private lit: Promise<void> = Promise.resolve();
+  /** Until then there is nothing to be seen. */
+  private blank = false;
   private started = false;
   /** How long the graphics card takes for one picture, how long it really is from one to the next, and when the last one was, all in milliseconds. */
   private cost = 0;
@@ -168,7 +170,13 @@ export class Opening {
     film.clear();
     film.look.black = 1;
     film.crop(this.layer.frame());
-    this.lit = film.prepare().then(() => this.rehearse(film));
+    // Drawn before its shaders are there, it would make the whole page wait for them.
+    app.stage.renderer.clear();
+    this.blank = true;
+    this.lit = film.prepare(HEROES).then(async (ready) => {
+      if (ready) await this.rehearse(film);
+      if (this.film === film) this.blank = false;
+    });
     this.started = false;
     if (!ask) void this.start();
     return over;
@@ -297,7 +305,7 @@ export class Opening {
       this.sound?.follow(this.t);
     }
     this.film.crop(this.layer.frame());
-    this.app.stage.render(real);
+    if (!this.blank) this.app.stage.render(real);
   }
 
   private move(t: number, dt: number) {

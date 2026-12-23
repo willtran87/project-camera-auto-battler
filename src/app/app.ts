@@ -12,7 +12,7 @@ import type { Game, Player, RunOptions } from '../game/state';
 import { listenTo } from '../ambience';
 import { music } from '../music';
 import { Assets } from '../render/assets';
-import { pause } from '../render/pace';
+import { pause, shown } from '../render/pace';
 import { Stage, benchPos, boardPos, paperFor } from '../render/stage';
 import type { Shot } from '../render/stage';
 import type { UnitView } from '../render/unitView';
@@ -133,7 +133,7 @@ export class App {
     addEventListener('error', (e) => this.stumbled(e.error));
     addEventListener('unhandledrejection', (e) => this.stumbled(e.reason));
     this.hud.setScreen('loading');
-    this.hud.loading(0, sheets.titlePage(this.settings, null, this.profile, null, null));
+    this.hud.loading(0);
     // Let the loading screen appear before starting on the heavy work.
     await pause();
     let film = !this.reloaded() && this.opening.due;
@@ -141,6 +141,7 @@ export class App {
     if (film) this.title.cast = [...HEROES];
     try {
       this.stage = new Stage(document.getElementById('view') as HTMLCanvasElement);
+      void shown().then(() => this.hud.rehearseTitle(sheets.titlePage(this.settings, null, this.profile, null, null)));
       this.applySettings();
       this.stage.onJolt = (n) => buzz(n > 0.6 ? 'boom' : 'bump');
       this.stage.onLost = () => this.lostPicture();

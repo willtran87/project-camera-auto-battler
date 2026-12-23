@@ -166,6 +166,21 @@ describe('a print in the ground', async () => {
     expect(rim).toBe(0);
   });
 
+  it('has the same earth as the ground, but not the same material, which would have its shader worked out again and again', () => {
+    const earth = new THREE.MeshStandardMaterial({ roughness: 0.93 });
+    earth.onBeforeCompile = () => {};
+    earth.customProgramCacheKey = () => 'earth';
+    const tracks = new Tracks(print, earth, high);
+    const own = tracks.mesh.material as THREE.MeshStandardMaterial;
+    expect(own).not.toBe(earth);
+    expect([own.roughness, own.onBeforeCompile, own.customProgramCacheKey()]).toEqual([0.93, earth.onBeforeCompile, 'earth']);
+    const gone: string[] = [];
+    earth.addEventListener('dispose', () => gone.push('earth'));
+    own.addEventListener('dispose', () => gone.push('own'));
+    tracks.dispose();
+    expect(gone).toEqual(['own']);
+  });
+
   it('is walked over once there are too many, and gone with the shot', () => {
     const tracks = new Tracks(print, new THREE.MeshBasicMaterial(), high);
     for (let i = 0; i < 1000; i++) tracks.press(i * 0.01, 0, 0);

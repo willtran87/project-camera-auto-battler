@@ -87,7 +87,10 @@ describe('a table with friends', () => {
     expect(reloaded).toBe(true);
     // In round 1 Ansel has bought something before anybody looked.
     const both = [...marks[0].keys()].filter((r) => r > 1 && marks[1].has(r));
-    expect(both.length).toBeGreaterThan(5);
+    // How long it takes until the first of them is out is up to the dice. Neither may miss a round before that, and the page was loaded again in the fourth.
+    const end = Math.min(...marks.map((m) => Math.max(...m.keys())));
+    expect(both).toEqual(Array.from({ length: end - 1 }, (_, i) => i + 2));
+    expect(end).toBeGreaterThan(4);
     for (const r of both) expect(marks[1].get(r), `round ${r}`).toBe(marks[0].get(r));
     const places = await Promise.all([a, b].map((p) => p.evaluate(() => window.autofocus.me.place)));
     expect(places[0]).not.toBe(places[1]);

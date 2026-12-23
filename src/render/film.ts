@@ -6,6 +6,7 @@ import { Contact } from './contact';
 import { Darkroom, plain } from './darkroom';
 import type { View } from './darkroom';
 import type { Model } from './modelCodec';
+import { caughtUp, pause } from './pace';
 import { Beam, SHINING, Stream, haloTexture } from './rays';
 import { Dust, Scenery } from './scenery';
 import type { Reel, Stage } from './stage';
@@ -87,6 +88,7 @@ export class Film implements Reel {
   private readonly air = new THREE.Color();
   /** What the sky sends from all sides, by day and by night. */
   private mirrors: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] | null = null;
+  private gone = false;
   private readonly figures: Record<string, Figure> = {};
   private readonly glints: THREE.Sprite[] = [];
   private readonly halo = haloTexture();
@@ -208,16 +210,31 @@ export class Film implements Reel {
     this.stage.lend(null);
   }
 
-  /** Send everything to the graphics card and compile it, as much of that as possible away from the main thread. */
-  async prepare() {
+  /**
+   * Send everything to the graphics card and compile it, in the background or in small steps. Meanwhile the solid shapes of
+   * `cast` are worked out. Whether it is ready to be shown: not if it was taken down before it was finished.
+   */
+  async prepare(cast: readonly string[]): Promise<boolean> {
     const r = this.stage.renderer;
-    this.scenery.upload(r);
-    this.mirrors = this.scenery.mirrors(r);
+    // Pictures come before shaders, which keep the graphics card so busy that it takes nothing else in.
+    await caughtUp(r.getContext() as WebGL2RenderingContext);
+    if (this.gone) return false;
+    await this.scenery.upload(r);
+    if (this.gone) return false;
+    // Until it has reflections of its own, those of the stage are just as good to compile against.
     this.light('eclipse');
     for (const o of this.lights) o.visible = true;
-    const jobs = this.dark.prepare(r, this.scene, this.camera);
+    const compiled = this.dark.prepare(r, this.scene, this.camera);
     for (const o of this.lights) o.visible = false;
-    await jobs;
+    const mirrors = this.scenery.mirrors(r);
+    for (const id of cast) {
+      await pause();
+      if (this.gone) break;
+      this.solid(id);
+    }
+    this.mirrors = await mirrors;
+    await compiled;
+    return !this.gone;
   }
 
   private get sprays() {
@@ -498,6 +515,7 @@ export class Film implements Reel {
   }
 
   dispose() {
+    this.gone = true;
     for (const s of this.straps) s.dispose();
     this.props.dispose();
     this.dark.dispose();

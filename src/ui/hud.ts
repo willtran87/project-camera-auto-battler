@@ -767,10 +767,15 @@ export class Hud {
     return this.el.notice.classList.contains('show');
   }
 
-  /** `next` is what comes after. A copy that nobody can see gives the browser time to work out how to draw it. */
-  loading(share: number, next = '') {
-    if (this.sheetKind !== 'loading') this.sheet('loading', `<p>Unpacking the cameras</p><progress max="1" value="0"></progress>${next ? `<div class="rehearsal title" aria-hidden="true" inert>${next}</div>` : ''}`);
+  /** How much has been unpacked, from 0 to 1. */
+  loading(share: number) {
+    if (this.sheetKind !== 'loading') this.sheet('loading', '<p>Unpacking the cameras</p><progress max="1" value="0"></progress>');
     this.el.sheet.querySelector('progress')!.value = share;
+  }
+
+  /** Lay the title out behind the loading screen, so that the browser has worked out how to draw it by the time it is needed. */
+  rehearseTitle(html: string) {
+    if (this.sheetKind === 'loading') this.el.sheet.insertAdjacentHTML('beforeend', `<div class="rehearsal title" aria-hidden="true" inert>${html}</div>`);
   }
 
   failure(message: string) {

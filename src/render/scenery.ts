@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import type { Vista } from './assets';
 import type { ModelPart } from './modelCodec';
+import { pause } from './pace';
+import { rehearsed } from './rehearse';
+import { strips } from './strips';
 
 /** How far down and up the pictures of the sky go, in degrees, as rendered by blender/build_vista.py. */
 export const SKY = { low: -8, high: 72 };
@@ -40,6 +43,7 @@ export class Scenery {
   readonly wear: THREE.Texture;
   readonly puff: THREE.Texture;
   private readonly textures: THREE.Texture[];
+  private gone = false;
   /** Shared by everything that shows the sky, or fades into it. */
   private readonly heavens: Record<string, THREE.IUniform>;
   private readonly dome: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
@@ -198,8 +202,8 @@ void main() {
   }
 
   /** What metal and glass reflect, and the light that comes from all sides, by day and by night. */
-  mirrors(r: THREE.WebGLRenderer): [day: THREE.WebGLRenderTarget, night: THREE.WebGLRenderTarget] {
-    const maker = new THREE.PMREMGenerator(r);
+  async mirrors(r: THREE.WebGLRenderer): Promise<[day: THREE.WebGLRenderTarget, night: THREE.WebGLRenderTarget] | null> {
+    const { tool: maker, ready } = rehearsed(r, (stand) => new THREE.PMREMGenerator(stand));
     const scene = new THREE.Scene();
     const dome = this.dome.clone();
     // Seen by six cameras in turn, each of which looks somewhere else.
@@ -210,19 +214,36 @@ void main() {
       floor.material.color.set(earth);
       return maker.fromScene(scene, 0.01, 0.1, 500);
     };
-    const both: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] = [make(0, '#6b5038'), make(1, '#1a1212')];
+    const day = () => make(0, '#6b5038');
+    const night = () => make(1, '#1a1212');
+    // The first time nothing is drawn, only compiled.
+    const made = [day()];
+    await ready();
+    for (const what of [day, night]) {
+      await pause();
+      if (!this.gone) made.push(what());
+    }
     maker.dispose();
     floor.geometry.dispose();
     floor.material.dispose();
-    return both;
+    made.shift()!.dispose();
+    if (!this.gone) return [made[0], made[1]];
+    for (const m of made) m.dispose();
+    return null;
   }
 
-  /** Everything that has to be sent to the graphics card. */
-  upload(r: THREE.WebGLRenderer) {
-    for (const t of this.textures) r.initTexture(t);
+  /** Send the pictures to the graphics card, one at a time and the large ones in strips. */
+  async upload(r: THREE.WebGLRenderer) {
+    for (const t of this.textures) {
+      await pause();
+      if (this.gone) return;
+      if (t.generateMipmaps) r.initTexture(t);
+      else await strips(r, t, () => !this.gone);
+    }
   }
 
   dispose() {
+    this.gone = true;
     for (const t of this.textures) {
       (t.image as ImageBitmap | null)?.close?.();
       t.dispose();

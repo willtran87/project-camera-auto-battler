@@ -245,3 +245,6 @@ Found by walking through every screen on a computer, a tablet and a phone.
 - [x] 34. Trait names on "Teams to build" and on a rival's card in every language
 - [x] 35. "Tap" instead of "Click" on touch screens, in every language, and a full trait reads 6/6 instead of 7/6
 - [x] 36. The table makes room for cards as long as they are after translating (it was measured in English)
+- [x] 37. Loading can no longer hang for ever when Chrome forgets to say that the shaders are ready
+- [x] 38. The loading screen appears sooner
+- [x] 39. The film's start button reacts while the film is still being prepared

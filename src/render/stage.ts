@@ -7,6 +7,7 @@ import type { Feature } from '../sim/combat';
 import { CELLS, HALF, cellPos, colOf, rotateCell } from '../sim/hex';
 import { BENCH_SIZE } from '../game/state';
 import { ModelBatch } from './batch';
+import { patient } from './patient';
 import { rehearsed } from './rehearse';
 import type { Figure } from './batch';
 import { Debris } from './debris';
@@ -178,6 +179,7 @@ export class Stage {
     r.toneMappingExposure = 1.02;
     // Reading back each program's log makes the browser wait for the compiler.
     r.debug.checkShaderErrors = import.meta.env.DEV;
+    patient(r);
 
     this.scene.background = this.background;
     this.scene.fog = new THREE.Fog(this.background, 34, 60);

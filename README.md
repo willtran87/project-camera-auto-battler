@@ -125,6 +125,11 @@ finished build at some address, it keeps a copy for that address. To be rid of i
   columns in a table of exact values (`src/render/paint.ts`), so a new colour costs nothing.
 - **Shaders compile before they are needed**, in the background. If you add an effect with a new kind
   of material, add an example to `samples` in `src/render/fx.ts`. A test fails if you forget.
+- **Nothing waits for the graphics card where it can be helped.** Don't draw with something new before its shaders
+  are ready: the whole page stands still until they are. The film draws nothing until it is prepared, sends its
+  large pictures in strips (`src/render/strips.ts`), and asks with a fence whether the card has caught up
+  (`caughtUp` in `src/render/pace.ts`). If Chrome never says that the shaders are ready, `src/render/patient.ts` asks
+  it directly, or the loading screen would stay for ever.
 - **The title screen loads only what it shows.** The other cameras follow while it is on screen.
 - **A slow computer gets a lighter picture**, but only after most of half a minute under 43 frames a second,
   and only if that helps (`src/app/steady.ts`). Smooth edges, soft shadows, outlines and reflections stay.

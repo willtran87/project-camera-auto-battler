@@ -71,6 +71,46 @@ describe('the opening film', () => {
     expect(await p.evaluate(() => window.autofocus.opening.on)).toBe(false);
   });
 
+  it.concurrent('is made ready without the page waiting for the graphics card, and can be skipped halfway', async (t) => {
+    const p = await open(t, { ...small, prefs: film });
+    await p.click('.film-skip');
+    await screen(p, 'title');
+    await until(p, () => !document.querySelector('.film') && window.autofocus.ready);
+    // These still come in while the title is on, and would be counted.
+    await until(p, () => window.autofocus.assets.portraits.size === window.autofocus.assets.ids.length);
+    await frames(p, 4);
+    // Drawing with shaders that aren't ready holds up everything else until they are. The reflections come last.
+    const watch = (skip: boolean) => p.evaluate(async (early) => {
+      const { opening, stage, title } = window.autofocus;
+      const gl = stage.renderer.getContext();
+      const drawn = { before: 0, after: 0 };
+      const { render } = stage;
+      stage.render = (dt: number) => {
+        if (opening.film) drawn[opening.film.mirrors ? 'after' : 'before']++;
+        render.call(stage, dt);
+      };
+      await opening.load();
+      const over = opening.play(true);
+      const { lit, film: it } = opening;
+      if (early) opening.finish();
+      await lit;
+      const shapes = it.solids.size;
+      if (!early) opening.finish();
+      await over;
+      stage.render = render;
+      title.clear();
+      const { geometries, textures } = stage.renderer.info.memory;
+      return { ...drawn, shapes, geometries, textures, wrong: gl.getError() };
+    }, skip);
+    const whole = await watch(false);
+    expect(whole).toMatchObject({ before: 0, shapes: HEROES.length, wrong: 0 });
+    expect(whole.after).toBeGreaterThanOrEqual(SHOTS.length);
+    const half = await watch(true);
+    expect(half).toMatchObject({ before: 0, after: 0, shapes: 0, wrong: 0 });
+    // Nothing stays behind on the graphics card.
+    expect([half.geometries, half.textures]).toEqual([whole.geometries, whole.textures]);
+  });
+
   // As the guidelines for the web define it: a flash is a tenth more light and back again, or strong red coming and going,
   // in a quarter of any part of the screen that is a third as wide and as high. Three in a second are the most there may be.
   // Reads back 2000 pictures, which takes 15 seconds alone and over a minute when other tests want the graphics card too.

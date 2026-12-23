@@ -59,7 +59,11 @@ export class Tracks {
     for (let i = 0; i < position.length; i += 3) if (Math.hypot(position[i], position[i + 2]) < Math.hypot(position[middle], position[middle + 2])) middle = i;
     g.setAttribute('pressed', new THREE.BufferAttribute(Float32Array.from(paint, (c) => +(c === paint[middle / 3])), 1));
     g.setIndex(new THREE.BufferAttribute(index, 1));
-    this.mesh = new THREE.InstancedMesh(g, earth, MOST);
+    // A copy: Three works out a shader anew whenever a material goes from one thing to many alike, and here that would be several times in every picture.
+    const own = earth.clone();
+    own.onBeforeCompile = earth.onBeforeCompile;
+    own.customProgramCacheKey = earth.customProgramCacheKey;
+    this.mesh = new THREE.InstancedMesh(g, own, MOST);
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
@@ -85,6 +89,7 @@ export class Tracks {
 
   dispose() {
     this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
     this.mesh.dispose();
   }
 }

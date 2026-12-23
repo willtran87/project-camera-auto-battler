@@ -60,8 +60,21 @@ export async function open(t: TestContext, { prefs = {}, fast = 1, stored = {}, 
 export async function load(page: Page) {
   await page.goto(inject('game'));
   await page.addScriptTag({ type: 'module', url: '/tests/browser/tool.ts' });
-  await page.waitForFunction(() => (window.autofocus?.ready || window.autofocus?.opening.film) && window.tool, null, { timeout: 45_000 });
+  await page.waitForFunction(() => (window.autofocus?.ready || window.autofocus?.opening.film) && window.tool, null, { timeout: 45_000 }).catch(async (e: Error) => {
+    e.message += `\nIt got this far: ${await page.evaluate(far).catch((x: Error) => x.message)}`;
+    throw e;
+  });
 }
+
+/** How far the game has got with loading, for when it takes too long. */
+const far = () => {
+  const { autofocus: a, tool } = window;
+  const files = performance.getEntriesByType('resource');
+  return JSON.stringify({
+    tool: !!tool, page: document.readyState, screen: document.getElementById('hud')?.dataset.screen, unpacked: a?.assets?.share, compiled: a?.stage?.compiled, lost: a?.stage?.lost,
+    waiting: a?.stage?.renderer.info.programs?.filter((x: { isReady(): boolean }) => !x.isReady()).length, files: files.length, last: Math.round(Math.max(...files.map((f) => (f as PerformanceResourceTiming).responseEnd))), now: Math.round(performance.now()),
+  });
+};
 
 export const screen = (page: Page, name: string) => page.waitForFunction((s) => document.getElementById('hud')?.dataset.screen === s, name, { timeout: 20_000 });
 

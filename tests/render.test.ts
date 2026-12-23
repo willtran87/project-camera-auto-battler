@@ -6,9 +6,11 @@ import type { Sources } from '../src/render/assets';
 import { ModelBatch } from '../src/render/batch';
 import { FxLayer } from '../src/render/fx';
 import type { Model, ModelPart } from '../src/render/modelCodec';
-import { breathe, pause } from '../src/render/pace';
+import { breathe, caughtUp, pause, shown as onScreen } from '../src/render/pace';
 import { FRAGMENT_SWAPS, PALETTE, Paint, VERTEX_SWAPS, WORN_FRAGMENT, WORN_VERTEX, swap } from '../src/render/paint';
+import { patient } from '../src/render/patient';
 import { rehearsed } from '../src/render/rehearse';
+import { strips } from '../src/render/strips';
 import { write } from '../src/ui/overlay';
 import { reportRows } from '../src/ui/report';
 
@@ -190,6 +192,109 @@ describe('rehearsal', () => {
   });
 });
 
+describe('waiting for shaders', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearInterval', 'performance'] }));
+  afterEach(() => void vi.useRealTimers());
+
+  /** A browser that has compiled everything, but only says so of the first `told` of them until it is asked for the outcome of one. */
+  const rig = (count: number, told: (ms: number) => number) => {
+    const from = performance.now();
+    const asked: unknown[] = [];
+    const programs = Array.from({ length: count }, (_, i) => ({ program: i, isReady: () => asked.length > 0 || i < told(performance.now() - from) }));
+    const gl = { LINK_STATUS: 7, getProgramParameter: (p: unknown, what: number) => void asked.push([p, what]) };
+    const renderer = {
+      info: { programs }, getContext: () => gl,
+      compileAsync: () => new Promise<void>((done) => { const look = () => (programs.every((p) => p.isReady()) ? done() : setTimeout(look, 10)); look(); }),
+    } as unknown as THREE.WebGLRenderer;
+    patient(renderer, 3000, 250);
+    return { renderer, asked };
+  };
+  const compile = (r: THREE.WebGLRenderer) => {
+    const state = { done: false };
+    void r.compileAsync(new THREE.Scene(), new THREE.Camera()).then(() => (state.done = true));
+    return state;
+  };
+
+  it('asks once, directly, when the browser never says that they are ready', async () => {
+    const { renderer, asked } = rig(18, () => 2);
+    const jobs = [compile(renderer), compile(renderer)];
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(asked).toEqual([]);
+    expect(jobs.map((j) => j.done)).toEqual([false, false]);
+    await vi.advanceTimersByTimeAsync(700);
+    // The first of those that aren't ready.
+    expect(asked).toEqual([[2, 7]]);
+    expect(jobs.map((j) => j.done)).toEqual([true, true]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('never asks while there is progress, however slow, because that would hold up the page', async () => {
+    const { renderer, asked } = rig(8, (ms) => Math.floor(ms / 2000));
+    const job = compile(renderer);
+    await vi.advanceTimersByTimeAsync(16_500);
+    expect(job.done).toBe(true);
+    expect(asked).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('waits for the graphics card without holding anything up, but not for ever', async () => {
+    const card = (busy: number) => {
+      const from = performance.now();
+      return {
+        SYNC_STATUS: 1, UNSIGNALED: 2, SYNC_GPU_COMMANDS_COMPLETE: 3, flush: vi.fn(), fenceSync: () => ({}), deleteSync: vi.fn(),
+        getSyncParameter: () => (performance.now() - from < busy ? 2 : 4),
+      };
+    };
+    for (const [busy, least, most] of [[0, 0, 0], [100, 100, 110], [Infinity, 500, 510]]) {
+      const gl = card(busy);
+      const from = performance.now();
+      let took = -1;
+      void caughtUp(gl as unknown as WebGL2RenderingContext, 500).then(() => (took = performance.now() - from));
+      await vi.advanceTimersByTimeAsync(600);
+      expect(took).toBeGreaterThanOrEqual(least);
+      expect(took).toBeLessThanOrEqual(most);
+      expect(gl.flush).toHaveBeenCalledOnce();
+      expect(gl.deleteSync).toHaveBeenCalledOnce();
+    }
+    // Nothing to wait for on a card that has been reset.
+    await caughtUp({ fenceSync: () => null } as unknown as WebGL2RenderingContext);
+  });
+});
+
+describe('sending a picture in strips', () => {
+  const rig = () => {
+    const log: (readonly [from: number, to: number] | string)[] = [];
+    const picture = { width: 50, height: 300 };
+    const texture = new THREE.Texture(picture as ImageBitmap);
+    const renderer = {
+      getContext: () => ({ fenceSync: () => null }),
+      initTexture: (t: THREE.Texture) => log.push(`${t === texture ? 'room' : '?'} ${t.source.dataReady ? 'and all of it' : 'only'}`),
+      copyTextureToTexture: (from: THREE.Texture, to: THREE.Texture, part: THREE.Box2, at: THREE.Vector2) => {
+        expect(from).not.toBe(texture);
+        expect(from.image).toBe(picture);
+        expect(to).toBe(texture);
+        expect([part.min.x, part.max.x, at.x, at.y]).toEqual([0, 50, 0, part.min.y]);
+        log.push([part.min.y, part.max.y]);
+      },
+    } as unknown as THREE.WebGLRenderer;
+    return { log, texture, renderer };
+  };
+
+  it('sends every row once', async () => {
+    const { log, texture, renderer } = rig();
+    await strips(renderer, texture, () => true, 128);
+    expect(log).toEqual(['room only', [0, 128], [128, 256], [256, 300]]);
+    // After a reset, Three has to send all of it.
+    expect(texture.source.dataReady).toBe(true);
+  });
+
+  it('stops when it is no longer wanted', async () => {
+    const { log, texture, renderer } = rig();
+    await strips(renderer, texture, () => log.length < 2, 128);
+    expect(log).toEqual(['room only', [0, 128]]);
+  });
+});
+
 describe('loading', () => {
   const blank = (() => {
     const text = new TextEncoder().encode(JSON.stringify({ nodes: {}, parts: [], position: [0, 0], normal: [0, 0] }));
@@ -229,6 +334,32 @@ describe('loading', () => {
 
   it('reports a failed download', async () => {
     await expect(rig(shown[2]).assets.first(shown, () => {})).rejects.toThrow('offline');
+  });
+
+  it('waits for a picture on the screen, but not in a tab that nobody sees', async () => {
+    const drawn: (() => void)[] = [];
+    const page = { hidden: false };
+    vi.stubGlobal('document', page);
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => drawn.push(f));
+    try {
+      let there = false;
+      void onScreen().then(() => (there = true));
+      for (let i = 0; i < 2; i++) {
+        await pause();
+        expect(there).toBe(false);
+        drawn.shift()!();
+      }
+      await pause();
+      expect(there).toBe(true);
+      page.hidden = true;
+      await onScreen();
+      expect(drawn).toEqual([]);
+      // Should no picture ever come.
+      page.hidden = false;
+      await onScreen();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('pauses only when a slice of work is used up', async () => {
