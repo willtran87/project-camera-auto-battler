@@ -114,7 +114,9 @@ export class Hud {
   /** How much there is that the table has to make room for: the hint, rows of kit, the assignment and perks, and the panel under the test table. */
   get crowd() {
     translated();
-    return [this.el.tip.textContent ? 1 : 0, Math.ceil(this.el.kit.childNodes.length / 4), this.el.notes.childNodes.length, this.el.desk.offsetHeight];
+    // On an upright phone with large text the hint hides the assignment and perks. Once it has gone they need their room back.
+    const notes = this.el.notes.checkVisibility() ? this.el.notes.childNodes.length : 0;
+    return [this.el.tip.textContent ? 1 : 0, Math.ceil(this.el.kit.childNodes.length / 4), notes, this.el.desk.offsetHeight];
   }
 
   insets(): Insets {
@@ -142,8 +144,8 @@ export class Hud {
     // On a phone on its side, and with large text, the last row would reach the display.
     const top = box('top').bottom + (innerHeight <= 500 ? 1.4 : large && !upright ? 2 : 0) * rem;
     // Cameras in the last row reach up behind whatever is above the table, with their stars and kit on top.
-    // Large text makes those larger, but not the cameras under them.
-    const room = large ? 3.4 : 2.4;
+    // Large text makes those larger, but not the cameras under them. Upright they are close together, and stars go up out of the way.
+    const room = large ? (upright ? 4.3 : 3.4) : 2.4;
     // What stands to one side of it is in nobody's way.
     const over = (n: string) => {
       const b = box(n);

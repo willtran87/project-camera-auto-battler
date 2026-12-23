@@ -320,6 +320,9 @@ it.concurrent.for(PLACES)('covers no camera with hints or cards, and no result w
     await still(p);
     expect(await on(p, '.tip, .kit > *', '.lcd[data-el], .traits > *, .light-table'), `${kit.length} pieces and panels`).toEqual([]);
     expect(await on(p, '.tip', '.kit > *, .plate .top > *'), `hint and ${kit.length} pieces`).toEqual([]);
+    // Stars get out of the way of the lens under them, and stay on the side they went to. Here they all went up.
+    await p.evaluate(() => { for (const { box } of window.autofocus.overlay.plates.values()) box.dy = -40; window.tool.run(4); });
+    expect(await on(p, '.tip, .notes > *', '.plate .top > *'), `stars that went up, with ${kit.length} pieces`).toEqual([]);
     // The first of the traits stands right beside the kit, or at the edge again.
     if (height > width && text > 1) expect(await p.evaluate(() => { const right = Math.max(0, ...[...document.querySelectorAll('.kit > *')].map((e) => e.getBoundingClientRect().right)); return document.querySelector('.traits > *')!.getBoundingClientRect().left - right; })).toBeLessThan(24);
   }
