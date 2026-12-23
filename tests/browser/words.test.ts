@@ -62,6 +62,12 @@ it.concurrent.for(['de', 'es', 'fr'])('says everything in the language that was 
   await p.evaluate(() => window.tool.to(9, { seed: 5 }));
   await shop(p);
   await note('shop');
+  await act(p, 'goals');
+  await p.waitForSelector('.goals .trait-line li');
+  // The names of traits, each on its own, so that they can be translated.
+  expect(await p.evaluate(() => [...document.querySelectorAll('.goals .trait-line li')].filter((e) => !e.querySelector('span:not(.mark)')?.textContent?.trim()).length)).toBe(0);
+  await note('teams to build');
+  await act(p, 'close-page');
   await p.evaluate(() => {
     const a = window.autofocus;
     const { units, items, cards, traits: { TRAITS }, choices: { PERKS, ASSIGNMENTS } } = window.tool;

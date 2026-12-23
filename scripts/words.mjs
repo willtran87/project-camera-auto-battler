@@ -88,11 +88,11 @@ export function all(dir = 'src') {
 /** What a player never sees: words for the program, names of files, and what is only for whoever makes the game. */
 const HIDDEN = /src[\\/](app[\\/](notes|buzz|company|photos|profile|stand|winners|store|tabs|offline|opening)|render[\\/](?!battleView)|sim|game[\\/](?!state)|main|ambience|audio|music|overture|scores|voices)/;
 const isCode = (k, before) => /^[a-z][\w-]*$/.test(k) || /^#?[#a-f]{2,9}$|^(sepia|saturate|grayscale|hue-rotate|rgb|textarea|script,|left:|autofocus )|^data-pad|#(px|rem)|\}px/.test(k) || /^[a-z]+#$|^(--|-ext|-#|\(|\{\}(rem|px|api)|&|== )|^autofocus\.|^(page|choice|menu|name|battle|shot|flash|left:|job|perk|rival)[ _:]?[a-z{]*[-a-z{}]*$|=>|px;|var\(|https?:|\{\}\w*\/|\w\/\{|\?\w+=|\[data|_debug_|sans-serif|alt="" |^(\.\w|\.\.\/|image\/|text\/|application\/|autofocus-|cost-|cubic-|translate|x#|eoz#|aria-|A[FB]#\.|utf-#|:hover|class="|src="|twist_|UTC|POST|AbortError|ABCDE|daily\?)/.test(k)
-  || /import$|from$|querySelector(All)?(<\w+>)?\($|closest(<\w+>)?\($|classList\.\w+\($|className=$|Error\($/.test(before);
+  || /import$|from$|querySelector(All)?(<\w+>)?\($|closest(<\w+>)?\($|classList\.\w+\($|className=$|Error\($|^xg,$/.test(before);
 /** Single words that do reach the player. */
 const SHORT = ['star', 'stars', 'left', 'right', 'piece', 'pieces', 'second', 'seconds', 'round', 'your', 'their', 'was', 'were', 'and', 'camera', 'cameras', 'key', 'win', 'wins', 'loss', 'losses', 'you', 'is', 'are', 'or', 'of', 'won', 'lost'];
 /** Made on the spot, such as 3rd. */
-const MADE = ['#st', '#nd', '#rd', '#th', '{} and {}', '{} or a {}', '# second', '# seconds', '# star', '# stars', '# camera', '{}/{} exposure', '{}/{} and {} shield', '{} strap', '{} finish', '{} pin', '{} paper', '{} with {}', 'sells the camera under the pointer, and', 'takes the last sale back.', 'their {}', 'your {}'];
+const MADE = ['#st', '#nd', '#rd', '#th', '{} and {}', '{} or a {}', '# second', '# seconds', '# star', '# stars', '# camera', '{}/{} exposure', '{}/{} and {} shield', '{} strap', '{} finish', '{} pin', '{} paper', '{} with {}', 'sells the camera under the pointer, and', 'takes the last sale back.', 'The number keys buy slides, and', 'deals new ones.', 'their {}', 'your {}'];
 
 /** The names of cameras, brands and rivals are names everywhere. */
 function names() {

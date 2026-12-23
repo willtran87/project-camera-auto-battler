@@ -34,7 +34,7 @@ const chapters = (): Chapter[] => [
     e('Difficulty', 'On Auto rivals level late and losing costs half as much health. Program is the balanced one. On Manual they plan ahead. Win on Manual to open harder tiers.'),
   ] },
   { title: 'The shop', entries: [
-    e('Buying cameras', `Click a slide to buy that camera, or press its number. New slides cost 2 gold. The slides are new every round unless you keep them. <span class="with-key">On the keyboard: ${kbd('D')}</span>`),
+    e('Buying cameras', `Click a slide to buy that camera. New slides cost 2 gold. The slides are new every round unless you keep them. <span class="with-key">The number keys buy slides, and ${kbd('D')} deals new ones.</span>`),
     e('Two and three stars', 'Three of the same camera with the same number of stars become one with a star more. Two stars nearly double its health and attack.'),
     e('The case and the table', 'Cameras wait in the case until you drag them onto the left half of the paper. Your level is how many you may field.'),
     e('Selling', `Drag a camera over the shop to sell it. <span class="with-key">${kbd('E')} sells the camera under the pointer, and ${kbd('Z')} takes the last sale back.</span>`),

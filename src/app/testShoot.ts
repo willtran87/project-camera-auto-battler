@@ -291,6 +291,7 @@ export class TestShoot implements Table {
   private draw() {
     this.app.hud.renderTest([this.team(0), this.team(1)]);
     this.app.hud.renderDesk(deskMarkup([this.team(0).length, this.team(1).length], this.result, this.counting, this.app.saved() !== null));
+    if (this.app.hud.screen === 'test') this.app.makeRoom();
   }
 
   update(at: THREE.Vector3 | null) {

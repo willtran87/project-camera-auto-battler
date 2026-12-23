@@ -100,7 +100,7 @@ export function goalsPage(p: Player, goal: string | null): string {
   return page('Teams to build', `<p class="lead">Pin one and its cameras are marked in the shop. They are listed in the order to look for them.</p><ul class="goals">${list.map(({ t, n }) => {
     const on = t.id === goal;
     const traits = traitsOf(t.units).filter((x) => x.level > 1 || x.count > 2).slice(0, 4);
-    return `<li class="${on ? 'on' : ''}"><div><h3>${t.name}</h3><p>${t.text}</p><ul class="trait-line">${traits.map((x) => `<li>${traitIcon(x.id)}${TRAITS[x.id].name} ${x.count}</li>`).join('')}</ul></div>
+    return `<li class="${on ? 'on' : ''}"><div><h3>${t.name}</h3><p>${t.text}</p><ul class="trait-line">${traits.map((x) => `<li>${traitIcon(x.id)}<span>${TRAITS[x.id].name}</span> ${x.count}</li>`).join('')}</ul></div>
       <ol>${t.units.map((id) => `<li class="cost-${unitDef(id).cost} ${have.has(id) ? 'have' : ''}"><button data-guide="${id}"><img src="${portraitUrl(id)}" alt="${have.has(id) ? `${unitDef(id).name}, yours` : unitDef(id).name}" loading="lazy" /></button></li>`).join('')}</ol>
       <div class="pin"><button class="${on ? '' : 'primary'}" data-goal="${on ? '' : t.id}">${on ? 'Unpin' : 'Pin this team'}</button><small>${n} of ${t.units.length} found</small></div></li>`;
   }).join('')}</ul>`);

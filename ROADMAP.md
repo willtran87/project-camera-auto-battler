@@ -236,3 +236,12 @@ Found by walking through every screen on a computer, a tablet and a phone.
 - [x] 25. The damage of all eight cameras in sight on an upright phone
 - [x] 26. The hint about kit beside the kit on upright screens
 - [x] 27. More table on upright screens with large text
+- [x] 28. Buttons on touch screens react to a finger well beyond their edges, measured in a test on four phones
+- [x] 29. "Try out teams" on phones: nothing on top of anything else, and the panel never covers traits, in any language or text size
+- [x] 30. The picture on "Play with friends" beside the text, not over it
+- [x] 31. "How it works" brings up no keyboard by itself on a phone
+- [x] 32. A camera's numbers inside their box with large text
+- [x] 33. The sentence on the title clear of the scenery with large text
+- [x] 34. Trait names on "Teams to build" and on a rival's card in every language
+- [x] 35. "Tap" instead of "Click" on touch screens, in every language, and a full trait reads 6/6 instead of 7/6
+- [x] 36. The table makes room for cards as long as they are after translating (it was measured in English)

@@ -22,6 +22,7 @@ import { PENCIL_RING, traitIcon } from './icons';
 import { measures, reportRows } from './report';
 import type { KeptRow, Measure } from './report';
 import { escape, kbd, lcd, ordinal, pad } from './text';
+import { translated } from './words';
 
 export type Screen = 'loading' | 'title' | 'shop' | 'battle' | 'test' | 'over';
 
@@ -110,12 +111,14 @@ export class Hud {
     if (key) el.querySelector<HTMLElement>(`[data-key="${key}"]`)?.focus({ preventScroll: true });
   }
 
-  /** How much there is that the table has to make room for: the hint, rows of kit, the assignment and perks. */
+  /** How much there is that the table has to make room for: the hint, rows of kit, the assignment and perks, and the panel under the test table. */
   get crowd() {
-    return [this.el.tip.textContent ? 1 : 0, Math.ceil(this.el.kit.childNodes.length / 4), this.el.notes.childNodes.length];
+    translated();
+    return [this.el.tip.textContent ? 1 : 0, Math.ceil(this.el.kit.childNodes.length / 4), this.el.notes.childNodes.length, this.el.desk.offsetHeight];
   }
 
   insets(): Insets {
+    translated();
     const box = (n: string) => this.el[n].getBoundingClientRect();
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     // Upright screens stack things above and below the table instead of beside it.
@@ -149,6 +152,7 @@ export class Hud {
     // Upright, kit and the hint about it lie between the case and the traits.
     const kit = this.el.kit.childNodes.length > 0;
     this.besideKit();
+    this.overPanel();
     const under = Math.min(box('traits').top, ...(kit ? [box('kit').top] : []), ...(this.el.tip.textContent && box('tip').top > innerHeight / 3 ? [box('tip').top] : []));
     if (this.screen === 'shop') {
       if (upright) return { left: 0, right: 0, top: Math.max(box('lobby').bottom, over('notes'), over('tip')), bottom: innerHeight - under };
@@ -215,9 +219,9 @@ export class Hud {
   renderTest(teams: [OwnedUnit[], OwnedUnit[]]) {
     this.report = null;
     this.fill('top', `
-      <div><span>Left team</span>${lcd(pad(teams[0].length))}</div>
+      <div class="tally"><span>Left team</span>${lcd(pad(teams[0].length))}</div>
       <div class="wide"><span>Test table</span><b>Nothing here counts</b></div>
-      <div><span>Right team</span>${lcd(pad(teams[1].length))}</div>
+      <div class="tally"><span>Right team</span>${lcd(pad(teams[1].length))}</div>
       <button class="menu-button" data-act="menu" data-key="menu">Menu</button>`);
     const [left, right] = teams.map((t) => this.tapes(traitsOf(t)));
     this.fill('traits', left);
@@ -242,6 +246,13 @@ export class Hud {
 
   renderDesk(html: string) {
     this.fill('desk', html);
+    this.overPanel();
+  }
+
+  /** How high the panel under the test table is. It depends on the language and the size of the text, and traits and kit lie right above it. */
+  private overPanel() {
+    translated();
+    this.root.style.setProperty('--desk-high', `${this.el.desk.offsetHeight}px`);
   }
 
   private renderTraits(p: Player) {
@@ -256,7 +267,7 @@ export class Hud {
       const next = def.levels.find((l) => l.need > t.count) ?? def.levels.at(-1)!;
       const rare = def.levels[t.level - 1]?.rare;
       return `<button class="tape ${t.level ? 'on' : ''} ${rare ? 'rare' : t.level === def.levels.length ? 'max' : ''} ${this.fresh.has(t.id) ? 'fresh' : ''}" data-trait="${t.id}" data-key="t-${t.id}">
-        ${traitIcon(t.id)}<span>${def.name}</span><b>${t.count}/${next.need}</b></button>`;
+        ${traitIcon(t.id)}<span>${def.name}</span><b>${Math.min(t.count, next.need)}/${next.need}</b></button>`;
     }).join('');
   }
 
@@ -665,7 +676,7 @@ export class Hud {
         <p>${q.place && !g.endless ? `Finished ${ordinal(q.place)}` : g.endless ? `Level ${q.level}` : `Level ${q.level}, ${q.hp} health`}</p></div></header>
       <section>${facts.map((f) => `<p>${f}</p>`).join('')}
       ${team.length ? `${miniBoard(q)}
-      <ul class="trait-line">${playerTraits(q).filter((t) => t.level).map((t) => `<li>${traitIcon(t.id)}${TRAITS[t.id].name} ${t.count}</li>`).join('')}</ul>`
+      <ul class="trait-line">${playerTraits(q).filter((t) => t.level).map((t) => `<li>${traitIcon(t.id)}<span>${TRAITS[t.id].name}</span> ${t.count}</li>`).join('')}</ul>`
       : '<p>Nothing on the table yet. Check again after the first battle.</p>'}</section>`, near);
   }
 

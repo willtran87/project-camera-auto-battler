@@ -3,11 +3,11 @@ import de from '../src/words/de.json';
 import es from '../src/words/es.json';
 import fr from '../src/words/fr.json';
 import { needed, places } from '../scripts/words.mjs';
-import { languageOf, missed, speak, tr } from '../src/ui/words';
+import { languageOf, missed, speak, tr, useFinger } from '../src/ui/words';
 
 const ALL = { de, es, fr } as Record<'de' | 'es' | 'fr', Record<string, string>>;
 const want = needed();
-afterEach(() => { speak('en', null); missed.clear(); });
+afterEach(() => { speak('en', null); useFinger(false); missed.clear(); });
 
 describe.each(Object.entries(ALL))('the words in %s', (id, words) => {
   it('are all there, and none are left over', () => {
@@ -27,6 +27,19 @@ describe.each(Object.entries(ALL))('the words in %s', (id, words) => {
     const same = Object.entries(words).filter(([k, v]) => k === v && /\p{L}{4}/u.test(k));
     // Some words are the same in both, such as Album.
     expect(same.length, same.map(([k]) => k).join(', ')).toBeLessThan(want.size * 0.06);
+  });
+
+  it('say tap instead of click to a finger, wherever a click is asked for', () => {
+    const [click, tap] = { de: [/klick/i, /\bTipp\b/], es: [/\bclic\b/i, /\bToca\b/], fr: [/\bclique/i, /\bAppuie\b/] }[id as 'de'];
+    speak(id as 'de', words);
+    const asked = Object.keys(words).filter((k) => /\bclick\b/i.test(k));
+    expect(asked.length).toBeGreaterThan(5);
+    for (const k of asked) expect(tr(k)).toMatch(click);
+    useFinger(true);
+    for (const k of asked) {
+      expect(tr(k)).toMatch(tap);
+      expect(tr(k)).not.toMatch(click);
+    }
   });
 
   it('put sentences together from what is filled in', () => {
@@ -68,6 +81,9 @@ describe('languages', () => {
   it('leave everything alone in English', () => {
     speak('en', null);
     expect(tr('Buy Cannon AE-Won for 4 gold.')).toBe('Buy Cannon AE-Won for 4 gold.');
+    expect(tr('Click one to buy that camera.')).toBe('Click one to buy that camera.');
+    useFinger(true);
+    expect(tr('Click one to buy that camera.')).toBe('Tap one to buy that camera.');
   });
 
   it('write numbers their own way', () => {

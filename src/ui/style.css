@@ -436,10 +436,11 @@ body.pad, body.pad * { cursor: none !important; }
 .tip:empty { display: none; }
 
 /* ------------------------------------------------------------ test table */
-.desk { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); display: flex; align-items: center; gap: 1.6rem; padding: 0.7rem 1.4rem 0.8rem; color: #fff; background: var(--casing); border-radius: 0.9rem 0.9rem 0 0; font-size: 1.1rem; font-weight: 600; }
-.desk .team { display: grid; gap: 0.4rem; width: 17rem; padding-top: 0.5rem; border-top: 0.25rem solid var(--ours); }
+.desk { position: absolute; left: 50%; bottom: 0; width: max-content; max-width: 100vw; transform: translateX(-50%); display: flex; align-items: center; gap: 1.6rem; padding: 0.7rem 1.4rem 0.8rem; color: #fff; background: var(--casing); border-radius: 0.9rem 0.9rem 0 0; font-size: 1.1rem; font-weight: 600; }
+.desk .team { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; width: 17rem; padding-top: 0.5rem; border-top: 0.25rem solid var(--ours); }
 .desk .side1 { border-color: var(--theirs); }
-.desk .team > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.3rem; }
+.desk .team > div { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 5fr); gap: 0.3rem; }
+.desk .team > div button { padding-inline: 0; }
 .desk button:not(.release) { padding: 0.4rem 0.8rem; border-radius: 0.35rem; background: #3b454d; }
 .desk button:not(.release):hover:enabled { background: #4b5760; }
 .desk button:disabled { opacity: 0.55; }
@@ -447,7 +448,7 @@ body.pad, body.pad * { cursor: none !important; }
 .desk .try > div { display: flex; flex-wrap: wrap; gap: 0.5rem; width: 22rem; }
 .desk .try p { flex: 1 0 100%; min-height: 4.3rem; display: grid; align-content: center; font-weight: 500; line-height: 1.25; }
 select { font: inherit; font-weight: 600; max-width: 100%; padding: 0.4rem 0.5rem; color: inherit; background: #fff; border: 1px solid #9fb0b9; border-radius: 0.35rem; }
-.desk select { color: #fff; background: #3b454d; border-color: #5a666f; }
+.desk select { width: 100%; text-overflow: ellipsis; color: #fff; background: #3b454d; border-color: #5a666f; }
 .lobby .theirs { display: flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; }
 .lobby .theirs .tape { flex-direction: row-reverse; justify-content: space-between; clip-path: none; }
 .tweak { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.3rem 1rem 0.9rem; }
@@ -721,7 +722,7 @@ progress::-moz-progress-bar { background: #fff; }
 
 #hud > .sheet.title { inset: 0; pointer-events: none; }
 .title h1 { position: absolute; left: 4.5rem; top: 2.4rem; font-size: 13rem; font-weight: 700; line-height: 0.9; letter-spacing: -0.045em; }
-.title .pitch { position: absolute; left: 5.4rem; top: 15.2rem; font-size: 1.75rem; font-weight: 500; max-width: 26rem; line-height: 1.2; }
+.title .pitch { position: absolute; left: 5.4rem; top: 15.2rem; font-size: 1.75rem; font-weight: 500; max-width: 32rem; line-height: 1.2; }
 .title h1::after { content: 'Autofocus'; position: absolute; inset: 0; color: transparent; text-shadow: 0 0 0.09em var(--ink), 0 0 0.05em rgb(27 35 41 / 0.5); opacity: 0; }
 .rehearsal h1::after { opacity: 1; }
 #hud[data-fresh] .title h1 span { display: inline-block; animation: rack-in 1.5s ease-in-out both; }
@@ -879,6 +880,7 @@ input[type='range'] { accent-color: #ffb01f; width: 100%; height: 1.5rem; cursor
 .specimen .trait-line button { display: flex; align-items: center; gap: 0.35rem; font-weight: 500; }
 .specimen .trait-line button:hover { text-decoration: underline; }
 .specimen .stats { display: grid; grid-template-columns: repeat(6, auto); gap: 0.2rem 1rem; margin: 0.6rem 0; }
+:root[data-large] .specimen .stats { column-gap: 0.4rem; padding-inline: 0.6rem; }
 .specimen .stats dt { color: var(--ink-soft); font-size: 1rem; }
 .specimen .stats dd { font-size: 1.35rem; font-weight: 700; line-height: 1.1; }
 .specimen .per-star { color: var(--ink-soft); }
@@ -1090,6 +1092,8 @@ textarea { width: 100%; padding: 0.7rem 0.9rem; font-size: 1.15rem; resize: none
 .prose a { color: inherit; font-weight: 700; text-underline-offset: 0.2em; }
 
 .page > .beside { position: absolute; right: 4.5rem; bottom: 3rem; width: min(27rem, 30vw); pointer-events: none; }
+/* What is written leaves room for it. */
+.page:has(> .beside) > :is(.door, .gather) { max-width: min(64rem, 100% - min(27rem, 30vw) - 2rem); }
 
 /* ------------------------------------------------------------ friends: the way in, the table, who is ready, the daily board */
 .door, .gather { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem 3.5rem; max-width: 64rem; margin-top: 1.6rem; align-items: start; font-size: 1.3rem; font-weight: 500; line-height: 1.35; }
@@ -1237,6 +1241,12 @@ body.photographing #view:active { cursor: grabbing; }
 :root[data-large] .traits { gap: 0.2rem; }
 :root[data-large] .tape:nth-child(n + 8):not(.on) { display: none; }
 
+/* The name is large enough as it is, and what is under it would lie on the scenery: it goes beside the name. */
+@media (orientation: landscape) and (min-height: 501px) {
+  :root[data-large] .title h1 { font-size: calc(13rem / var(--text)); }
+  :root[data-large] .title .pitch { left: calc(4.5rem + 53rem / var(--text)); right: 1.5rem; top: 2.8rem; max-width: 34rem; font-size: 1.55rem; }
+}
+
 /* ------------------------------------------------------------ upright screens: things stack instead of sitting at the sides */
 @media (orientation: portrait) {
   :root { font-size: calc(clamp(10.5px, min(2.95vw, 1.45vh), 22px) * var(--text)); --desk: 27.2rem; }
@@ -1292,9 +1302,9 @@ body.photographing #view:active { cursor: grabbing; }
   .toast { bottom: calc(var(--desk) + 1.4rem); width: max-content; max-width: 92vw; }
   /* Beside the kit it is about, where it lies on no camera. With much kit, above that. */
   .tip { left: calc(var(--kit, 0px) + 1rem); right: 0.5rem; top: auto; bottom: calc(var(--desk) + 3.6rem); transform: none; width: fit-content; max-width: none; min-height: 3.5rem; display: grid; align-content: center; padding: 0.3rem 0.8rem; line-height: 1.15; text-align: left; }
-  #hud[data-screen='test'] .tip { bottom: 24.2rem; }
+  #hud[data-screen='test'] .tip { bottom: calc(var(--above) + 3.8rem); }
   #hud:has(> .kit > :nth-child(5)) > .tip { left: 0.5rem; bottom: calc(var(--desk) + 7.5rem); }
-  #hud[data-screen='test']:has(> .kit > :nth-child(5)) > .tip { bottom: 28.1rem; }
+  #hud[data-screen='test']:has(> .kit > :nth-child(5)) > .tip { bottom: calc(var(--above) + 7.7rem); }
   /* With large text every row counts: kit shares one with the traits, and the hint stands in for the assignment. */
   :root[data-large] #hud[data-screen='shop'] > .kit { bottom: calc(var(--desk) + 0.6rem); grid-template-columns: repeat(4, 3.5rem); }
   :root[data-large] #hud[data-screen='shop'] > .traits { left: var(--kit, 0px); }
@@ -1351,14 +1361,18 @@ body.photographing #view:active { cursor: grabbing; }
   .sheet.page { padding: 1.4rem 1.2rem 2rem; }
   .sheet.page.guide { inset: 36vh 0 0; padding: 1rem 1.2rem 2rem; }
   .specimen { position: static; width: auto; max-width: none; margin-bottom: 1.4rem; box-shadow: none; }
+  :root[data-large] .specimen .stats { grid-template-columns: repeat(3, 1fr); }
   .guide header h2 { font-size: 2.2rem; }
   .desk { left: 0; right: 0; transform: none; flex-wrap: wrap; justify-content: space-between; gap: 0.8rem; border-radius: 0; }
   .desk .team { width: calc(50% - 0.4rem); }
   .desk .try { order: 3; width: 100%; }
   .desk .try > div { flex: 1; width: auto; }
-  #hud[data-screen='test'] .traits { bottom: 21rem; }
-  /* Between the case and the traits. */
-  #hud[data-screen='test'] .kit { bottom: 24.2rem; }
+  /* Above the panel, however high it is, and kit between the case and the traits. */
+  #hud[data-screen='test'] { --above: max(20.4rem, var(--desk-high, 0px)); }
+  #hud[data-screen='test'] .traits { bottom: calc(var(--above) + 0.6rem); }
+  #hud[data-screen='test'] .kit { bottom: calc(var(--above) + 3.8rem); }
+  /* The panel says how many there are as well. */
+  :root[data-large] .lcd .tally { display: none; }
   #hud[data-screen='test'] .lobby { flex-direction: column; }
   .lobby .theirs { flex-direction: row; overflow-x: auto; pointer-events: auto; }
   .page > header { flex-wrap: wrap; gap: 0.8rem; }
@@ -1411,7 +1425,7 @@ body.photographing #view:active { cursor: grabbing; }
   .kit button { width: 3rem; height: 3rem; }
   .toast { bottom: 12.4rem; }
   .desk { gap: 1rem; padding: 0.4rem 1rem; }
-  .desk .team { width: 13rem; gap: 0.25rem; padding-top: 0.25rem; }
+  .desk .team { width: 16.5rem; gap: 0.25rem; padding-top: 0.25rem; }
   .desk .try p { min-height: 2.7rem; }
   .desk .release { display: none; }
   .specimen { right: 1rem; bottom: 0.6rem; width: calc(44% - 2rem); padding: 0.5rem 0.8rem 0.6rem; }
@@ -1420,7 +1434,16 @@ body.photographing #view:active { cursor: grabbing; }
   .title h1 { font-size: 8rem; top: 1rem; }
   /* Beside the name: below it are the cameras. */
   .title .pitch { left: 37rem; top: 2.3rem; max-width: 19rem; font-size: 1.45rem; }
-  .title .start { padding: 0.6rem 2rem; }
+  /* All links in two rows, in every language. */
+  .title .start { padding: 0.6rem 2rem; gap: 1.4rem; }
+  .title .mode { gap: 1rem; }
+  .title .about { width: 18rem; }
+  .title .about p { font-size: 1.08rem; line-height: 1.2; }
+  .title .ways nav { column-gap: 1.3rem; }
+  .title .ways nav button { font-size: 1.12rem; }
+  :root[data-large] .title h1 { font-size: 6rem; }
+  :root[data-large] .title .pitch { left: 29rem; top: 1.4rem; max-width: 19.5rem; font-size: 1.25rem; }
+  :root[data-large] .title .dial { display: none; }
   #hud > .strip { top: 4.6rem; padding: 1.1rem 2rem; }
 }
 @media (hover: none) { .prints [data-bin] { opacity: 1; } body:not(.pad) :is(kbd, .keys, .with-key) { display: none; } }
@@ -1447,6 +1470,7 @@ body.photographing #view:active { cursor: grabbing; }
   #hud > .friends { top: 11.2rem; width: calc(100% - 1rem); }
   .door, .gather { grid-template-columns: 1fr; }
   .page > .beside { position: static; display: block; width: 18rem; margin: 2rem auto 0; }
+  .page:has(> .beside) > :is(.door, .gather) { max-width: none; }
   .gather .invite .code { font-size: 4rem; }
   .find input { flex: 1; }
   .history > li { grid-template-columns: 4rem 1fr; }
@@ -1470,4 +1494,68 @@ body.photographing #view:active { cursor: grabbing; }
   .photo-bar .release span { display: none; }
   .desk .brief p + p { display: none; }
   #hud > .friends { top: 4.4rem; max-width: 30rem; }
+}
+
+/* ------------------------------------------------------------ fingers: what can be tapped reaches further than what can be seen */
+@media (pointer: coarse) {
+  :is(.menu-button, .controls button, .perk, .job, .playback button, .measures button, .go button, .ways nav button, .mode [role='radio'], .desk button:not(.release), .page > header button, .specimen button) { position: relative; }
+  /* At most half of the way to a neighbour, so that nothing takes a tap from what can be seen. */
+  :is(.menu-button, .controls button, .perk, .job, .playback button, .measures button, .go button, .ways nav button, .mode > [role='radiogroup'] button, .length button, .desk button:not(.release), .page > header button, .specimen button)::after { content: ''; position: absolute; inset: var(--tap, 0); }
+  .menu-button { --tap: -1rem -1.2rem -1rem -0.7rem; }
+  .controls [data-act='xp'] { --tap: -0.6rem 0 -0.9rem; }
+  .controls [data-act='reroll'] { --tap: -0.9rem 0 -0.15rem; }
+  .controls .odds { --tap: -0.15rem 0; }
+  .controls .lock { --tap: -0.15rem 0 -1rem; }
+  .job { --tap: -0.3rem 0; }
+  .perk { --tap: -0.3rem -0.2rem; }
+  .playback button { --tap: -1rem -0.12rem; }
+  .measures button { --tap: -0.5rem 0 -0.3rem; }
+  .go button { --tap: -0.35rem -0.3rem; }
+  .ways nav { row-gap: 1.3rem; }
+  .ways nav button { --tap: -0.65rem -0.8rem; }
+  .mode > [role='radiogroup'] button { padding-block: 0.5rem; }
+  .length button { --tap: -0.7rem -0.15rem -0.45rem; }
+  .desk button:not(.release) { --tap: -0.15rem; }
+  .page > header button { --tap: -0.5rem; }
+  .set .one-of button { padding-block: 0.6rem; }
+  .specimen button { --tap: -0.4rem -0.1rem; }
+  .specimen .trait-line button { --tap: -0.35rem -0.3rem; }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  :root:not([data-large]) { --desk: 28.6rem; }
+  :root:not([data-large]) .controls .odds { padding-block: 0.35rem; }
+  :root:not([data-large]) .controls .lock { padding-block: 0.5rem; }
+  :root:not([data-large]) .notes { row-gap: 0.6rem; }
+  :root:not([data-large]) .perk { padding-block: 0.3rem 0.36rem; }
+  .playback button { padding-inline: 1.1rem; }
+  .measures button { padding-block: 0.45rem; }
+  .desk button:not(.release), .desk select { padding-block: 0.65rem; }
+  /* Their torn edge and the strip they are in would clip whatever sticks out, so these are really higher. */
+  .tape { padding-block: 0.52rem; }
+  .traits { margin-bottom: -0.15rem; }
+  .sift [role='radio'], .sift select { padding-block: 0.65rem; }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .controls [data-act='xp'] { --tap: -0.4rem 0 -0.75rem; }
+  .controls [data-act='reroll'] { --tap: -0.75rem 0 -0.12rem; }
+  .controls .odds { --tap: -0.12rem 0; }
+  .controls .lock { --tap: -0.12rem 0 -0.5rem; }
+  .ways nav { row-gap: 1rem; }
+  .ways nav button { --tap: -0.5rem -0.8rem; }
+  .mode > [role='radiogroup'] button { padding-block: 0.4rem; }
+  .controls .odds { padding-block: 0.25rem; }
+  .controls .lock { padding-block: 0.35rem; }
+  .lcd.small { padding-block: 0.45rem 0.5rem; }
+  .goal { padding-block: 0.6rem 0.65rem; }
+  .job, .perk { --tap: -0.1rem 0; }
+  .perk { padding-block: 0.2rem 0.26rem; }
+  .sift [role='radio'], .sift select { padding-block: 0.6rem; }
+  .desk button:not(.release) { padding-block: 0.5rem; }
+  /* As high as there is room for. */
+  .traits { max-height: calc(100vh - 12.6rem); }
+  .tape { flex: 0 1 2.8rem; min-height: 1.9rem; }
+  #hud[data-screen='shop'] > .side { max-height: calc(100vh - 12.6rem); }
+  #hud[data-screen='shop'] :is(.lobby, .lobby ol) { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
+  #hud[data-screen='shop'] .lobby li { flex: 0 1 2.6rem; min-height: 1.9rem; }
+  #hud[data-screen='shop'] .lobby li button { height: 100%; }
 }

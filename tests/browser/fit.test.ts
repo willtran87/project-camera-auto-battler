@@ -69,6 +69,94 @@ it.concurrent.for(['en', 'de', 'es', 'fr'])('fits on every screen, whatever the 
   expect(found).toEqual([]);
 });
 
+/** The screens that are made of other parts than those above. */
+it.concurrent.for(['en', 'de', 'es', 'fr'])('fits at the test table, with friends and among the cameras too: %s', { timeout: 120_000 }, async (language, t) => {
+  const p = await open(t, { fast: 20, prefs: { language } });
+  await screen(p, 'title');
+  const found: string[] = [];
+  for (const page of ['test', 'live', 'guide']) {
+    await p.evaluate((x) => document.querySelector<HTMLElement>(`[data-act="${x}"]`)!.click(), page);
+    if (page === 'test') await screen(p, 'test');
+    for (const [name, [width, height]] of Object.entries(SCREENS)) for (const text of [1, 1.15, 1.3] as const) {
+      await p.setViewportSize({ width, height });
+      await p.evaluate((n) => { const a = window.autofocus; a.settings.text = n; a.applySettings(); a.reframe(); }, text);
+      await p.waitForTimeout(60);
+      await settled(p);
+      found.push(...[...(await p.evaluate(wrong)), ...(await p.evaluate(() => {
+        const bad: string[] = [];
+        const all = (q: string) => [...document.querySelectorAll<HTMLElement>(q)].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 2);
+        const words = (e: Element) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
+        const clash = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+        const parts = all('.desk button, .desk select, .desk p');
+        for (const [i, a] of parts.entries()) {
+          const b = a.getBoundingClientRect();
+          if (b.left < 0 || b.right > innerWidth) bad.push(`off the screen: ${a.textContent!.slice(0, 20)}`);
+          for (const c of parts.slice(i + 1)) if (clash(b, c.getBoundingClientRect())) bad.push(`${a.textContent!.slice(0, 20)} on ${c.textContent!.slice(0, 20)}`);
+        }
+        // Traits lie above the panel, not under it.
+        for (const a of all('.tape')) if (all('.desk').some((d) => clash(a.getBoundingClientRect(), d.getBoundingClientRect()))) bad.push(`under the panel: ${a.textContent!.trim().slice(0, 20)}`);
+        for (const a of all('.lcd[data-el] .wide b')) if (a.scrollWidth > a.clientWidth + 1) bad.push(`cut short: ${a.textContent}`);
+        // Never more of a trait than there is to have.
+        for (const a of all('.tape b')) { const [n, of] = a.textContent!.split('/').map(Number); if (n > of) bad.push(`too many: ${a.textContent}`); }
+        // No picture over what is written.
+        for (const a of all('.beside')) for (const c of all('.page :is(h2, h3, p, label, input, button)')) if (clash(a.getBoundingClientRect(), c.matches('input, button') ? c.getBoundingClientRect() : words(c))) bad.push(`under the picture: ${c.textContent!.slice(0, 20)}`);
+        for (const a of all('.specimen .stats :is(dt, dd)')) { const [w, box] = [words(a), a.closest('.stats')!.getBoundingClientRect()]; if (w.right > box.right || w.left < box.left) bad.push(`outside its box: ${a.textContent}`); }
+        return bad;
+      }))].map((x) => `${page}, ${name}, text ${text}: ${x}`));
+    }
+    await p.setViewportSize({ width: 1366, height: 768 });
+    await p.evaluate(() => window.autofocus.toTitle());
+    await screen(p, 'title');
+  }
+  expect([...new Set(found)]).toEqual([]);
+});
+
+it.concurrent.for(['en', 'de'])('keeps the sentence on the title clear of the scenery, whatever the size of the text: %s', { timeout: 90_000 }, async (language, t) => {
+  const p = await open(t, { fast: 20, prefs: { language } });
+  await screen(p, 'title');
+  for (const [width, height] of [[1366, 768], [1024, 700], [1920, 1080], [844, 390]] as const) for (const text of [1, 1.15, 1.3] as const) {
+    await p.setViewportSize({ width, height });
+    await p.evaluate((n) => { const a = window.autofocus; a.settings.text = n; a.applySettings(); a.reframe(); }, text);
+    await settled(p);
+    await still(p);
+    const { clip, apart } = await p.evaluate(() => {
+      const e = document.querySelector<HTMLElement>('.title .pitch')!;
+      const r = document.createRange();
+      r.selectNodeContents(e);
+      const [b, h] = [r.getBoundingClientRect(), document.querySelector('.title h1 span')!.getBoundingClientRect()];
+      e.style.visibility = 'hidden';
+      return { clip: { x: b.x, y: b.y, width: b.width, height: b.height }, apart: b.left >= h.right || b.top >= h.bottom - h.height * 0.12 };
+    });
+    const png = (await p.screenshot({ clip })).toString('base64');
+    // How much of what is behind the words is too dark or too colourful to read them on.
+    const dark = await p.evaluate(async (data) => {
+      document.querySelector<HTMLElement>('.title .pitch')!.style.visibility = '';
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const g = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d')!;
+      g.drawImage(image, 0, 0);
+      const d = g.getImageData(0, 0, image.width, image.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (0.21 * d[i] + 0.72 * d[i + 1] + 0.07 * d[i + 2] < 120) n++;
+      return n / (d.length / 4);
+    }, png);
+    expect(apart, `${language}, ${width}x${height}, text ${text}: beside the name or under it`).toBe(true);
+    expect(dark, `${language}, ${width}x${height}, text ${text}: scenery behind the words`).toBeLessThan(0.01);
+  }
+});
+
+it.concurrent.for(['de', 'es', 'fr'])('makes room for cards as long as they are in the language that is spoken: %s', { timeout: 90_000 }, async (language, t) => {
+  for (const text of [1, 1.3] as const) {
+    const p = await open(t, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, prefs: { language, text } });
+    await p.evaluate(() => window.tool.to(17, { seed: 5 }));
+    await shop(p);
+    await still(p);
+    expect(await on(p, '.notes > *, .lcd[data-el]', '.plate .top > *'), `text ${text}`).toEqual([]);
+    await p.context().close();
+  }
+});
+
 it.concurrent('shows the whole camera on every slide, and both teams side by side on a phone', async (t) => {
   const p = await open(t);
   await p.evaluate(() => window.tool.to(9, { seed: 4 }));

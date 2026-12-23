@@ -10,7 +10,8 @@ export class HowTo {
   open() {
     this.find = '';
     this.app.hud.sheet('page howto', howtoPage(''));
-    this.app.hud.part('sheet').querySelector<HTMLInputElement>('#find')?.focus({ preventScroll: true });
+    // Ready to type, but not where that brings up a keyboard over half of the page.
+    if (!matchMedia('(hover: none)').matches) this.app.hud.part('sheet').querySelector<HTMLInputElement>('#find')?.focus({ preventScroll: true });
   }
 
   search(text: string) {

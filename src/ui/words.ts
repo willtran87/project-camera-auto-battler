@@ -32,6 +32,16 @@ let patterns: Pattern[] = [];
 /** The same words without capitals, for names that are used in the middle of a sentence. */
 let folded: Words = {};
 let known = new Map<string, string>();
+
+/** A finger taps where a mouse clicks, so on a touch screen that is what is said. The game's own texts all say click. */
+const FINGER: Record<Language, [RegExp, string]> = { en: [/\bClick\b/g, 'Tap'], de: [/\bKlick\b/g, 'Tipp'], es: [/\bHaz clic en\b/g, 'Toca'], fr: [/\bClique\b/g, 'Appuie'] };
+let finger = false;
+export const useFinger = (on: boolean) => {
+  finger = on;
+  known = new Map();
+};
+const handed = (s: string) => (finger ? s.replace(...FINGER[language]) : s);
+
 /** What has been asked for and isn't there. Names of cameras and people end up here too, and stay as they are. */
 export const missed = new Set<string>();
 
@@ -216,12 +226,12 @@ function piece(s: string, deep: number, lost: string[]): string {
 
 /** Say something in the language of the player. */
 export function tr(text: string): string {
-  if (!words || !text) return text;
+  if (!words || !text) return handed(text);
   let out = known.get(text);
   if (out === undefined) {
     const [, before, core, after] = /^(\s*)(.*?)(\s*)$/s.exec(text)!;
     const lost: string[] = [];
-    out = before + piece(core.replace(/\s+/g, ' '), 0, lost) + after;
+    out = handed(before + piece(core.replace(/\s+/g, ' '), 0, lost) + after);
     for (const l of lost) missed.add(l);
     // What changes all the time, such as health in a battle, shouldn't fill the memory.
     if (known.size > 4000) known.clear();
@@ -233,9 +243,13 @@ export function tr(text: string): string {
 const ATTRIBUTES = ['aria-label', 'aria-description', 'title', 'alt', 'placeholder'];
 const LEAVE = 'script, style, textarea, code, [translate="no"]';
 
+let catchUp = () => {};
+/** Translate what was put on the page just now, for whoever wants to measure it: other languages take more room. */
+export const translated = () => catchUp();
+
 /** Translate a part of the page, and everything that is put in it later, before the player gets to see it. */
 export function translate(root: HTMLElement) {
-  if (!words) return;
+  if (!words && !finger) return;
   // What was put there from here, so that it isn't looked at again.
   const ours = new WeakMap<Node, string>();
   const text = (n: Text) => {
@@ -265,11 +279,14 @@ export function translate(root: HTMLElement) {
     }
   };
   all(root);
-  new MutationObserver((list) => {
+  const changed = (list: MutationRecord[]) => {
     for (const m of list) {
       if (m.type === 'childList') m.addedNodes.forEach(all);
       else if (m.type === 'characterData') text(m.target as Text);
       else attribute(m.target as Element, m.attributeName!);
     }
-  }).observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRIBUTES });
+  };
+  const watch = new MutationObserver(changed);
+  catchUp = () => changed(watch.takeRecords());
+  watch.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRIBUTES });
 }

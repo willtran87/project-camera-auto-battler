@@ -61,7 +61,7 @@ import { TitleGroup } from './titleGroup';
 import { download, makeCopy, readCopy, savePicture, useCopy } from './transfer';
 import type { Copy } from './transfer';
 import { Winners } from './winners';
-import { learn, translate } from '../ui/words';
+import { learn, translate, useFinger } from '../ui/words';
 
 const SAVE = 'autofocus.run';
 /** Set for one reload, to go straight back to the run. */
@@ -123,10 +123,9 @@ export class App {
   private copied: Copy | null = null;
 
   async start() {
-    if (this.settings.language !== 'en') {
-      await learn(this.settings.language);
-      translate(document.body);
-    }
+    if (this.settings.language !== 'en') await learn(this.settings.language);
+    useFinger(matchMedia('(hover: none)').matches);
+    translate(document.body);
     if (!await holdTable(() => this.leaveTable())) return this.hud.notice('Autofocus is already open in another tab. Playing in both would mix up your runs.', PLAY_HERE);
     this.applySettings();
     this.notes.add(`Opened version ${__VERSION__} on ${new Date().toISOString().slice(0, 10)}`);
