@@ -7,7 +7,6 @@ import { breathe } from './pace';
 
 const base = import.meta.env.BASE_URL;
 export const portraitUrl = (id: string) => `${base}portraits/${id}.webp`;
-export const setUrl = (id: string) => `${base}sets/${id}.webp`;
 /** Pictures for perks and assignments. */
 export const cardUrl = (id: string) => `${base}cards/${id}.webp`;
 export const itemUrl = (id: string) => `${base}items/${id}.webp`;

@@ -86,10 +86,14 @@ async function check(page: Page, name: string, { shrink = SHRINK, off = OFF, mos
     const { top, bottom, left, right } = i.getBoundingClientRect();
     return i.complete || (i.loading === 'lazy' && !(i.checkVisibility() && bottom > 0 && right > 0 && top < innerHeight && left < innerWidth));
   }), null, { timeout: 20_000 });
-  // The browser throws away what was drawn once it has shown it, so draw again as part of its own round.
+  // The browser throws away what was drawn once it has shown it, so draw again as part of its own round. Twice: after a
+  // standstill it doesn't always show the first one, and the picture would have no table in it.
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => {
     window.autofocus.frame(0);
-    requestAnimationFrame(() => requestAnimationFrame(() => done()));
+    requestAnimationFrame(() => {
+      window.autofocus.frame(0);
+      requestAnimationFrame(() => requestAnimationFrame(() => done()));
+    });
   })));
   const shot = await page.screenshot({ type: 'jpeg', quality: shrink < SHRINK ? 96 : 92, animations: 'disabled' });
   const file = `${KEPT}/${name}.jpg`;

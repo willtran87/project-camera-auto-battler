@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Autofocus: an auto battler about cameras. Vite + TypeScript + Three.js, models built in Blender.",
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

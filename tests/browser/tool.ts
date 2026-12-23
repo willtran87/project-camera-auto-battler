@@ -127,7 +127,6 @@ export type Tool = typeof tool;
 declare global {
   interface Window {
     // The game itself, private parts included.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     autofocus: any;
     tool: Tool;
     /** Start the dice from a known point. Only there for visitors opened with `same`. */

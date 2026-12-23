@@ -1,3 +1,4 @@
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { crc32, inflateRawSync } from 'node:zlib';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Notes } from '../src/app/notes';
@@ -42,6 +43,30 @@ describe('a release', () => {
     const text = licences();
     for (const part of ['three.js authors', 'The Barlow Project Authors', 'DSEG', 'Kaushan Script', 'Mozilla Foundation', 'Krona']) expect(text).toContain(part);
     expect(text.match(/SIL OPEN FONT LICENSE/gi)!.length).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('the documentation', () => {
+  const pages = ['README.md', 'PLAYTEST.md', 'RELEASE.md', 'ROADMAP.md'].map((f) => [f, readFileSync(f, 'utf8')] as const);
+  const { scripts } = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> };
+
+  it('names only commands and files that there are', () => {
+    // Made by the build and by the server.
+    const made = ['LICENCES.txt', 'server/data/scores.json'];
+    const wrong = pages.flatMap(([page, text]) => [
+      ...[...text.matchAll(/npm run (?:-s )?([\w:]+)/g)].map((m) => m[1]).filter((c) => !scripts[c]),
+      ...[...text.matchAll(/`([\w./-]+\.(?:ts|mjs|js|py|sh|css|md|json|jpg|txt))`/g)].map((m) => m[1])
+        .filter((f) => !made.includes(f) && !['', 'src/', 'src/app/', 'src/render/', 'src/ui/', 'blender/', 'scripts/'].some((d) => existsSync(d + f))),
+    ].map((x) => `${page}: ${x}`));
+    expect(wrong).toEqual([]);
+  });
+
+  it('leaves out no command, and no kind of model', () => {
+    const [, readme] = pages[0];
+    expect(Object.keys(scripts).filter((c) => c !== 'test' && !readme.includes(`\`npm run ${c}`))).toEqual([]);
+    const kinds = readdirSync('blender').flatMap((f) => /^build_(\w+)\.py$/.exec(f)?.[1] ?? []);
+    const list = readme.split('\n').find((l) => l.includes('Rebuilds one kind'))!;
+    expect(kinds.filter((k) => !list.includes(`\`${k}\``))).toEqual([]);
   });
 });
 

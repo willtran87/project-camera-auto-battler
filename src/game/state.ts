@@ -844,7 +844,6 @@ export function fightOf(g: Game, pair: Pairing): Fight {
   return make(specsOf(away), [side(home), side(away)]);
 }
 export const combatOf = (f: Fight) => new Combat(f.a, f.b, f.seed, f.scene, f.flip);
-export const startCombat = (g: Game, pair: Pairing) => combatOf(fightOf(g, pair));
 
 export function survivorDamage(g: Game, combat: Combat, winner: 0 | 1): number {
   let n = baseDamage(g, g.round);

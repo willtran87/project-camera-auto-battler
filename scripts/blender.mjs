@@ -2,7 +2,7 @@
 // models for the game (scripts/pack-models.mjs).
 //   npm run models                     everything
 //   npm run models -- cameras          one script: cameras, items, cards, props, fx, life, people, opening, arena, sets, icon,
-//                                    or vista: the skies and ground of the opening film, some minutes on a graphics card
+//                                      or vista: the skies and ground of the opening film, some minutes on a graphics card
 //   npm run models -- cameras aewon    one or more ids
 //   npm run models -- cameras --no-render aewon   skip portrait renders
 import { spawn } from 'node:child_process';
@@ -80,9 +80,9 @@ async function build(scripts) {
 
 if (which) await build([which]);
 else {
-  await build(['cameras', 'items', 'cards', 'props', 'fx', 'life', 'people', 'opening', 'arena']);
-  // The studio's picture is taken of the finished arena, so the sets wait for it.
-  if (!failed) await build(['sets', 'icon']);
+  await build(['cameras', 'items', 'cards', 'props', 'fx', 'life', 'people', 'opening', 'arena', 'sets']);
+  // It is a picture of finished cameras, so it waits for them.
+  if (!failed) await build(['icon']);
   // Each of these pictures wants the graphics card to itself.
   if (!failed) await build(['vista']);
 }

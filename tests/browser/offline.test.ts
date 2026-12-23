@@ -52,7 +52,7 @@ describe('the finished game', () => {
       await p.click('[data-act="new"]');
       await p.waitForFunction(() => document.getElementById('hud')!.dataset.screen === 'shop', null, { timeout: 30_000 });
       // Every place the game can go to is there as well.
-      expect(await p.evaluate(async () => Promise.all(['models/set_moon.bin', 'models/open_mirror.bin', 'film/dawn.webp', 'sets/moon.webp', 'icons/icon-192.png'].map(async (f) => (await fetch(f)).ok)))).toEqual([true, true, true, true, true]);
+      expect(await p.evaluate(async () => Promise.all(['models/set_moon.bin', 'models/open_mirror.bin', 'film/dawn.webp', 'sets/moon-around.webp', 'icons/icon-192.png'].map(async (f) => (await fetch(f)).ok)))).toEqual([true, true, true, true, true]);
       await ctx.setOffline(false);
 
       // Somebody puts a new version up.

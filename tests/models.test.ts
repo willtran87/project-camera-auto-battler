@@ -1,5 +1,6 @@
 import { TWISTS } from '../src/data/twists';
 import { ASSIGNMENTS, PERK_BY_ID, perkBase } from '../src/data/choices';
+import { ALL_ITEMS } from '../src/data/items';
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { encodeModel, paletteOf, readGlb } from '../scripts/modelEncoder';
@@ -158,10 +159,15 @@ it('saves no camera and no piece of kit with lettering that hangs over an edge o
   expect(flat).toEqual([]);
 });
 
-it('has a picture for every perk, assignment and special run', () => {
-  const there = new Set(readdirSync('public/cards'));
+it('has a picture for everything that shows one, and none that nothing uses: every player would download it', () => {
+  const there = (folder: string) => readdirSync(`public/${folder}`).map((f) => f.replace(/\.webp$/, '')).sort();
+  const once = (ids: string[]) => [...new Set(ids)].sort();
+  const code = readdirSync('src/ui').filter((f) => f.endsWith('.ts')).map((f) => readFileSync(`src/ui/${f}`, 'utf8')).join('\n');
+  const pages = [...code.matchAll(/'(page_\w+)'/g)].map((m) => m[1]);
   // The improved version of a perk shares its picture.
   const perks = Object.keys(PERK_BY_ID).map((id) => `perk_${perkBase(id)}`);
-  const missing = [...perks, ...ASSIGNMENTS.map((a) => `job_${a.id}`), ...TWISTS.map((w) => `twist_${w.id}`)].filter((x) => !there.has(`${x}.webp`));
-  expect(missing).toEqual([]);
+  expect(there('cards')).toEqual(once([...pages, ...perks, ...ASSIGNMENTS.map((a) => `job_${a.id}`), ...TWISTS.map((w) => `twist_${w.id}`)]));
+  expect(there('portraits')).toEqual(once([...UNITS, ...WILD].map((u) => u.id)));
+  expect(there('items')).toEqual(once(ALL_ITEMS.map((i) => i.id)));
+  expect(there('sets')).toEqual(once(ASSIGNMENTS.map((a) => a.set).filter((s) => s !== 'studio').map((s) => `${s}-around`)));
 });

@@ -1,9 +1,8 @@
-"""Builds the other places a battle can happen: blender/models/set_<id>.glb, and the picture of
-each one, the studio included, that the game shows when you choose: public/sets/<id>.webp
+"""Builds the other places a battle can happen: blender/models/set_<id>.glb, and what a camera on
+the table sees all round it there, which lenses reflect: public/sets/<id>-around.webp
 
 blender -b -P blender/build_sets.py -- [--shots] [--no-render] [ids...]
---shots also renders the game's own camera angles into blender/preview
---around only renders what a camera on the table sees all round it, which lenses reflect: public/sets/<id>-around.webp
+--shots also renders the game's own camera angles into blender/preview, of the studio too
 
 A set has the same nodes as arena.glb and takes its place:
   Table, Sweep, Lights   scenery that casts no shadows (Sweep holds the playing surface, "paper")
@@ -1206,7 +1205,7 @@ def safari(kit):
 
 @scene('studio')
 def studio(kit):
-    """Already built by build_arena.py: only its picture is taken here."""
+    """Already built by build_arena.py. Only here so that --shots can show it too."""
 
 
 # --------------------------------------------------------------- pictures
@@ -1216,7 +1215,6 @@ VIEWS = {
     'shop': ((0, -16.6, 15.2), (0, -1.4, 0), 30),
     'title': ((0, -16.6, 4.6), (0, 0, .95), 22),
     'results': ((0, -19, 6.5), (0, 0, 1.2), 22),
-    'thumb': ((0, -21, 11.5), (0, 1.6, .5), 30),
 }
 
 
@@ -1245,15 +1243,11 @@ def photograph(glb, shots):
         ob = bpy.data.objects.new('sun', li)
         ob.rotation_euler = Vector(direction).to_track_quat('Z', 'Y').to_euler()
         sc.collection.objects.link(ob)
-    extra = []
-    if any(v != 'thumb' for v, _, _ in shots):
-        extra = stand_ins(sc)
+    stand_ins(sc)
     for view, path, width in shots:
         eye, target, fov = VIEWS[view]
         for o in hidden:
             o.hide_render = view != 'shop'
-        for o in extra:
-            o.hide_render = view == 'thumb'
         cam.data.sensor_fit = 'VERTICAL'
         cam.data.angle_y = math.radians(fov)
         cam.data.clip_end = 200
@@ -1320,9 +1314,9 @@ def stand_ins(sc):
 
 def main():
     args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    thumbs = os.path.join(ROOT, 'public', 'sets')
+    reflected = os.path.join(ROOT, 'public', 'sets')
     preview = os.path.join(ROOT, 'blender', 'preview')
-    os.makedirs(thumbs, exist_ok=True)
+    os.makedirs(reflected, exist_ok=True)
     for id_ in [a for a in args if not a.startswith('--')] or list(SCENES):
         path = os.path.join(ROOT, 'blender', 'models', 'arena.glb' if id_ == 'studio' else f'set_{id_}.glb')
         if id_ != 'studio':
@@ -1342,16 +1336,13 @@ def main():
             counts = ' '.join(f'{o.name}={extras.triangles([o])}' for o in objs)
             lib.export_glb(path, objs)
             print(f'BUILT set_{id_} tris={extras.triangles(objs)} {counts}')
-        if id_ != 'studio' and ('--around' in args or '--no-render' not in args):
-            look_around(path, os.path.join(thumbs, f'{id_}-around.webp'))
-            print(f'BUILT the view around {id_}')
-        shots = [('thumb', os.path.join(thumbs, f'{id_}.webp'), 480)]
+            if '--no-render' not in args:
+                look_around(path, os.path.join(reflected, f'{id_}-around.webp'))
+                print(f'BUILT the view around {id_}')
         if '--shots' in args:
             os.makedirs(preview, exist_ok=True)
-            shots += [(v, os.path.join(preview, f'set_{id_}_{v}.webp'), 960) for v in ('shop', 'title', 'results')]
-        if '--no-render' not in args and '--around' not in args:
-            photograph(path, shots)
-            print(f'BUILT picture of {id_}')
+            photograph(path, [(v, os.path.join(preview, f'set_{id_}_{v}.webp'), 960) for v in VIEWS])
+            print(f'BUILT pictures of {id_}')
 
 
 if __name__ == '__main__':

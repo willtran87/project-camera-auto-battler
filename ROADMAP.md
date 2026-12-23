@@ -1,6 +1,19 @@
 # Autofocus roadmap
 
-Numbered as agreed on 2026-12-22. All 53 are built, tested and seen working in the browser. For new ideas, keep the same rule: tick one only when all three are true.
+One rule for everything in here: tick it only when it is built, tested and seen working in the browser.
+
+## Still open
+
+All of it needs people, not code.
+
+- Your verdict on the new music (second round, 26)
+- Real phones, tablets and controllers (second round, 45)
+- Other people playing (third round, 47): `PLAYTEST.md`
+- Putting it online (third round, 48): `RELEASE.md`
+
+# First round
+
+Asked for on 2026-12-22, all 53.
 
 ## First
 - [x] 1. The winning shot: on the final knockout, slow motion, flash, and a real screenshot develops as an instant print
@@ -73,7 +86,7 @@ Numbered as agreed on 2026-12-22. All 53 are built, tested and seen working in t
 
 # Second round
 
-Asked for on 2026-12-22, all 50. Same rule: tick one only when it is built, tested and seen working.
+Asked for on 2026-12-22, all 50.
 
 ## Problems found
 - [x] 1. Dead end with a full case when an assignment ends
@@ -107,7 +120,7 @@ Asked for on 2026-12-22, all 50. Same rule: tick one only when it is built, test
 - [x] 25. A stronger scene for winning a run
 
 ## Sound
-- [ ] 26. The user's verdict on the music (needs the user). They asked for something more fitting on 2026-12-22: the small band of beeps is now an orchestra that plays the film's theme, with a piece of its own for every battle
+- [ ] 26. The user's verdict on the music (needs the user). They asked for something more fitting on 2026-12-22, and the small band of beeps is now an orchestra that plays the film's theme, with a piece of its own for every battle
 - [x] 27. A tune per set
 - [x] 28. Short musical endings for wins, losses and the boss
 - [x] 29. Background sound per set
@@ -141,7 +154,7 @@ Asked for on 2026-12-22, all 50. Same rule: tick one only when it is built, test
 
 # Third round
 
-Asked for on 2026-12-22, all 48. Same rule: tick one only when it is built, tested and seen working.
+Asked for on 2026-12-22, all 48.
 
 ## Problems found
 - [x] 1. Knockouts come sooner, so the middle of a run isn't slow
@@ -207,7 +220,7 @@ Asked for on 2026-12-22, all 48. Same rule: tick one only when it is built, test
 
 # Fourth round
 
-Found by walking through every screen on a computer, a tablet and a phone.
+From 2026-12-22 on. Found by walking through every screen on a computer, a tablet and a phone, and by measuring how it loads and runs.
 
 - [x] 1. Backs of all cameras modelled after the real ones
 - [x] 2. Slides show the whole camera, with its maker, name and kind
@@ -248,3 +261,5 @@ Found by walking through every screen on a computer, a tablet and a phone.
 - [x] 37. Loading can no longer hang for ever when Chrome forgets to say that the shaders are ready
 - [x] 38. The loading screen appears sooner
 - [x] 39. The film's start button reacts while the film is still being prepared
+- [x] 40. On an upright phone with large text, stars and kit stay clear of the hint, and of the assignment and perks when those come back
+- [x] 41. No unused pictures in the download, and tests that notice unused pictures and documentation that is out of date

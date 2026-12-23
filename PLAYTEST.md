@@ -32,6 +32,7 @@ Give each of them about 45 minutes, and write down the time when each of these h
 
 | Moment | Going well | Look into it |
 | --- | --- | --- |
+| The opening film, which comes first | They watch it, and can say what happened | They skip it at once, or ask what that was |
 | First camera bought and placed | Within a minute, without help | They click around, or start the battle with cameras still in the case |
 | First trait switched on, on purpose | By round 4 | They never look at the strips on the left |
 | Three of the same joined | They notice, and smile | They didn't see it happen |

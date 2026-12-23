@@ -78,17 +78,22 @@ const far = () => {
 
 export const screen = (page: Page, name: string) => page.waitForFunction((s) => document.getElementById('hud')?.dataset.screen === s, name, { timeout: 20_000 });
 
-/** Wait until the player can do things in the shop. */
+/** Wait until the player can do things in the shop, and sees it: on a busy computer the iris stays shut for up to two seconds. */
 export async function shop(page: Page) {
   await screen(page, 'shop');
-  await until(page, () => window.autofocus.shop.canAct);
+  await until(page, () => window.autofocus.shop.canAct && !document.querySelector('#hud > .iris:is(.closing, .closed)'));
 }
 
 /** Wait until nothing in the interface is moving any more. */
 export const settled = (page: Page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity), null, { timeout: 10_000 });
 
+/** Wait until the view of the table has come to rest, however long that takes on a busy computer. */
+export const viewSettled = (page: Page) => until(page, () => {
+  const s = window.autofocus.stage;
+  return s.eye.distanceTo(s.eyeGoal) + s.look.distanceTo(s.lookGoal) + Math.abs(s.camera.fov - s.fovGoal) < 0.02;
+});
+
 /** Something about the player. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const me = <T>(page: Page, f: (m: any) => T): Promise<T> => page.evaluate(`(${f})(window.autofocus.game.players[0])`);
 
 export interface Spot { x: number; y: number }

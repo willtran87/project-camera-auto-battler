@@ -57,6 +57,7 @@ In the European Union, say this much on the page where the game lives, along wit
   written by an AI and checked for completeness and fit, not by a native speaker.
 - [ ] `npm run test:long`: hours of play at high speed, to catch anything that piles up.
 - [ ] `npm run pictures` passes, or the new pictures have been looked at.
+- [ ] `npm run film`, if the video of the opening film is shown anywhere and the film or a camera in it has changed.
 - [ ] Play one whole run on a real phone, with sound.
 - [ ] `npm run release` with `SITE` set.
 - [ ] Open the packed game from its new address in a private window, and play to round 3.

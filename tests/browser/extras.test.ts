@@ -1,7 +1,7 @@
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import { WAYS } from '../ways';
-import { cell, drag, me, open, screen, settled, shop, unit, until, useBrowser } from './play';
+import { cell, drag, frames, me, open, screen, settled, shop, unit, until, useBrowser, viewSettled } from './play';
 
 useBrowser();
 
@@ -108,7 +108,10 @@ describe('puzzles by hand', () => {
   const ids = Object.keys(WAYS);
   it.concurrent.for([['on a computer', ids.slice(0, 6), 1280, 720], ['on a computer too', ids.slice(6), 1280, 720], ['on a phone', ['door', 'alone'], 390, 844], ['on a tablet', ['house'], 820, 1180]] as const)('can be solved by dragging cameras and kit, %s', { timeout: 120_000 }, async ([, some, width, height], t) => {
     const p = await open(t, { ...small, viewport: { width, height } });
-    const still = () => until(p, () => window.autofocus.puzzles.canAct && [...window.autofocus.views.values()].every((v) => !v.travel));
+    const still = async () => {
+      await until(p, () => window.autofocus.puzzles.canAct && [...window.autofocus.views.values()].every((v) => !v.travel));
+      await viewSettled(p);
+    };
     for (const id of some) {
       await p.evaluate((x) => window.autofocus.puzzles.open(x), id);
       await until(p, () => window.autofocus.hud.screen === 'test' && window.autofocus.puzzles.canAct);
@@ -181,12 +184,10 @@ describe('photo mode', () => {
     await shop(p);
     const eye = () => p.evaluate(() => window.autofocus.stage.camera.position.toArray().map((n: number) => Math.round(n * 10) / 10));
     /** Where the camera comes to rest. */
-    const rest = async () => {
-      for (let was = '', now = ''; ; was = now) {
-        now = JSON.stringify(await eye());
-        if (now === was) return JSON.parse(now) as number[];
-        await p.waitForTimeout(250);
-      }
+    const rest = async (): Promise<number[]> => {
+      await frames(p, 4);
+      await viewSettled(p);
+      return eye();
     };
     const before = await rest();
     await p.keyboard.press('Escape');

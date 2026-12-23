@@ -3,5 +3,7 @@
 *.bin binary
 *.webp binary
 *.png binary
+*.jpg binary
+*.woff2 binary
 *.ttf binary
 *.otf binary
