@@ -773,8 +773,8 @@ def air_dust(k):
 
 @prop('lose_case', yaw=-20, pitch=20)
 def lose_case(k):
-    """An open flight case with the sad half of the kit already inside. Stands on the table."""
-    w, d = 3.2, 1.7
+    """An open flight case with the sad half of the kit already inside. On a trolley, so that it can be read over the team."""
+    w, d, up = 3.2, 1.7, .62
     k.box((w, d, .1), (0, 0, .13), 'graphite', .02, 1)
     for s in (-1, 1):
         k.box((w, .09, .8), (0, s * (d / 2 - .045), .5), 'graphite', .02, 1)
@@ -793,14 +793,24 @@ def lose_case(k):
         k.box((.09, d, .34), (s * (w / 2 - .045), d / 2, -.16), 'graphite', .02, 1)
     k.box((w, .09, .34), (0, d - .045, -.16), 'graphite', .02, 1)
     k.box((w - .24, d - .24, .08), (0, d / 2, -.24), 'foam', .02, 1)
-    k.text('BETTER LUCK', .3, (0, d * .62, -.196), 'ink', 'top', 'wide', spacing=.86, depth=.004)
-    k.text('NEXT ROLL', .3, (0, d * .38, -.196), 'ink', 'top', 'wide', spacing=.86, depth=.004)
+    # High up, clear of whoever sits in the case.
+    k.text('BETTER LUCK', .28, (0, d * .82, -.196), 'ink', 'top', 'wide', spacing=.86, depth=.004)
+    k.text('NEXT ROLL', .28, (0, d * .63, -.196), 'ink', 'top', 'wide', spacing=.86, depth=.004)
     k.xf = Matrix.Identity(4)
     # an umbrella, a rolled backdrop and a thermos sticking out
     k.cyl(.11, 1.7, (-.95, .2, 1.05), 'pink', n=18, bevel=.01, seg=1, rot=(-10, -20, 0))
     k.cyl(.07, 1.74, (-.95, .2, 1.05), 'wood_light', n=14, bevel=0, rot=(-10, -20, 0))
     k.cyl(.13, .62, (1.05, .1, .82), 'shop_teal', n=18, bevel=.02, seg=1, rot=(4, 12, 0))
     k.cyl(.11, .16, (1.13, .08, 1.2), 'satin', n=18, bevel=.02, seg=1, rot=(4, 12, 0))
+    for ob in k.parts:
+        ob.data.transform(Matrix.Translation((0, 0, up)))
+    # the trolley: a deck, a shelf, four posts and four wheels
+    k.box((w + .14, d + .1, .07), (0, 0, up - .035), 'wood', .015, 1)
+    k.box((w + .02, d - .06, .05), (0, 0, .25), 'wood', .012, 1)
+    for s in (-1, 1):
+        for y in (-1, 1):
+            k.box((.08, .08, up - .2), (s * (w / 2 - .02), y * (d / 2 - .06), up / 2 + .06), 'black', .012, 1)
+            rod(k, .1, .07, (s * (w / 2 - .02), y * (d / 2 - .06), .1), 'black_soft', 'X', 14)
 
 
 @prop('lose_lamp', yaw=-20)

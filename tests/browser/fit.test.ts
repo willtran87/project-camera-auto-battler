@@ -95,3 +95,90 @@ it.concurrent('shows the whole camera on every slide, and both teams side by sid
   expect(measures.y).toBeLessThan(ours.y);
   expect(measures.width).toBeGreaterThan(ours.width * 1.9);
 });
+
+it.concurrent('keeps the dot on every i, at every size and weight of small text', async (t) => {
+  const p = await open(t);
+  const sizes = Array.from({ length: 25 }, (_, i) => 10 + i * 0.25);
+  const weights = [400, 500, 600, 700];
+  await p.evaluate(async ([sizes, weights]) => {
+    const page = document.createElement('div');
+    page.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#fff;color:#000;font-family:"Barlow Semi Condensed"';
+    page.innerHTML = weights.map((w, r) => sizes.map((s, c) => `<span style="position:absolute;line-height:1;font-weight:${w};font-size:${s}px;left:${c * 24}px;top:${r * 40 + 4}px">i</span>`).join('')).join('');
+    document.body.append(page);
+    await Promise.all(weights.map((w) => document.fonts.load(`${w} 13px "Barlow Semi Condensed"`)));
+  }, [sizes, weights] as const);
+  const png = (await p.screenshot({ clip: { x: 0, y: 0, width: sizes.length * 24, height: weights.length * 40 } })).toString('base64');
+  // How light the gap between dot and stem is: 0 is as dark as the letter, 1 is white.
+  const gaps = await p.evaluate(async ([png, sizes, weights]) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    const g = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(image, 0, 0);
+    return weights.flatMap((w, r) => sizes.map((s, c) => {
+      const { data } = g.getImageData(c * 24, r * 40, 24, 40);
+      const ink = Array.from({ length: 40 }, (_, y) => Array.from({ length: 24 }, (_, x) => 255 - data[(y * 24 + x) * 4 + 1]).reduce((a, b) => a + b));
+      const most = Math.max(...ink);
+      const top = ink.findIndex((v) => v > most * 0.35);
+      const end = ink.findLastIndex((v) => v > most * 0.35);
+      return { what: `${w} at ${s}px`, gap: 1 - Math.min(...ink.slice(top + 1, top + 1 + Math.ceil((end - top) / 2))) / most };
+    }));
+  }, [png, sizes, weights] as const);
+  expect(gaps.length).toBe(sizes.length * weights.length);
+  expect(gaps.filter((x) => x.gap < 0.3)).toEqual([]);
+});
+
+it.concurrent('keeps the parts of an upright phone out of each other\'s way, whatever the size of the text', async (t) => {
+  const p = await open(t, { viewport: { width: 390, height: 844 } });
+  await p.evaluate(() => window.tool.to(9, { seed: 5 }));
+  await shop(p);
+  for (const text of [1, 1.15, 1.3] as const) {
+    await p.evaluate((n) => { const a = window.autofocus; a.settings.text = n; a.applySettings(); }, text);
+    await settled(p);
+    const found = await p.evaluate(() => {
+      const box = (e: Element) => e.getBoundingClientRect();
+      const clash = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      const losses = [...document.querySelectorAll('.lobby .who em')];
+      return {
+        losses: losses.length,
+        over: losses.filter((e) => { const b = e.closest('button')!; return clash(box(e), box(b.querySelector('img')!)) || clash(box(e), box(b.querySelector('b')!)) || box(e).right > box(b).right + 1; }).length,
+        flag: clash(box(document.querySelector('.lobby .flag')!), box(document.querySelector('.notes')!)),
+        // The card above the table hides nothing that belongs to a camera.
+        kit: [...document.querySelectorAll('.plate .top > *')].filter((e) => [...document.querySelectorAll('.notes > *')].some((n) => clash(box(e), box(n)))).length,
+        room: innerHeight - box(document.querySelector('.goal')!).bottom,
+      };
+    });
+    expect(found.losses, `text ${text}`).toBeGreaterThan(0);
+    expect(found, `text ${text}`).toMatchObject({ over: 0, flag: false, kit: 0 });
+    expect(found.room, `text ${text}`).toBeGreaterThan(5);
+  }
+  // In a battle, a health bar is narrower than the place of a camera.
+  await p.evaluate(() => { const a = window.autofocus; a.settings.text = 1; a.applySettings(); });
+  await p.keyboard.press(' ');
+  await screen(p, 'battle');
+  await p.waitForSelector('.plate.battle');
+  await settled(p);
+  const [bar, place] = await p.evaluate(() => [document.querySelector('.plate.battle .hp')!.getBoundingClientRect().width, Math.abs(window.tool.cell(1).x - window.tool.cell(0).x)]);
+  expect(bar).toBeGreaterThan(20);
+  expect(bar).toBeLessThan(place * 0.95);
+});
+
+it.concurrent.for(['en', 'de', 'es', 'fr'])('has all buttons at the end of a run in one line: %s', async (language, t) => {
+  const p = await open(t, { prefs: { language }, viewport: { width: 1280, height: 720 } });
+  await p.evaluate(async () => {
+    const { round } = window.tool;
+    await window.tool.to(9, { seed: 5 });
+    const app = window.autofocus;
+    while (app.game!.phase !== 'over') {
+      window.tool.choose(app.game!);
+      for (const x of app.game!.players) if (x.human && app.game!.round > 12) x.hp = 1;
+      round.resolveRound(app.game!, round.beginBattles(app.game!));
+    }
+    app.showResults();
+  });
+  await p.waitForSelector('.results .go button');
+  await settled(p);
+  const tops = await p.evaluate(() => [...document.querySelectorAll('.results .go button')].map((b) => Math.round(b.getBoundingClientRect().top)));
+  expect(tops.length).toBe(4);
+  expect(new Set(tops).size).toBe(1);
+});

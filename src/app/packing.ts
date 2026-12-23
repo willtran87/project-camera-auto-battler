@@ -5,9 +5,9 @@ import { UnitView } from '../render/unitView';
 import { say } from '../voices';
 import type { App } from './app';
 
-/** Where the open case stands, and how high the foam in it is. */
+/** Where the open case stands on its trolley, and how high the foam in it is. */
 const CASE = new THREE.Vector3(0, 0, -1.7);
-const FOAM = 0.5;
+const FOAM = 1.12;
 /** Seats in the case, and when each is taken, in seconds. */
 const SEATS = [{ x: 0.05, at: 2.4 }, { x: -0.95, at: 6.2 }, { x: 0.95, at: 10.4 }];
 const LAMP = new THREE.Vector3(2.75, 0, -0.3);
@@ -46,13 +46,15 @@ export class Packing {
     stage.sharpTo = CASE.z - 2.2;
     // Its arm reaches in over the team.
     this.lamp = put('lose_lamp', LAMP.x, LAMP.z, Math.PI);
-    put('lose_box', -2.95, -0.9, 0.35);
-    put('lose_film', -1.2, 4.2, 0.1, 0.85);
+    // Far enough back and to the front for the team to hide neither sign, and for nobody to have a cup before its lens.
+    put('lose_box', -3.2, -2, 0.3);
+    put('lose_film', -1.6, 4.2, 0.1, 0.85);
     // Just missed it is still something.
-    if (place <= 4) put('lose_second', 1.75, 4.05, -0.2, 1.05);
+    if (place <= 4) put('lose_second', 2.2, 4.75, -0.2, 0.8);
     stage.dim(0.55);
     if (this.lamp) stage.fx.spotlight(new THREE.Vector3(LAMP.x - 1.02, 0, LAMP.z + 1.1), 2.3, 3600, '#ffe2ae', 5000);
-    const front = Math.ceil(team.length / 2);
+    // A few of them fit in one row, which leaves the case in sight.
+    const front = team.length <= 4 ? team.length : Math.ceil(team.length / 2);
     const views = team.map((u, i) => {
       const v = new UnitView(u.id, stage.cameras, u.star, profile.looks);
       v.wear(u.items);
@@ -91,8 +93,9 @@ export class Packing {
         l.v.walkTo(seat.clone().setY(0).setZ(CASE.z + 1.5), 1.1);
       } else if (l.step === 2 && t > l.at + 1.95) {
         l.step = 3;
-        l.v.hopTo(seat);
-      } else if (l.step === 3 && t > l.at + 2.35) {
+        // Over the edge of the case.
+        l.v.hopTo(seat, 1.3, 0.45);
+      } else if (l.step === 3 && t > l.at + 2.5) {
         l.step = 4;
         l.v.face(0);
         sound.place();

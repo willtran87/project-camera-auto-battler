@@ -132,7 +132,7 @@ export class Hud {
     }
     const top = box('top').bottom;
     if (this.screen === 'shop') {
-      if (upright) return { left: 0, right: 0, top: box('lobby').bottom, bottom: innerHeight - box('traits').top };
+      if (upright) return { left: 0, right: 0, top: Math.max(box('lobby').bottom, box('notes').bottom), bottom: innerHeight - box('traits').top };
       return { left: box('traits').width + rem, right: box('lobby').width + rem, top, bottom: this.el.table.offsetHeight };
     }
     if (this.screen === 'test') {

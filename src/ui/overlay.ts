@@ -27,6 +27,16 @@ interface Plate {
   /** What each style was last set to. */
   wrote: Record<string, string>;
   box: Box;
+  /** The lens of the camera it belongs to, while it looks our way. */
+  eye: Area;
+}
+
+/** Part of the screen, by its middle. */
+export interface Area {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 /** Where a plate wants to be (the middle of its lower edge), and how far it has been moved out of the way. */
@@ -49,8 +59,9 @@ export function write(done: Record<string, string>, slot: string, value: string,
 /**
  * Move overlapping plates apart, each along whichever way is shortest and never further than `most`
  * from its camera. `ease` is how much of the way to go now, so they glide instead of jumping.
+ * `eyes` stay where they are, and plates get out of their way: a camera without its lens has no face.
  */
-export function spread(boxes: readonly Box[], most: number, ease = 1) {
+export function spread(boxes: readonly Box[], most: number, ease = 1, eyes: readonly Area[] = []) {
   const to = boxes.map(() => ({ x: 0, y: 0 }));
   for (let round = 0; round < 6; round++) {
     let moved = false;
@@ -74,6 +85,21 @@ export function spread(boxes: readonly Box[], most: number, ease = 1) {
         }
       }
     }
+    for (const [i, b] of boxes.entries()) {
+      const t = to[i];
+      for (const e of eyes) {
+        const [w, h] = [(b.w + e.w) / 2, (b.h + e.h) / 2];
+        const x = b.x + t.x - e.x;
+        const y = b.y - b.h / 2 + t.y - e.y;
+        if (!e.w || Math.abs(x) >= w || Math.abs(y) >= h) continue;
+        moved = true;
+        // Up, left or right, but not down over its own camera. It keeps to the way it went, or a bobbing lens would make it jump.
+        const ways = [[0, -h - y, -b.dy], [-w - x, 0, -b.dx], [w - x, 0, b.dx]].map(([dx, dy, gone]) => ({ dx, dy, cost: Math.abs(dx + dy) - Math.max(0, gone) + (Math.abs(t.x + dx) > most || Math.abs(t.y + dy) > most ? 1e3 : 0) }));
+        const way = ways.reduce((a, c) => (c.cost < a.cost ? c : a));
+        t.x += way.dx;
+        t.y += way.dy;
+      }
+    }
     for (const t of to) {
       t.x = Math.max(-most, Math.min(most, t.x));
       t.y = Math.max(-most, Math.min(most, t.y));
@@ -94,7 +120,12 @@ export class Overlay {
   private readonly at = new THREE.Vector3();
   /** Pixels in a rem, looked up now and then. */
   private rem = 16;
+  /** The same for what is on a plate. Those in a battle are smaller on an upright phone. */
+  private unit = 16;
   private measureIn = 0;
+  private battle = false;
+  /** Seconds since the last new plate. Cameras run to their places then, and plates have to keep up. */
+  private age = 0;
 
   constructor(private readonly root: HTMLElement, private readonly stage: Stage) {}
 
@@ -104,12 +135,15 @@ export class Overlay {
     el.innerHTML = '<div class="signs"></div><div class="top"></div><div class="hp"><i></i><s></s></div><div class="mp"><i></i></div>';
     this.root.append(el);
     const [signs, hp, shield, mana] = ['.signs', '.hp i', '.hp s', '.mp i'].map((q) => el.querySelector<HTMLElement>(q)!);
-    return { el, hp, shield, mana, signs, key: '', status: '', wrote: {}, box: { x: 0, y: 0, w: 0, h: 0, dx: 0, dy: 0 } };
+    return { el, hp, shield, mana, signs, key: '', status: '', wrote: {}, box: { x: 0, y: 0, w: 0, h: 0, dx: 0, dy: 0 }, eye: { x: 0, y: 0, w: 0, h: 0 } };
   }
 
   sync(uid: number, view: UnitView, info: PlateInfo) {
     let p = this.plates.get(uid);
-    if (!p) this.plates.set(uid, (p = this.make()));
+    if (!p) {
+      this.plates.set(uid, (p = this.make()));
+      this.age = 0;
+    }
     const { bars, status = [] } = info;
     const key = `${info.star}|${info.items.join()}|${bars ? `${bars.team}|${Math.round(bars.maxHp)}` : ''}`;
     if (p.key !== key) {
@@ -135,8 +169,18 @@ export class Overlay {
     const s = this.stage.toScreen(this.at);
     p.box.x = s.x;
     p.box.y = s.y;
-    p.box.w = (bars ? 5.2 : Math.max(info.star * 0.9, 1 + info.items.length * 1.5)) * this.rem;
-    p.box.h = ((info.items.length ? 1.4 : 1) + (bars ? 1.1 : 0) + (signs ? 1.15 : 0)) * this.rem;
+    p.box.w = Math.max(bars ? 5.2 : 1, info.star * 0.9 + info.items.length * 1.5) * this.unit;
+    p.box.h = ((info.items.length ? 1.4 : 1) + (bars ? 1.1 : 0) + (signs ? 1.15 : 0)) * this.unit;
+    const { eye } = p;
+    eye.w = eye.h = 0;
+    const seen = view.facing(this.stage.camera.position);
+    if (seen <= 0) return;
+    const middle = this.stage.toScreen(view.muzzleWorld(this.at));
+    const rim = this.stage.toScreen(view.rimWorld(this.at));
+    // The round lens in a square, less the corners. Narrower when it looks past us.
+    eye.h = Math.hypot(rim.x - middle.x, rim.y - middle.y) * 1.9;
+    eye.w = eye.h * seen;
+    Object.assign(eye, middle);
   }
 
   /** Put the plates in place, once all of them have been synced. */
@@ -146,7 +190,15 @@ export class Overlay {
       this.rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     }
     const all = [...this.plates.values()];
-    spread(all.map((p) => p.box), 2.4 * this.rem, 1 - Math.exp(-dt * 10));
+    // A battle has other plates than the shop, so look whenever the kind changes.
+    const kind = all[0]?.el.className.includes('battle') ?? false;
+    if (all.length && (kind !== this.battle || this.measureIn === 1)) {
+      this.battle = kind;
+      this.unit = parseFloat(getComputedStyle(all[0].el).fontSize);
+    }
+    this.age += dt;
+    const pace = this.age < 1.2 ? 20 : 4;
+    spread(all.map((p) => p.box), 2.4 * this.rem, 1 - Math.exp(-dt * pace), all.map((p) => p.eye));
     for (const { el, wrote, box } of all) {
       write(wrote, 'at', `translate(${(box.x + box.dx).toFixed(1)}px,${(box.y + box.dy).toFixed(1)}px) translate(-50%,-100%)`, (v) => (el.style.transform = v));
     }

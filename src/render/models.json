@@ -1,5 +1,5 @@
 {
-"room": {"paint":{"verts":976030,"indices":2786697},"leather":{"verts":4900,"indices":13896}},
+"room": {"paint":{"verts":976475,"indices":2787777},"leather":{"verts":4900,"indices":13896}},
 "around": {"paint":{"verts":101683,"indices":289386},"leather":{"verts":0,"indices":0}},
 "air": {"paint":{"verts":16728,"indices":26364},"leather":{"verts":0,"indices":0}},
 "models": {
@@ -115,10 +115,10 @@
   "kit_tele": {"v":"caec184c","height":0.158371},
   "kit_tripod": {"v":"facaca64","height":0.477488},
   "kit_uvfilter": {"v":"c595514c","height":0.48443},
-  "komoodo": {"v":"800bdd72","height":1.23,"box":[-0.415,0.415,0,0.99,-0.604,0.755],"shelf":[0.822,0.822,0.855],"lens":[0,0.43,0.706,0.244]},
+  "komoodo": {"v":"66cefd6f","height":1.26,"box":[-0.415,0.415,0,1.02,-0.6,0.752],"shelf":[0.852,0.852,0.885],"lens":[0,0.365,0.704,0.234]},
   "lookstrap": {"v":"6362a5a8","height":0.058},
   "lose_box": {"v":"0b70fc13","height":1.276202},
-  "lose_case": {"v":"b0c3c555","height":2.551389},
+  "lose_case": {"v":"26505c98","height":3.171389},
   "lose_film": {"v":"80aa4077","height":0.615},
   "lose_lamp": {"v":"6ee61de4","height":3.41},
   "lose_second": {"v":"fc81e094","height":0.96},

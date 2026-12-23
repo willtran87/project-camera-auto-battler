@@ -120,6 +120,31 @@ describe('plates', () => {
     for (const b of all) expect(Math.max(Math.abs(b.dx), Math.abs(b.dy))).toBeLessThanOrEqual(40);
   });
 
+  it('keeps plates off every lens, without covering the camera below or moving a plate with room', () => {
+    // The plate of the one in front, across the lens of the one behind it.
+    const eye = { x: 100, y: 96, w: 24, h: 24 };
+    const all = [box(110, 110), box(300, 100)];
+    spread(all, 40, 1, [eye]);
+    expect(clash(all[0], { ...box(eye.x, eye.y + eye.h / 2, eye.w, eye.h) })).toBeLessThan(0.5);
+    expect(all[0].dy).toBeLessThanOrEqual(0);
+    expect([all[1].dx, all[1].dy]).toEqual([0, 0]);
+    // A lens that cannot be seen is in nobody's way.
+    const free = [box(110, 110)];
+    spread(free, 40, 1, [{ ...eye, w: 0, h: 0 }]);
+    expect([free[0].dx, free[0].dy]).toEqual([0, 0]);
+  });
+
+  it('does not make a plate jump about when the lens behind it bobs', () => {
+    const all = [box(100, 100)];
+    const at: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      spread(all, 40, 1, [{ x: 100 + Math.sin(i) * 3, y: 85 + Math.sin(i * 1.7) * 4, w: 24, h: 24 }]);
+      at.push(all[0].dx, all[0].dy);
+    }
+    const [x, y] = [0, 1].map((k) => at.filter((_, i) => i % 2 === k)).map((v) => Math.max(...v) - Math.min(...v));
+    expect(Math.max(x, y)).toBeLessThan(10);
+  });
+
   it('shows what is happening to a camera, and has a sign for each', () => {
     const c = new Combat([spec('aewon', 18, 1)], [spec('tuff', 19, 2)], 1);
     const [f, foe] = c.fighters;

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 
 const PARTS = [
   ['Three.js: draws the models', 'node_modules/three/LICENSE'],
-  ['Barlow Semi Condensed: the lettering', 'node_modules/@fontsource/barlow-semi-condensed/LICENSE'],
+  ['Barlow Semi Condensed: the lettering (in the medium weight, the hinting of i and j was removed)', 'node_modules/@fontsource/barlow-semi-condensed/LICENSE'],
   ['DSEG: the displays', 'node_modules/dseg/DSEG-LICENSE.txt'],
   ['Barlow Condensed: lettering on the models', 'blender/fonts/sans-LICENSE.txt'],
   ['Kaushan Script: script lettering on the models', 'blender/fonts/script-LICENSE.txt'],

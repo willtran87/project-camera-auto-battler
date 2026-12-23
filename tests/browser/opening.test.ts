@@ -73,7 +73,8 @@ describe('the opening film', () => {
 
   // As the guidelines for the web define it: a flash is a tenth more light and back again, or strong red coming and going,
   // in a quarter of any part of the screen that is a third as wide and as high. Three in a second are the most there may be.
-  for (const [name, prefs] of [['as it is', {}], ['with fewer flashes', { gentle: true }]] as const) it.concurrent(`plays from start to end and is safe to look at, ${name}`, async (t) => {
+  // Reads back 2000 pictures, which takes 15 seconds alone and over a minute when other tests want the graphics card too.
+  for (const [name, prefs] of [['as it is', {}], ['with fewer flashes', { gentle: true }]] as const) it.concurrent(`plays from start to end and is safe to look at, ${name}`, { timeout: 180_000 }, async (t) => {
     const p = await open(t, { viewport: { width: 480, height: 270 }, prefs: { ...film, ...prefs } });
     await hold(p);
     const got = await p.evaluate(async (long) => {

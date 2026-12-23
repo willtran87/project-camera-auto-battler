@@ -620,28 +620,29 @@ def maxx(k):
 
 @cam('komoodo', boot='red', sock='white', stance=.24, yaw=-34)
 def komoodo(k):
-    s = .8
-    k.box((s, .74, s), (0, .06, s / 2), 'white', .035, 3)
+    s, h = .8, .83
+    k.box((s, .74, h), (0, .06, h / 2), 'white', .035, 3)
     for sx in (-1, 1):
         for i in range(4):
             k.box((.03, .52, .045), (sx * s / 2, .08, .2 + i * .12), 'offwhite', .012, 2)
-    k.box((s - .1, .02, s - .1), (0, -.31, s / 2), 'black', .03, 3)
-    k.text('KOMOODO', .044, (-.22, -.323, .08), 'ink', f='wide')
+    k.box((s - .1, .02, .64), (0, -.31, .37), 'black', .03, 3)
+    # Above the lens, which hides anything lower down.
+    k.text('KOMOODO', .092, (0, -.3135, .745), 'black', f='wide')
     k.text('REDD', .1, (s / 2 + .003, .06, .69), 'red', 'right', 'wide')
     k.text('REDD', .1, (-s / 2 - .003, .06, .69), 'red', 'left', 'wide')
-    k.box((.34, .3, .02), (-.12, .1, s + .004), 'black', .008, 1)
-    k.box((.29, .24, .016), (-.12, .1, s + .014), 'screen', .006, 1)
-    k.button(.05, (.24, -.08, s), 'red', 'black')
-    k.button(.03, (.24, .08, s), 'black_soft')
-    k.button(.03, (.24, .19, s), 'black_soft')
+    k.box((.34, .3, .02), (-.12, .1, h + .004), 'black', .008, 1)
+    k.box((.29, .24, .016), (-.12, .1, h + .014), 'screen', .006, 1)
+    k.button(.05, (.24, -.08, h), 'red', 'black')
+    k.button(.03, (.24, .08, h), 'black_soft')
+    k.button(.03, (.24, .19, h), 'black_soft')
     # wifi stub
-    k.cyl(.03, .2, (.33, .36, s + .09), 'black', bevel=.014)
-    k.cyl(.34, .04, (0, -.325, .43), 'red', '-Y')
-    y = k.lens(0, -.34, .43, [
-        (.3, .06, 'black', ''), (.33, .08, 'black_soft', 'knurl'), (.31, .05, 'black', ''),
-        (.33, .08, 'black_soft', 'knurl'), (.31, .03, 'red', ''), (.33, .08, 'black', '')], 'glass_red', .25)
+    k.cyl(.03, .2, (.33, .36, h + .09), 'black', bevel=.014)
+    k.cyl(.325, .04, (0, -.325, .365), 'red', '-Y')
+    y = k.lens(0, -.34, .365, [
+        (.285, .06, 'black', ''), (.315, .08, 'black_soft', 'knurl'), (.295, .05, 'black', ''),
+        (.315, .08, 'black_soft', 'knurl'), (.295, .03, 'red', ''), (.315, .08, 'black', '')], 'glass_red', .24)
     k.engrave('T1.5 to go', .05)
-    k.muzzle = (0, y, .43)
+    k.muzzle = (0, y, .365)
 
 
 @cam('vrapture', boot='black', sock='red', stance=.3)

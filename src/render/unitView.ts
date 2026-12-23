@@ -178,9 +178,9 @@ export class UnitView {
   }
 
   /** Hop to a new resting place. */
-  hopTo(p: THREE.Vector3) {
+  hopTo(p: THREE.Vector3, arc = 0.5, dur = 0.26) {
     if (this.root.position.distanceTo(p) < 0.02) return;
-    this.go(p, 0.26, 0.5, false);
+    this.go(p, dur, arc, false);
   }
 
   walkTo(p: THREE.Vector3, dur: number) {
@@ -287,6 +287,17 @@ export class UnitView {
 
   muzzleWorld(out = new THREE.Vector3()) {
     return this.pose.localToWorld(out.copy(this.muzzle));
+  }
+
+  /** The upper edge of the front of the lens. */
+  rimWorld(out = new THREE.Vector3()) {
+    return this.pose.localToWorld(out.copy(this.muzzle).setY(this.muzzle.y + lensOf(this.id)[3]));
+  }
+
+  /** How much of the front of the lens can be seen from there: 1 is straight on, 0 or less is not at all. */
+  facing(eye: THREE.Vector3) {
+    const at = this.muzzleWorld();
+    return new THREE.Vector3(0, 0, 1).transformDirection(this.pose.matrixWorld).dot(at.subVectors(eye, at).normalize());
   }
 
   centre(out = new THREE.Vector3()) {

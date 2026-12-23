@@ -220,3 +220,12 @@ Found by walking through every screen on a computer, a tablet and a phone.
 - [x] 9. Smaller numbers over battles on a phone
 - [x] 10. The info card waits until the slides are dealt
 - [x] 11. Shorter pauses on a first visit: the browser prepares behind the closed shutter
+- [x] 12. Komoodo's name in sight above its lens (the lens hid it)
+- [x] 13. The dot on every "i" in small text (it ran into the stem at one size)
+- [x] 14. Stars and health bars step aside for the lens of any camera
+- [x] 15. Top of an upright phone: lost health beside what is left, the next rival's flag clear of the card below
+- [x] 16. The end of a run: case on a trolley and box moved, so both signs can be read, and all buttons in one line
+- [x] 17. Smaller stars, bars and kit over the cameras in a battle on an upright phone
+- [x] 18. The assignment on an upright phone in one line above the table, where it hides no camera
+- [x] 19. "Pick a goal" clear of the lower edge of a phone
+- [x] 20. "NEXT ROLL" higher on the lid, above whoever sits in the case
