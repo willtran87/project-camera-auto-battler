@@ -41,6 +41,8 @@ export class Hands {
   drag: Drag | null = null;
   hoverX = -1;
   hoverY = -1;
+  /** The slide a finger has been resting on for long enough to ask for its card. */
+  private held: HTMLElement | null = null;
   /** Where the pointer was while turning the camera on the stand. */
   private turning: number | null = null;
 
@@ -60,7 +62,7 @@ export class Hands {
       if (!id) return;
       // Slides that are still being dealt aren't where they will be. Look again once they are.
       const dealt = t.getAnimations().filter((a) => a instanceof CSSAnimation);
-      if (dealt.length) return void Promise.all(dealt.map((a) => a.finished)).then(() => t.matches(':hover, :focus-visible') && this.peek(t), () => {});
+      if (dealt.length) return void Promise.all(dealt.map((a) => a.finished)).then(() => (t === this.held || t.matches(':hover, :focus-visible')) && this.peek(t), () => {});
       this.app.shop.twin = id;
       const outlook = this.app.shop.outlook(id);
       this.app.hud.showCard(unitCard({ id, star: 1, items: [] }, '', outlook), r, 'above');
@@ -234,8 +236,10 @@ export class Hands {
       if (e.pointerType !== 'mouse' && !kit) {
         clearTimeout(press);
         press = window.setTimeout(() => {
+          this.held = (e.target as HTMLElement).closest<HTMLElement>('[data-buy]');
           this.peek(e.target as Element);
-          pressed = this.app.hud.cardOpen;
+          // The card of a slide that is still being dealt comes a moment later. Letting go before that doesn't buy it either.
+          pressed = this.app.hud.cardOpen || this.held !== null;
         }, 420);
       }
       if (!kit || !this.app.table.canAct || e.button !== 0) return;
@@ -245,7 +249,7 @@ export class Hands {
       const index = +kit.dataset.kit!;
       this.drag = { kind: 'kit', index, id: this.app.me.kit[index], x: e.clientX, y: e.clientY, moved: false, ghost: null };
     });
-    for (const type of ['pointerup', 'pointercancel'] as const) addEventListener(type, () => clearTimeout(press));
+    for (const type of ['pointerup', 'pointercancel'] as const) addEventListener(type, () => { clearTimeout(press); this.held = null; });
 
     const canvas = this.app.stage.renderer.domElement;
     canvas.addEventListener('contextmenu', (e) => this.app.photo.on && e.preventDefault());

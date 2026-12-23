@@ -143,4 +143,30 @@ describe('touch', () => {
     await touch('touchEnd', []);
     await until(p, () => window.autofocus.me.units[0].cell === 27);
   });
+
+  it.concurrent('never buys after a long press, not even a slide that is still being dealt', async (t) => {
+    const p = await open(t, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+    await p.tap('[data-act="new"]');
+    await shop(p);
+    await settled(p);
+    const cdp = await p.context().newCDPSession(p);
+    const touch = (type: 'touchStart' | 'touchEnd', touchPoints: Spot[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const b = (await p.locator('.slide[data-buy]').last().boundingBox())!;
+    for (const [wait, cards] of [[600, 0], [2500, 1]] as const) {
+      // Dealt ten times as slowly, so that the finger is there before the slide is.
+      await p.evaluate(() => {
+        const a = window.autofocus;
+        a.me.gold = 50;
+        a.act('reroll');
+        for (const s of document.querySelectorAll('.slide')) for (const x of s.getAnimations()) x.updatePlaybackRate(0.25);
+      });
+      await touch('touchStart', [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }]);
+      await p.waitForTimeout(wait);
+      expect(await p.locator('.card:not([hidden])').count(), `card after ${wait} ms`).toBe(cards);
+      await touch('touchEnd', []);
+      await p.waitForTimeout(150);
+      expect(await me(p, (m) => m.units.length), `bought after ${wait} ms`).toBe(0);
+      await settled(p);
+    }
+  });
 });
