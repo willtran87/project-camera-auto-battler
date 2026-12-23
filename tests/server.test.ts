@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -243,6 +243,25 @@ describe('files', () => {
     writeFileSync(join(folder, 'index.html'), '<!doctype html><title>Autofocus, newer</title>');
     utimesSync(join(folder, 'index.html'), new Date(), new Date(Date.now() + 5000));
     expect(gunzipSync((await get({ 'accept-encoding': 'gzip' }))[1]).toString()).toMatch('newer');
+  });
+
+  it('sends as much as it promised, even of a file that grows meanwhile', async () => {
+    const size = 32 << 20; // More than fits on the way, so that the server is still reading when the file grows.
+    const path = join(folder, 'big.bin');
+    writeFileSync(path, Buffer.alloc(size));
+    const got = await new Promise<Buffer>((done, fail) => {
+      const parts: Buffer[] = [];
+      const line = connect((server.address() as AddressInfo).port, '127.0.0.1', () => line.write('GET /big.bin HTTP/1.1\r\nHost: x\r\n\r\nGET /nothing.js HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'));
+      line.once('data', () => {
+        line.pause();
+        appendFileSync(path, 'and more');
+        setTimeout(() => line.resume(), 50);
+      });
+      line.on('data', (d: Buffer) => parts.push(d)).on('end', () => done(Buffer.concat(parts))).on('error', fail);
+    });
+    const body = got.indexOf('\r\n\r\n') + 4;
+    expect(got.subarray(0, body).toString()).toMatch(`Content-Length: ${size}`);
+    expect(got.subarray(body + size, body + size + 12).toString()).toBe('HTTP/1.1 404');
   });
 });
 

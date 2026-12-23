@@ -444,8 +444,9 @@ export function makeServer({ files = null, data = null, pace = PACE, rooms: most
       return res.end(req.method === 'HEAD' ? undefined : small.data);
     }
     res.writeHead(200, { ...head, 'Content-Length': size });
-    if (req.method === 'HEAD') return res.end();
-    createReadStream(path).pipe(res);
+    if (req.method === 'HEAD' || !size) return res.end();
+    // No more than was promised, even if the file grows meanwhile: the rest would be taken for the next answer.
+    createReadStream(path, { end: size - 1 }).pipe(res);
   }
 
   const server = createServer((req, res) => {
