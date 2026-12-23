@@ -4,6 +4,11 @@
   "private": true,
   "type": "module",
   "description": "Autofocus: an auto battler about cameras. Vite + TypeScript + Three.js, models built in Blender.",
+  "homepage": "https://willtran87.github.io/project-camera-auto-battler/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/willtran87/project-camera-auto-battler.git"
+  },
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
   },

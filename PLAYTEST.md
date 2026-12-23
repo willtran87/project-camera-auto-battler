@@ -11,6 +11,9 @@ Five people are enough to find most of what is wrong. Fix that, then ask five ot
 
 ## Letting them in
 
+Anywhere: send them https://willtran87.github.io/project-camera-auto-battler/. Only playing with friends and the
+board of the daily shoot are missing there.
+
 On this computer: `npm run build`, then `npm run serve`, and open http://localhost:5311.
 
 On their own phone or laptop, in the same house: `npm run serve -- --host 0.0.0.0`. It prints the address to

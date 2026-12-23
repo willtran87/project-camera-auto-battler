@@ -20,7 +20,16 @@ These are yours to decide. Nothing in the project depends on the answers yet.
 4. **With or without friends.** Playing with friends and the daily board need the server to run somewhere. Without
    it, those two pages say so and everything else works.
 
-## Where it can live
+## Where it lives
+
+**https://willtran87.github.io/project-camera-auto-battler/**, on GitHub Pages.
+Every push to `main` checks the types and the rules, builds the game with that address and publishes it, with
+`.github/workflows/publish.yml`. If anything fails, the old version stays. The tests in a browser need a graphics card
+and don't run there, so run `npm run release` before a push.
+
+There is no server behind it: everything works except playing with friends and the daily board, and those pages say so.
+
+## Where else it can live
 
 **A games site such as itch.io.** Upload `autofocus-<version>.zip` as an HTML game, 1280 by 720, with the
 full-screen button on. Turn "mobile friendly" on. Saves are kept per browser. Friends and the daily board
@@ -59,7 +68,7 @@ In the European Union, say this much on the page where the game lives, along wit
 - [ ] `npm run pictures` passes, or the new pictures have been looked at.
 - [ ] `npm run film`, if the video of the opening film is shown anywhere and the film or a camera in it has changed.
 - [ ] Play one whole run on a real phone, with sound.
-- [ ] `npm run release` with `SITE` set.
+- [ ] `npm run release`, with `SITE` set for anywhere but GitHub Pages.
 - [ ] Open the packed game from its new address in a private window, and play to round 3.
 - [ ] Once more with an old save: it has to survive the change.
 

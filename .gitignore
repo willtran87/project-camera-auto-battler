@@ -10,4 +10,5 @@ blender/preview
 server/data
 release
 exports
+private
 tests/pictures/new

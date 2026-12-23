@@ -263,3 +263,4 @@ From 2026-12-22 on. Found by walking through every screen on a computer, a table
 - [x] 39. The film's start button reacts while the film is still being prepared
 - [x] 40. On an upright phone with large text, stars and kit stay clear of the hint, and of the assignment and perks when those come back
 - [x] 41. No unused pictures in the download, and tests that notice unused pictures and documentation that is out of date
+- [x] 42. A long press never buys, not even a slide that is still being dealt
