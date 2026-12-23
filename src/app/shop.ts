@@ -99,7 +99,7 @@ export class Shop implements Table {
     this.traitLevels = new Map(playerTraits(this.app.me).map((t) => [t.id, t.level]));
     this.refresh(true);
     this.app.stage.setGrid(true, false);
-    this.app.stage.frame(this.app.hud.insets(), 'shop');
+    this.app.reframe();
     music.play('shop', this.app.me.hp <= DANGER);
     this.app.hud.dealSlides();
     this.welcomeRare([]);
@@ -159,6 +159,7 @@ export class Shop implements Table {
       v.face(u.cell !== null ? 0.6 : 0.3, instant);
     }
     this.app.hud.render(g, p, undefined, this.kept);
+    if (this.app.hud.screen === 'shop') this.app.makeRoom();
   }
 
   changed(sold = false) {

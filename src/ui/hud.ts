@@ -110,6 +110,11 @@ export class Hud {
     if (key) el.querySelector<HTMLElement>(`[data-key="${key}"]`)?.focus({ preventScroll: true });
   }
 
+  /** How much there is that the table has to make room for: the hint, rows of kit, the assignment and perks. */
+  get crowd() {
+    return [this.el.tip.textContent ? 1 : 0, Math.ceil(this.el.kit.childNodes.length / 4), this.el.notes.childNodes.length];
+  }
+
   insets(): Insets {
     const box = (n: string) => this.el[n].getBoundingClientRect();
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -130,17 +135,31 @@ export class Hud {
       const top = 11 * rem;
       return { left: 0, right: 0, top: upright ? top + Math.max(0, innerHeight - start - top - innerWidth * 0.72) * 0.9 : 0, bottom };
     }
-    const top = box('top').bottom;
+    const large = document.documentElement.hasAttribute('data-large');
+    // On a phone on its side, and with large text, the last row would reach the display.
+    const top = box('top').bottom + (innerHeight <= 500 ? 1.4 : large && !upright ? 2 : 0) * rem;
+    // Cameras in the last row reach up behind whatever is above the table, with their stars and kit on top.
+    // Large text makes those larger, but not the cameras under them.
+    const room = large ? 3.4 : 2.4;
+    // What stands to one side of it is in nobody's way.
+    const over = (n: string) => {
+      const b = box(n);
+      return this.el[n].childNodes.length && b.left < innerWidth / 2 && b.right > innerWidth / 2 && b.top < innerHeight / 3 ? b.bottom + room * rem : 0;
+    };
+    // Upright, kit and the hint about it lie between the case and the traits.
+    const kit = this.el.kit.childNodes.length > 0;
+    this.besideKit();
+    const under = Math.min(box('traits').top, ...(kit ? [box('kit').top] : []), ...(this.el.tip.textContent && box('tip').top > innerHeight / 3 ? [box('tip').top] : []));
     if (this.screen === 'shop') {
-      if (upright) return { left: 0, right: 0, top: Math.max(box('lobby').bottom, box('notes').bottom), bottom: innerHeight - box('traits').top };
-      return { left: box('traits').width + rem, right: box('lobby').width + rem, top, bottom: this.el.table.offsetHeight };
+      if (upright) return { left: 0, right: 0, top: Math.max(box('lobby').bottom, over('notes'), over('tip')), bottom: innerHeight - under };
+      return { left: box('traits').width + rem, right: box('lobby').width + rem, top: Math.max(top, over('tip')), bottom: this.el.table.offsetHeight };
     }
     if (this.screen === 'test') {
-      if (upright) return { left: 0, right: 0, top: box('lobby').bottom, bottom: innerHeight - box('traits').top };
-      return { left: box('traits').width * 0.7, right: box('lobby').width * 0.7, top, bottom: innerHeight - box('desk').top };
+      if (upright) return { left: 0, right: 0, top: Math.max(box('lobby').bottom, over('tip')), bottom: innerHeight - under };
+      return { left: box('traits').width * 0.7, right: box('lobby').width * 0.7, top: Math.max(top, over('tip')), bottom: innerHeight - box('desk').top };
     }
     if (this.screen === 'battle') {
-      if (upright) return { left: 0, right: 0, top, bottom: this.el.playback.offsetHeight + 12 * rem };
+      if (upright) return { left: 0, right: 0, top, bottom: this.el.playback.offsetHeight + 13 * rem };
       // Wide enough for whichever of the lists beside the table is widest.
       return { left: box('traits').width * 0.94, right: Math.max(box('lobby').width, box('elsewhere').width) + 0.6 * rem, top, bottom: this.el.playback.offsetHeight + rem };
     }
@@ -303,9 +322,15 @@ export class Hud {
     return g.endless ? `wave ${g.endless + r - g.round}` : `round ${r}`;
   }
 
+  /** Where the room beside the kit begins, for the hint and the traits. As far as the pieces reach: their grid is always as wide as it could ever get. */
+  private besideKit() {
+    this.root.style.setProperty('--kit', `${Math.max(0, ...[...this.el.kit.children].map((c) => c.getBoundingClientRect().right))}px`);
+  }
+
   private renderKit(p: Player) {
     this.fill('kit', p.kit.map((id, i) =>
       `<button class="${isPro(id) ? 'pro' : ''}" data-kit="${i}" data-key="k-${i}" aria-label="${ITEM_BY_ID[id].name}. ${ITEM_BY_ID[id].text}"><img src="${itemUrl(id)}" alt="" draggable="false" /></button>`).join(''));
+    this.besideKit();
   }
 
   private renderTable(g: Game, p: Player) {

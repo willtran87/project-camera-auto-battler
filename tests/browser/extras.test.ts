@@ -1,6 +1,7 @@
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import { me, open, screen, settled, shop, until, useBrowser } from './play';
+import { WAYS } from '../ways';
+import { cell, drag, me, open, screen, settled, shop, unit, until, useBrowser } from './play';
 
 useBrowser();
 
@@ -99,6 +100,46 @@ describe('puzzles', () => {
     await fight();
     expect(await p.locator('.desk').textContent()).toContain('Solved');
     expect(await p.evaluate(() => [window.autofocus.profile.solved, Boolean(window.autofocus.profile.earned.puzzle)])).toEqual([['door'], true]);
+  });
+});
+
+describe('puzzles by hand', () => {
+  /** Half of them on each page, so that they run side by side. On a phone, the one with the most kit and the one that comes first. */
+  const ids = Object.keys(WAYS);
+  it.concurrent.for([['on a computer', ids.slice(0, 6), 1280, 720], ['on a computer too', ids.slice(6), 1280, 720], ['on a phone', ['door', 'alone'], 390, 844], ['on a tablet', ['house'], 820, 1180]] as const)('can be solved by dragging cameras and kit, %s', { timeout: 120_000 }, async ([, some, width, height], t) => {
+    const p = await open(t, { ...small, viewport: { width, height } });
+    const still = () => until(p, () => window.autofocus.puzzles.canAct && [...window.autofocus.views.values()].every((v) => !v.travel));
+    for (const id of some) {
+      await p.evaluate((x) => window.autofocus.puzzles.open(x), id);
+      await until(p, () => window.autofocus.hud.screen === 'test' && window.autofocus.puzzles.canAct);
+      await p.waitForTimeout(900);
+      // Every camera in the case can be reached: no kit or panel lies on it.
+      await still();
+      expect(await p.evaluate(() => window.autofocus.me.units.filter((u: { uid: number }) => { const s = window.tool.unit(u.uid); return document.elementFromPoint(s.x, s.y)?.tagName !== 'CANVAS'; }).map((u: { id: string }) => u.id)), `${id}: covered in the case`).toEqual([]);
+      const uid = (cam: string) => p.evaluate((x) => window.autofocus.me.units.find((u: { id: string }) => u.id === x).uid as number, cam);
+      for (const [cam, to] of WAYS[id]) {
+        await still();
+        await drag(p, await unit(p, await uid(cam)), await cell(p, to));
+        expect(await p.evaluate((x) => window.autofocus.me.units.find((u: { id: string }) => u.id === x).cell, cam), `${id}: ${cam}`).toBe(to);
+      }
+      for (const [cam, , ...kit] of WAYS[id]) for (const k of kit) {
+        await still();
+        const left = await p.evaluate(() => window.autofocus.me.kit.length as number);
+        const from = await p.locator(`[data-kit="${await p.evaluate((x) => window.autofocus.me.kit.indexOf(x), k)}"]`).boundingBox();
+        // Nothing may lie on it.
+        expect(await p.evaluate(([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('[data-kit]')), [from!.x + from!.width / 2, from!.y + from!.height / 2] as const), `${id}: ${k} in reach`).toBe(true);
+        await drag(p, { x: from!.x + from!.width / 2, y: from!.y + from!.height / 2 }, await unit(p, await uid(cam)));
+        expect(await p.evaluate(() => window.autofocus.me.kit.length), `${id}: ${k} on ${cam}`).toBe(left - 1);
+      }
+      await act(p, 'puzzle-try');
+      if (!await p.evaluate(() => window.autofocus.busy || window.autofocus.hud.screen === 'battle')) await act(p, 'puzzle-try');
+      await until(p, () => !window.autofocus.busy && window.autofocus.arena.battle?.steps > 0);
+      await p.evaluate(() => { const b = window.autofocus.arena.battle; while (!b.combat.over) b.combat.step(); });
+      await act(p, 'end-replay');
+      await until(p, () => window.autofocus.puzzles.canAct);
+      expect(await p.locator('.desk').textContent(), id).toContain('Solved');
+    }
+    expect(await p.evaluate(() => window.autofocus.profile.solved.length)).toBe(some.length);
   });
 });
 

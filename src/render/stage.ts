@@ -641,7 +641,7 @@ export class Stage {
     }
     const { left, right, top, bottom } = this.insets;
     const freeW = Math.max(200, w - left - right);
-    const freeH = Math.max(200, h - top - bottom);
+    const freeH = Math.max(160, h - top - bottom);
     this.camera.aspect = w / h;
     // Shift the picture so the table's centre lands in the middle of the free area.
     this.camera.setViewOffset(w, h, (right - left) / 2, (bottom - top) / 2, w, h);

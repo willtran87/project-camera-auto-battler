@@ -828,7 +828,15 @@ export class App {
   }
 
   reframe() {
+    this.crowd = this.hud.crowd;
     this.stage.frame(this.hud.insets(), this.shot);
+  }
+
+  private crowd: number[] = [];
+
+  /** Move the table if something came that needs room. What goes leaves its room free until the next round: the table never slips away under a hand. */
+  makeRoom() {
+    if (this.hud.crowd.some((n, i) => n > (this.crowd[i] ?? 0))) this.reframe();
   }
 
   /** What the picture should show. */

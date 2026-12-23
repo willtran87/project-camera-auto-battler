@@ -20,6 +20,8 @@ describe('mouse and keyboard', () => {
     await p.waitForTimeout(400);
 
     const pro = await p.evaluate(() => { const i = window.tool.items.PRO_ITEMS[0]; Object.assign(window.autofocus.me, { kit: [...i.from!], gold: 30 }); window.autofocus.shop.changed(); return i.id as string; });
+    // The table makes room for the hint about it.
+    await p.waitForTimeout(700);
     const kit = async () => { const b = (await p.locator('[data-kit="0"]').boundingBox())!; return { x: b.x + 20, y: b.y + 20 }; };
     await drag(p, await kit(), await unit(p, first));
     expect(await me(p, (m) => m.units[0].items.length)).toBe(1);
@@ -31,6 +33,10 @@ describe('mouse and keyboard', () => {
     await p.mouse.up();
     expect(await me(p, (m) => m.units[0].items.join())).toBe(pro);
 
+    // The hint is gone, but the table stays where the hand is.
+    await p.waitForTimeout(700);
+    const now = await unit(p, first);
+    expect(Math.hypot(now.x - b.x, now.y - b.y)).toBeLessThan(6);
     const before = await me(p, (m) => JSON.stringify([m.gold, m.units]));
     await p.mouse.move(b.x, b.y);
     await p.keyboard.press('e');

@@ -282,8 +282,8 @@ export function resultsPage({ g, me, prints, kept, canWatch, name }: Ending): st
       <button class="${winner && !g.endless ? '' : 'primary'}" data-act="${g.daily ? 'daily' : 'new'}">${g.daily ? 'Shoot it again' : 'New game'}</button>`}
       ${g.daily ? '<button data-act="board-send">Put it on the daily board</button>' : ''}
       ${canWatch ? '<button data-act="watch">Keep watching</button>' : ''}
-      ${g.last && !g.spectating ? '<button data-act="replay">Watch the last battle again</button>' : ''}
-      <button data-act="poster">Save a picture of this run</button>
+      ${g.last && !g.spectating ? '<button data-act="replay">Watch the last battle</button>' : ''}
+      <button data-act="poster">Save a picture</button>
       <button data-act="title">Back to title</button>
     </div>
     ${g.log.length > 1 && !g.endless ? healthChart(g, me) : ''}

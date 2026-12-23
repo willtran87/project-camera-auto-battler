@@ -1,9 +1,10 @@
+import type { Page } from 'playwright-core';
 import { expect, it } from 'vitest';
-import { open, screen, settled, shop, useBrowser } from './play';
+import { open, screen, settled, shop, until, useBrowser } from './play';
 
 useBrowser();
 
-const SCREENS = { desktop: [1366, 768], 'small desktop': [1024, 700], 'phone upright': [390, 844], 'small phone upright': [360, 740], 'phone sideways': [844, 390] } as const;
+const SCREENS = { desktop: [1366, 768], 'small desktop': [1024, 700], 'phone upright': [390, 844], 'small phone upright': [360, 740], 'phone sideways': [844, 390], 'tablet upright': [820, 1180] } as const;
 
 /** Text that hangs over the edge of the screen or of its button, and buttons that lie on top of each other. */
 const wrong = () => {
@@ -157,28 +158,99 @@ it.concurrent('keeps the parts of an upright phone out of each other\'s way, wha
   await p.keyboard.press(' ');
   await screen(p, 'battle');
   await p.waitForSelector('.plate.battle');
-  await settled(p);
+  // The places are only as wide as they will be once the table has come to rest.
+  await still(p);
   const [bar, place] = await p.evaluate(() => [document.querySelector('.plate.battle .hp')!.getBoundingClientRect().width, Math.abs(window.tool.cell(1).x - window.tool.cell(0).x)]);
   expect(bar).toBeGreaterThan(20);
   expect(bar).toBeLessThan(place * 0.95);
 });
 
-it.concurrent.for(['en', 'de', 'es', 'fr'])('has all buttons at the end of a run in one line: %s', async (language, t) => {
+it.concurrent.for(['en', 'de', 'es', 'fr'].flatMap((l) => [[l, 'lost'], [l, 'won']] as const))('has all buttons at the end of a run in one line: %s, %s', async ([language, how], t) => {
   const p = await open(t, { prefs: { language }, viewport: { width: 1280, height: 720 } });
-  await p.evaluate(async () => {
+  await p.evaluate(async (won) => {
     const { round } = window.tool;
-    await window.tool.to(9, { seed: 5 });
+    await window.tool.to(14, { seed: 5 });
     const app = window.autofocus;
     while (app.game!.phase !== 'over') {
       window.tool.choose(app.game!);
-      for (const x of app.game!.players) if (x.human && app.game!.round > 12) x.hp = 1;
+      for (const x of app.game!.players) x.hp = Math.min(x.hp, x.human === won ? 100 : 1);
+      if (won) app.me.hp = 100;
       round.resolveRound(app.game!, round.beginBattles(app.game!));
     }
     app.showResults();
-  });
+  }, how === 'won');
   await p.waitForSelector('.results .go button');
   await settled(p);
   const tops = await p.evaluate(() => [...document.querySelectorAll('.results .go button')].map((b) => Math.round(b.getBoundingClientRect().top)));
-  expect(tops.length).toBe(4);
+  // Keep shooting is only for who won.
+  expect(tops.length).toBe(how === 'won' ? 5 : 4);
   expect(new Set(tops).size).toBe(1);
+});
+
+/** Which of these lie on top of which others, by more than a hair. */
+const on = (p: Page, these: string, those: string) => p.evaluate(([a, b]) => {
+  const all = (q: string) => [...document.querySelectorAll(q)].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => ({ e, b: e.getBoundingClientRect() })).filter((x) => x.b.width > 2);
+  const bad: string[] = [];
+  for (const x of all(a)) for (const y of all(b)) if (Math.min(x.b.right, y.b.right) - Math.max(x.b.left, y.b.left) > 2 && Math.min(x.b.bottom, y.b.bottom) - Math.max(x.b.top, y.b.top) > 2) bad.push(`${x.e.className || x.e.textContent} on ${y.e.className || y.e.textContent}`);
+  return bad;
+}, [these, those] as const);
+
+/** Until the table has come to rest, and the stars over the cameras with it. */
+const still = async (p: Page) => {
+  await until(p, () => { const { stage } = window.autofocus; return stage.eye.distanceTo(stage.eyeGoal) < 0.03 && stage.look.distanceTo(stage.lookGoal) < 0.03; });
+  await p.waitForTimeout(1200);
+};
+
+const PLACES = [['phone', 390, 844, 1], ['small phone', 360, 740, 1], ['tablet', 820, 1180, 1], ['phone, largest text', 390, 844, 1.3], ['tablet, largest text', 820, 1180, 1.3], ['phone sideways', 844, 390, 1], ['desktop', 1366, 768, 1], ['desktop, largest text', 1366, 768, 1.3]] as const;
+
+it.concurrent.for(PLACES)('covers no camera with hints or cards, and no result with what you earned: %s', async ([name, width, height, text], t) => {
+  const p = await open(t, { viewport: { width, height }, prefs: { text } });
+  await p.evaluate(() => window.tool.to(17, { seed: 5 }));
+  await shop(p);
+  // Late, with an assignment, perks and a camera with three pieces of kit in the last row.
+  await p.evaluate(() => {
+    const a = window.autofocus;
+    const u = a.me.units.find((x: { cell: number | null }) => x.cell !== null);
+    Object.assign(u, { items: ['grip', 'uvfilter', 'strap'], cell: 1 });
+    a.shop.changed();
+  });
+  await still(p);
+  expect(await on(p, '.notes > *, .tip, .lcd[data-el]', '.plate .top > *'), 'late').toEqual([]);
+  // With kit to hand out there is a hint as well. The table makes room for it by itself.
+  await p.evaluate(() => { const a = window.autofocus; a.game.round = 4; a.me.kit = ['grip', 'strap']; a.shop.changed(); });
+  await still(p);
+  // All of it on the screen, in a few lines at most.
+  expect(await p.evaluate(() => { const e = document.querySelector('.tip')!; const b = e.getBoundingClientRect(); const line = parseFloat(getComputedStyle(e).lineHeight) || 20; return [e.textContent!.includes('kit'), b.left >= 0, b.right <= innerWidth, b.height < line * 4.5]; }), 'hint in sight').toEqual([true, true, true, true]);
+  expect(await on(p, '.notes > *, .tip, .lcd[data-el], .kit > *', '.plate .top > *'), 'with a hint').toEqual([]);
+  expect(await on(p, '.tip', '.notes > *, .kit > *'), 'hint').toEqual([]);
+  expect(await on(p, '.tip, .kit > *', '.lcd[data-el], .traits > *, .light-table'), 'hint, kit and panels').toEqual([]);
+  // Nothing runs off the bottom of the screen.
+  expect(await p.evaluate(() => [...document.querySelectorAll('.light-table button, .light-table .lcd')].filter((e) => e.checkVisibility() && e.getBoundingClientRect().bottom > innerHeight + 1).map((e) => e.textContent)), 'cut off').toEqual([]);
+  // More kit in the same round, as when a camera is sold: still nothing on top of anything else.
+  for (const kit of [['grip', 'strap', 'uvfilter'], ['grip', 'strap', 'uvfilter', 'nifty', 'cloth', 'tripod'], ['grip'], []]) {
+    await p.evaluate((k) => { const a = window.autofocus; a.me.kit = k; a.shop.changed(); }, kit);
+    await still(p);
+    expect(await on(p, '.tip, .kit > *', '.lcd[data-el], .traits > *, .light-table'), `${kit.length} pieces and panels`).toEqual([]);
+    expect(await on(p, '.tip', '.kit > *, .plate .top > *'), `hint and ${kit.length} pieces`).toEqual([]);
+    // The first of the traits stands right beside the kit, or at the edge again.
+    if (height > width && text > 1) expect(await p.evaluate(() => { const right = Math.max(0, ...[...document.querySelectorAll('.kit > *')].map((e) => e.getBoundingClientRect().right)); return document.querySelector('.traits > *')!.getBoundingClientRect().left - right; })).toBeLessThan(24);
+  }
+  // The end of a battle, with two achievements at once. Kit left over would be asked about first.
+  await p.evaluate(() => { const a = window.autofocus; a.game.round = 17; a.me.kit = []; a.shop.changed(); });
+  await p.keyboard.press(' ');
+  await screen(p, 'battle');
+  await until(p, () => window.autofocus.arena.battle?.steps > 0);
+  // Everybody's damage is in sight at once.
+  const hidden = await p.evaluate(() => [...document.querySelectorAll('.lobby .report')].map((r) => r.scrollHeight - r.clientHeight));
+  expect(hidden.length).toBe(2);
+  if (height > width) expect(Math.max(...hidden)).toBeLessThanOrEqual(1);
+  await p.evaluate(() => {
+    const { hud } = window.autofocus;
+    hud.banner('Nailed it', 'You beat Darkroom Dot.', 'won', Object.assign(document.createElement('canvas'), { width: 480, height: 320 }));
+    hud.award('First exposure', 'Win a battle. You can now use the tan leather strap.');
+    hud.award('Better together', 'Combine two pieces of kit.');
+  });
+  await p.evaluate(() => Promise.all([...document.querySelectorAll('.banner, .awards li')].flatMap((e) => e.getAnimations({ subtree: true })).map((a) => a.finished.catch(() => null))));
+  expect(await p.locator('.awards li').count()).toBe(2);
+  expect(await on(p, '.awards li', '.banner'), name).toEqual([]);
 });

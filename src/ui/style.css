@@ -131,7 +131,8 @@ body.pad, body.pad * { cursor: none !important; }
 .light-table, .playback { transition: transform 0.35s cubic-bezier(0.3, 0.9, 0.3, 1), visibility 0.35s; }
 #hud:not([data-screen='shop']) .light-table { transform: translateY(105%); visibility: hidden; }
 #hud:not([data-screen='battle']) .playback { transform: translate(-50%, 160%); visibility: hidden; }
-#hud:not([data-screen='shop']) .kit { visibility: hidden; }
+/* Puzzles hand out kit as well. */
+#hud:not([data-screen='shop'], [data-screen='test']) .kit { visibility: hidden; }
 #hud:not([data-screen='battle']) .elsewhere, #hud[data-screen='battle'] .notes { display: none; }
 
 /* ------------------------------------------------------------ top-plate display */
@@ -972,6 +973,7 @@ textarea { width: 100%; padding: 0.7rem 0.9rem; font-size: 1.15rem; resize: none
 .results > p { font-size: 1.3rem; margin: 0.4rem 0 1rem; color: var(--ink-soft); font-weight: 500; }
 .results .go { margin-bottom: 1.3rem; gap: 0.6rem; }
 .results .go button { padding: 0.65rem 1rem; font-size: 1.15rem; }
+.results .go:has(:nth-child(5)) button { padding-inline: 0.85rem; }
 .results h3 { font-size: 1.15rem; font-weight: 600; margin: 1.1rem 0 0.4rem; }
 .health { position: relative; }
 .health figcaption { font-size: 1.15rem; font-weight: 600; }
@@ -1238,7 +1240,8 @@ body.photographing #view:active { cursor: grabbing; }
 /* ------------------------------------------------------------ upright screens: things stack instead of sitting at the sides */
 @media (orientation: portrait) {
   :root { font-size: calc(clamp(10.5px, min(2.95vw, 1.45vh), 22px) * var(--text)); --desk: 27.2rem; }
-  :root[data-large] { --desk: 26rem; }
+  :root[data-large] { --desk: 23.4rem; }
+  :root[data-large] .slide { height: 9.6rem; }
   .lcd[data-el] { top: 0.6rem; gap: 1.1rem; padding: 0.5rem 0.9rem; max-width: calc(100vw - 1.2rem); }
   .lcd .wide { min-width: 0; overflow: hidden; }
   .lcd .coming { display: none; }
@@ -1272,6 +1275,8 @@ body.photographing #view:active { cursor: grabbing; }
   .release { text-align: center; max-width: 8rem; }
   :root[data-large] .lobby li button { grid-template-columns: auto auto; padding-block: 0.1rem 0.35rem; }
   :root[data-large] .notes { top: 10.1rem; }
+  /* No room for both: what has to be done now comes first. */
+  :root[data-large] #hud[data-screen='shop']:has(> .tip:not(:empty)) .notes { display: none; }
   :root[data-large] .controls .odds { padding-inline: 0; font-size: 0.88rem; }
   :root[data-large] .odds i { width: 0.9rem; height: 1rem; font-size: 0.88rem; }
   :root[data-large] .light-table { gap: 0.8rem 0.6rem; padding-inline: 0.5rem; }
@@ -1285,18 +1290,32 @@ body.photographing #view:active { cursor: grabbing; }
   :root[data-large] .release i { width: 4.8rem; height: 4.8rem; border-width: 0.5rem; }
   .sell-zone { height: var(--desk); }
   .toast { bottom: calc(var(--desk) + 1.4rem); width: max-content; max-width: 92vw; }
-  .tip { top: 10.4rem; width: max-content; max-width: 94vw; }
-  #hud:not(:has(> .sheet.choice.show)) > .awards { bottom: calc(var(--desk) + 7rem); }
-  #hud:not([data-screen='shop']) > .awards { bottom: 6rem; }
+  /* Beside the kit it is about, where it lies on no camera. With much kit, above that. */
+  .tip { left: calc(var(--kit, 0px) + 1rem); right: 0.5rem; top: auto; bottom: calc(var(--desk) + 3.6rem); transform: none; width: fit-content; max-width: none; min-height: 3.5rem; display: grid; align-content: center; padding: 0.3rem 0.8rem; line-height: 1.15; text-align: left; }
+  #hud[data-screen='test'] .tip { bottom: 24.2rem; }
+  #hud:has(> .kit > :nth-child(5)) > .tip { left: 0.5rem; bottom: calc(var(--desk) + 7.5rem); }
+  #hud[data-screen='test']:has(> .kit > :nth-child(5)) > .tip { bottom: 28.1rem; }
+  /* With large text every row counts: kit shares one with the traits, and the hint stands in for the assignment. */
+  :root[data-large] #hud[data-screen='shop'] > .kit { bottom: calc(var(--desk) + 0.6rem); grid-template-columns: repeat(4, 3.5rem); }
+  :root[data-large] #hud[data-screen='shop'] > .traits { left: var(--kit, 0px); }
+  :root[data-large] #hud[data-screen='shop'] > .tip { left: 0.5rem; top: 10.1rem; bottom: auto; min-height: 0; }
+  #hud[data-screen='shop']:not(:has(> .sheet.choice.show)) > .awards { bottom: calc(var(--desk) + 7rem); }
+  /* Over the damage, not over how the battle went. */
+  #hud:not([data-screen='shop']) > .awards { bottom: 6.6rem; }
   #hud > .strip { width: 92vw; padding-inline: 1.5rem; }
   #hud > .quip { right: 0.6rem; max-width: 90vw; }
   #hud > .signature, #hud > .signature.theirs { left: 0.6rem; right: auto; bottom: 21rem; }
   #hud[data-screen='battle'] .traits { display: none; }
   #hud[data-screen='battle'] .lobby { top: auto; bottom: 6.4rem; display: grid; grid-template: auto auto 1fr / minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: column; column-gap: 0.5rem; }
   #hud[data-screen='battle'] .measures { grid-area: 1 / 1 / 2 / 3; }
-  #hud[data-screen='battle'] .report { margin: 0; max-height: 11.5rem; overflow-y: auto; }
+  #hud[data-screen='battle'] .report { margin: 0; max-height: 15rem; overflow-y: auto; }
+  /* Room for eight of them. */
+  #hud[data-screen='battle'] .report li { height: 1.48rem; }
+  #hud[data-screen='battle'] .report img { width: 1.7rem; height: 1.7rem; }
   /* The table is small here, and what flies off it has to be as well. */
-  .plate.battle { font-size: 0.72rem; }
+  /* Never as wide as the place of a camera, so that neighbours can be told apart. */
+  .plate.battle { font-size: min(0.72rem, 1.95vw); }
+  :root[data-large] .plate.battle { font-size: 0.72rem; }
   .float { font-size: 1.05rem; }
   .float.crit { font-size: 1.45rem; }
   .float.miss { font-size: 0.95rem; }
@@ -1338,6 +1357,8 @@ body.photographing #view:active { cursor: grabbing; }
   .desk .try { order: 3; width: 100%; }
   .desk .try > div { flex: 1; width: auto; }
   #hud[data-screen='test'] .traits { bottom: 21rem; }
+  /* Between the case and the traits. */
+  #hud[data-screen='test'] .kit { bottom: 24.2rem; }
   #hud[data-screen='test'] .lobby { flex-direction: column; }
   .lobby .theirs { flex-direction: row; overflow-x: auto; pointer-events: auto; }
   .page > header { flex-wrap: wrap; gap: 0.8rem; }
@@ -1351,6 +1372,10 @@ body.photographing #view:active { cursor: grabbing; }
   .mini img { width: 1.7rem; margin-right: -0.2rem; }
   .health output { white-space: normal; width: max-content; max-width: 60%; }
 }
+/* A tablet has room for more kit in a row. */
+@media (orientation: portrait) and (min-aspect-ratio: 3/5) {
+  :root[data-large] #hud[data-screen='shop'] > .kit { grid-template-columns: repeat(6, 3.5rem); }
+}
 /* A phone on its side: everything keeps its place but gives up height. There is no room for the very largest text. */
 @media (orientation: landscape) and (max-height: 500px) {
   :root { font-size: calc(clamp(10.5px, min(0.9vw, 1.6vh), 22px) * min(var(--text), 1.15)); }
@@ -1361,6 +1386,8 @@ body.photographing #view:active { cursor: grabbing; }
   .traits { width: 5.4rem; gap: 0.15rem; }
   .tape, .tape.on { width: auto; min-width: 0; padding: 0.14rem 0.7rem 0.14rem 0.4rem; }
   .tape > span:not(.mark) { display: none; }
+  /* Beside the display: under it are the cameras. */
+  .tip { left: 6rem; top: 0.6rem; transform: none; max-width: 16rem; padding: 0.3rem 0.7rem; font-size: 1.1rem; line-height: 1.15; text-align: left; }
   #hud > .side { width: 12rem; }
   #hud[data-screen='shop'] > .side { width: 13rem; }
   .lobby .who em { display: none; }
@@ -1389,7 +1416,7 @@ body.photographing #view:active { cursor: grabbing; }
   .desk .release { display: none; }
   .specimen { right: 1rem; bottom: 0.6rem; width: calc(44% - 2rem); padding: 0.5rem 0.8rem 0.6rem; }
   .specimen .stats, .specimen .ability { display: none; }
-  #hud:not(:has(> .sheet.choice.show)) > .awards { bottom: 12.4rem; }
+  #hud[data-screen='shop']:not(:has(> .sheet.choice.show)) > .awards { bottom: 12.4rem; }
   .title h1 { font-size: 8rem; top: 1rem; }
   /* Beside the name: below it are the cameras. */
   .title .pitch { left: 37rem; top: 2.3rem; max-width: 19rem; font-size: 1.45rem; }

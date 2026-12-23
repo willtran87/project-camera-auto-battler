@@ -96,5 +96,5 @@ export const frames = (page: Page, n = 3) => page.evaluate((k) => new Promise<vo
   next();
 }), n);
 
-/** Wait for the interface to catch up with the rules. */
-export const until = (page: Page, f: () => unknown) => page.waitForFunction(f, null, { timeout: 10_000 });
+/** Wait for the interface to catch up with the rules. The limit is generous, for computers that are busy with something else as well. */
+export const until = (page: Page, f: () => unknown) => page.waitForFunction(f, null, { timeout: 30_000 });

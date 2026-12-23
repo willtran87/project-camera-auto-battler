@@ -196,6 +196,7 @@ export class Puzzles implements Table {
     hud.renderDesk(puzzleDesk(this.now, this.at, PUZZLES.length, {
       out: me.units.filter((u) => u.cell !== null).length, result: this.result, solved: profile.solved.includes(this.now.id), hint: this.hinted ? this.now.hint : null, mayHint: this.tries >= 2, kit: me.kit,
     }));
+    if (hud.screen === 'test') this.app.makeRoom();
   }
 
   update(at: THREE.Vector3 | null) {

@@ -229,3 +229,10 @@ Found by walking through every screen on a computer, a tablet and a phone.
 - [x] 18. The assignment on an upright phone in one line above the table, where it hides no camera
 - [x] 19. "Pick a goal" clear of the lower edge of a phone
 - [x] 20. "NEXT ROLL" higher on the lid, above whoever sits in the case
+- [x] 21. Kit in puzzles can be seen and handed out (it was hidden there), and every puzzle is solved by hand in a test
+- [x] 22. Notes about achievements clear of the result on phones and tablets
+- [x] 23. The assignment, perks and hints clear of the stars and kit of the last row, on every screen; the table makes room by itself
+- [x] 24. All five buttons after a win in one line, in every language
+- [x] 25. The damage of all eight cameras in sight on an upright phone
+- [x] 26. The hint about kit beside the kit on upright screens
+- [x] 27. More table on upright screens with large text
