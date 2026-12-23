@@ -63,9 +63,10 @@ describe('the finished game', () => {
       await title();
       await p.waitForSelector('[data-act="update"]', { timeout: 45_000 });
       expect(await p.title()).toBe('Autofocus');
-      await Promise.all([p.waitForNavigation(), p.click('[data-act="update"]')]);
+      await p.click('[data-act="update"]');
+      // A slow switch starts the old version once more before the new one takes over (renew, src/app/offline.ts).
+      await p.waitForFunction(() => document.title === 'Autofocus 2', null, { timeout: 45_000 });
       await title();
-      expect(await p.title()).toBe('Autofocus 2');
       expect(await p.evaluate(async () => (await (await caches.open('autofocus-files')).keys()).filter((r) => r.url.includes('index.html')).length)).toBe(1);
       expect(wrong).toEqual([]);
     } finally {
